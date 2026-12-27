@@ -280,3 +280,26 @@ A wipe with no sample: steps 1 to 7 end their drawing some 120 cycles before
 the frame does, so one byte from the keyboard processor (any key or joystick,
 down or up) makes the step three VBLs (`wipe_keys_st.ndjson`). The "off the
 rule" Escape exit of 21 VBLs was Escape going up. `Wipe::vbl` takes the report.
+
+## Findings (menus10, bd discr-1e1.4.1.27): fire held from a one player match
+
+Hatari (`result_fire.ndjson`, 16 cases). The screens after a match test the
+fire bit and leave it (`$93fa`, `$9514`, `$9606`), and no code between the
+match and the menu clears it.
+
+* Held from a result screen (win, loss, victory): the game types take it at
+  their first look, so TRAINING starts with no new press. A direction is taken
+  too (right and fire choose CHALLENGE). Let go before the game types are read
+  (the floppy takes about 100 VBLs after the screen is black), they wait.
+  Joystick 2's fire leaves the screen and is not taken: `$916c` reads `$6c58`.
+* Held from the match: the result screen leaves once faded in; a versus screen
+  between the matches of a game does too. Escape and the end of training lead
+  to the game types, which take it; the next training stage just follows.
+* The app settled the fire away on the menus and wanted a new press on the
+  screens. It now does as above (`MatchState::poll_card`, `versus_left`,
+  `menus_after`). A fire the match itself took stays taken: that the screens
+  see the cleared bit is code-read (one byte), not measured on Hatari.
+* **Open (owner)**: the app has no floppy load after a result, so a fire still
+  down when its fade out ends (about half a second) starts TRAINING, where the
+  original needs about two and a half. Reproducing the pauses is the decision
+  already open for the logo hold.

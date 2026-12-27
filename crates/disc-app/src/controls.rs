@@ -317,6 +317,36 @@ impl Controllers {
         }
     }
 
+    /// Whether a fire bit of `$6c58` or `$6c59` is set, with the keys of
+    /// `down` held: the port's byte, and for a joystick no player has, which
+    /// nothing takes from, the joystick itself.
+    pub fn fire_still_set(&mut self, down: impl Fn(Key) -> bool) -> bool {
+        self.poll(&down, |_| false);
+        let lone = self.maps().len() == 1;
+        let byte = self.ports().iter().any(|byte| byte.fire_held);
+        byte || (lone && signals(&[MAP_ONE], down).fire_held)
+    }
+
+    /// Whether port 1's fire is down and already taken from its byte.
+    pub fn fire_spent(&mut self, down: impl Fn(Key) -> bool) -> bool {
+        self.poll(&down, |_| false);
+        let held = signals(self.maps()[0], down).fire_held;
+        held && !self.ports()[0].fire_held
+    }
+
+    /// [`Controllers::settle`] for port 1's fire alone.
+    pub fn settle_fire(&mut self, down: impl Fn(Key) -> bool) {
+        self.poll(down, |_| false);
+        self.ports();
+        self.used_bit(
+            0,
+            Input {
+                fire_held: true,
+                ..Input::default()
+            },
+        );
+    }
+
     /// The swap switch, `$6c97`: port 0 drives the first side. A lone player
     /// is never swapped.
     pub fn set_swapped(&mut self, swapped: bool) {

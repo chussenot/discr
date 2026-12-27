@@ -125,9 +125,13 @@ What is true only against the oracle, or never compared.
   player's keys there, so player two's fire also leaves the title and chooses
   on the player count, which the original's joystick 2 does not
   (`joy2_held.ndjson`).
-* **Not measured**: a fire held from a result screen into the menus of a one
-  player game (the app does not let it choose; the original's screen leaves
-  the byte set, `$9514`). A report in the frame a wipe step is swapped is
+* **A fire held from a one player result starts TRAINING**, as on the ST
+  (`result_fire.ndjson`), but sooner: the original reads the floppy for about
+  two seconds first, and a button let go then is not taken. The app has no such
+  pause, so holding fire past its half second fade out is enough.
+* **Versus screen reached from the menus**: the app does not pass the fire
+  that leaves it to the match; the original leaves the bit set (code-read).
+* **Not measured**: a report in the frame a wipe step is swapped is
   counted for the next step (the length is the same).
 * **Code-read only**: the cap of 16383 points; that two-player and abandoned
   matches give none; no clearing of fire when a player has more discs out than

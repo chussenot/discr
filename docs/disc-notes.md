@@ -4826,6 +4826,15 @@ step in 319,972 cycles, Hatari in 319,996). Then:
 A knock-out win and a tournament loss (`results_hatari.ndjson`) lead to the
 winner's screen as the time-up endings do.
 
+**A fire held through these screens** (`result_fire.ndjson`, Hatari; bd
+discr-1e1.4.1.27). `$93fa`, `$9514` and `$9606` test the fire bit and leave
+it. A fire held from the match leaves the winner's screen or the versus screen
+as soon as it has faded in. After a one player game the game types (`$916c`,
+joystick 1 alone) are read 100 to 110 VBLs after the screen is black, and take
+a fire still down at their first look: TRAINING begins with no new press. A
+direction held with it is taken first. Abandoned matches and the end of
+training, which show no screen, do the same.
+
 ### Escape while paused
 
 Ignored: the loop `$1208a` holds, and after P the match goes on; the key is not

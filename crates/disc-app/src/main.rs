@@ -160,6 +160,9 @@ struct MatchState {
     /// The screen between matches, while it is up: the versus screen before
     /// one, or in [`Phase::Result`] the winner's screen or the victory picture.
     card: Option<Card>,
+    /// A match has been played: `$6c58` / `$6c59` still hold a fire that
+    /// neither it nor a result or versus screen took.
+    played: bool,
     /// What the last finished match was followed by.
     last: Step,
 }
@@ -189,6 +192,7 @@ impl MatchState {
         MatchState {
             config,
             card: None,
+            played: false,
             last: Step::default(),
             seats: session.career.game.map_or(setup.seats, |g| g.seats),
             names,
@@ -292,6 +296,7 @@ impl MatchState {
     /// the winner's screen or the victory picture, the next match, or, after
     /// training and an abandoned one player match, the menus.
     fn apply_result(&mut self) {
+        self.played = true;
         self.session.career.keep(&self.cur);
         self.last = self.session.finish(&self.cur).unwrap_or_default();
         if let Some(view) = self.result_view() {
@@ -354,6 +359,44 @@ impl MatchState {
             self.opening = None;
             self.set_up(self.config, self.session.vbl);
         }
+    }
+
+    /// This render frame's fire for the screen between matches. A press
+    /// leaves it, and after a match so does a fire still down that the match
+    /// did not take: these screens test the bit (`$93fa`, `$9514`, `$9606`,
+    /// `result_fire.ndjson`). One held from the menus was taken by them.
+    fn poll_card(
+        &mut self,
+        down: impl Fn(controls::Key) -> bool,
+        pressed: impl Fn(controls::Key) -> bool,
+    ) {
+        let held = self.played && self.pads.fire_still_set(down);
+        if let Some(card) = &mut self.card {
+            card.fired |= held || Controllers::either_fire(pressed);
+        }
+    }
+
+    /// A versus screen has been left for its match, with the keys of `down`
+    /// held. From the menus they are not the match's first report; after a
+    /// match the byte is as the screen left it, fire and all.
+    fn versus_left(&mut self, down: impl Fn(controls::Key) -> bool) {
+        if !self.played {
+            self.pads.settle(down);
+        }
+    }
+
+    /// The menus after a game, with the keys of `down` held. A joystick keeps
+    /// its byte: the game types take a fire held from a one player result, and
+    /// a direction, as they come, and so choose TRAINING with no new press
+    /// (`result_fire.ndjson`); the credits after a two player game see it too
+    /// (`joy2_held.ndjson`). A fire the match took stays taken until the
+    /// controller reports again.
+    fn menus_after(&mut self, down: impl Fn(controls::Key) -> bool) -> Menus {
+        let mut menus = Menus::new(Menu::after(self.setup, true), self.session);
+        if self.pads.fire_spent(&down) {
+            menus.pads.settle_fire(down);
+        }
+        menus
     }
 
     /// Show the versus screen, if this match has one, before it is played.
@@ -509,17 +552,6 @@ impl Menus {
             escape: false,
             key_down: false,
             typed: false,
-        }
-    }
-
-    /// These menus come on screen with the keys of `down` held. The credits
-    /// read a joystick's fire that is still down, from the title or from the
-    /// result screen, which tests it and leaves it (`credits_held.ndjson`,
-    /// `joy2_held.ndjson`). To the menus after a one player match it is not a
-    /// new report.
-    fn open_with(&mut self, down: impl Fn(controls::Key) -> bool) {
-        if self.menu.page() != Page::Credits {
-            self.pads.settle(down);
         }
     }
 
@@ -765,19 +797,18 @@ async fn run(assets: Assets) {
             }
             Screen::Match(ms) if ms.card.is_some() => {
                 // Either fire, as these screens wait for it.
-                let mut fire = Controllers::either_fire(|k| is_key_pressed(k.code()));
+                ms.poll_card(|k| is_key_down(k.code()), |k| is_key_pressed(k.code()));
                 for _ in 0..ms.clock.feed(f64::from(get_frame_time())) {
-                    ms.card_vbl(mem::take(&mut fire), &assets.front.colours);
+                    ms.card_vbl(false, &assets.front.colours);
                 }
                 if let Some(card) = &ms.card {
                     let picture = assets.front.draw(&card.show.view());
                     canvas.show(&card.show.faded(picture));
                 } else if ms.phase == Phase::Menu {
-                    let after = Menu::after(ms.setup, true);
-                    next_screen = Some(Screen::Menu(Box::new(Menus::new(after, ms.session))));
+                    let menus = ms.menus_after(|k| is_key_down(k.code()));
+                    next_screen = Some(Screen::Menu(Box::new(menus)));
                 } else {
-                    // The keys held now are not the match's first report.
-                    ms.pads.settle(|k| is_key_down(k.code()));
+                    ms.versus_left(|k| is_key_down(k.code()));
                 }
             }
             Screen::Match(ms) => {
@@ -806,19 +837,16 @@ async fn run(assets: Assets) {
                     }
                     draw_match(ms, &canvas, backdrop, &assets.masks);
                     if ms.phase == Phase::Menu {
-                        let after = Menu::after(ms.setup, true);
-                        next_screen = Some(Screen::Menu(Box::new(Menus::new(after, ms.session))));
+                        let menus = ms.menus_after(|k| is_key_down(k.code()));
+                        next_screen = Some(Screen::Menu(Box::new(menus)));
                     }
                 }
             }
         }
         if let Some(mut s) = next_screen {
-            // A key still held is not a new report to what opens.
-            let down = |k: controls::Key| is_key_down(k.code());
-            match &mut s {
-                Screen::Menu(menus) => menus.open_with(down),
-                Screen::Match(ms) => ms.pads.settle(down),
-                Screen::Opening { .. } => {}
+            // A key still held is not a match's first report.
+            if let Screen::Match(ms) = &mut s {
+                ms.pads.settle(|k| is_key_down(k.code()));
             }
             screen = s;
         }
@@ -1903,7 +1931,6 @@ mod tests {
                 // A press at the title is over, or not, when the card comes.
                 if length.is_none() {
                     menus.leave_title(|k| keys.contains(&k));
-                    menus.open_with(|k| keys.contains(&k));
                     hold(&mut menus, keys, keys);
                 } else {
                     menus.leave_title(|_| false);
@@ -1934,6 +1961,191 @@ mod tests {
             checked += 1;
         }
         assert_eq!(checked, 6);
+    }
+
+    /// `tests/fixtures/result_fire.ndjson` (Hatari): a joystick held or let go
+    /// from the end of a one player match, and which screen follows.
+    #[test]
+    fn a_fire_held_from_a_one_player_match_goes_where_the_original_s_does() {
+        const CASES: &str = include_str!("../../../tests/fixtures/result_fire.ndjson");
+        let colours = [0x777; 16];
+        let mut checked = 0;
+        for line in CASES.lines() {
+            let record: serde_json::Value = serde_json::from_str(line).expect("json");
+            let case = record["case"].as_str().expect("a case");
+            let events: Vec<&str> = record["events"]
+                .as_array()
+                .expect("events")
+                .iter()
+                .map(|e| e[0].as_str().expect("a name"))
+                .collect();
+            let seen = |name: &str| events.contains(&name);
+            // The VBLs from one event to a later one, in the first run.
+            let between = |from: &str, to: &str| {
+                let at = |name| events.iter().position(|e| *e == name).expect(name);
+                let vbl = |i: usize| record["vbls"][0][i].as_i64().expect("a count");
+                vbl(at(to)) - vbl(at(from))
+            };
+
+            let kind = [
+                GameType::Training,
+                GameType::Challenge,
+                GameType::Tournament,
+                GameType::Championship,
+            ][record["type"].as_u64().expect("a type") as usize];
+            // The match's joystick is the manual's second map. The other one
+            // is joystick 2, which the menus are given by their ports.
+            let keys: Vec<Key> = record["keys"]
+                .as_array()
+                .expect("keys")
+                .iter()
+                .map(|k| match k.as_str() {
+                    Some("Fire") => Key::Enter,
+                    Some("Fire0") => Key::S,
+                    Some("Right") => Key::Right,
+                    other => panic!("{other:?}"),
+                })
+                .collect();
+            let joy2 = keys.contains(&Key::S);
+            let released = record["released"] == true;
+            let ended = record["ended"].as_str().expect("an ending");
+
+            let mut ms = game(kind);
+            // The matches before the one recorded.
+            let before = match (ended, kind) {
+                ("victory", _) => 14,
+                ("last", _) => 2,
+                _ => 0,
+            };
+            for _ in 0..before {
+                knock_out_opponent(&mut ms);
+                assert_eq!(finish_match(&mut ms), Phase::Playing);
+                if ms.card.is_some() {
+                    leave_card(&mut ms);
+                }
+            }
+            let mut down: Vec<Key> = Vec::new();
+            if record["pressed_on"] == "match" {
+                press(&mut ms, &keys);
+                ms.step_tick();
+                down = keys.clone();
+                if released {
+                    down.clear();
+                    press(&mut ms, &down);
+                    ms.step_tick();
+                }
+            }
+            match ended {
+                "escape" => ms.escape(),
+                "loss" => ms.cur.players[0].down = true,
+                _ => knock_out_opponent(&mut ms),
+            }
+            finish_match(&mut ms);
+
+            // The screen between, where there is one.
+            let screen = seen("result") || seen("victory") || seen("versus");
+            assert_eq!(ms.card.is_some(), screen, "{case}");
+            if screen {
+                let waits = record["pressed_on"] == "result";
+                let mut vbls = 0;
+                while ms.card.is_some() && vbls < 1000 {
+                    let new = waits && vbls == 60;
+                    if new {
+                        down = keys.clone();
+                    } else if waits && released && vbls == 68 {
+                        down.clear();
+                    }
+                    ms.poll_card(|k| down.contains(&k), |k| new && keys.contains(&k));
+                    ms.card_vbl(false, &colours);
+                    vbls += 1;
+                }
+                let left = !seen("versus") || seen("versus_leaving");
+                assert_eq!(ms.card.is_none(), left, "{case}");
+                if !waits && left {
+                    // No new press: it goes as soon as its fade in is over.
+                    let original = if seen("versus") {
+                        // Black at the end of the same 24 VBL fade out.
+                        between("versus", "versus_leaving") + 24
+                    } else {
+                        between("result", "result_left")
+                    };
+                    assert!((original - vbls).abs() <= 3, "{case}: {vbls}, {original}");
+                }
+            }
+
+            if !seen("game_types") {
+                // The next match, straight or past its versus screen. The
+                // original's byte still holds the fire there.
+                assert_eq!(ms.phase, Phase::Playing, "{case}");
+                if seen("match") {
+                    ms.versus_left(|k| down.contains(&k));
+                    assert!(ms.pads.fire_still_set(|k| down.contains(&k)), "{case}");
+                }
+                checked += 1;
+                continue;
+            }
+            assert_eq!(ms.phase, Phase::Menu, "{case}");
+            let mut menus = ms.menus_after(|k| down.contains(&k));
+            assert_eq!(menus.menu.page(), Page::GameType, "{case}");
+            let (mut chosen, mut first) = (None, None);
+            for vbl in 1..600 {
+                if joy2 {
+                    menus.pads.poll_ports(&[], &[Key::Enter]);
+                } else {
+                    menus.poll(|k| down.contains(&k), |_| false);
+                }
+                chosen = chosen.or(menus.shown_tick(&colours));
+                let moved = menus.chosen.is_some() || menus.menu.page() != Page::GameType;
+                if moved && first.is_none() {
+                    first = Some(vbl);
+                }
+                if chosen.is_some() {
+                    break;
+                }
+            }
+            if seen("game_types_chosen") {
+                // At the first look, or one bit a look with a direction held.
+                let looks = between("game_types", "game_types_chosen");
+                assert!(
+                    first.is_some_and(|f| f <= looks.max(1) + 1),
+                    "{case}: {first:?}, {looks}"
+                );
+                if seen("opponents") {
+                    assert_eq!(chosen, None, "{case}");
+                    assert_eq!(menus.menu.page(), Page::Opponent, "{case}");
+                } else {
+                    assert_eq!(chosen.map(|s| s.kind), Some(GameType::Training), "{case}");
+                }
+            } else {
+                assert_eq!((chosen, first), (None, None), "{case}");
+            }
+            checked += 1;
+        }
+        assert_eq!(checked, 16);
+    }
+
+    /// A fire the match used up is no longer in the byte, however long the
+    /// button stays down, until the controller reports again (the latch,
+    /// `input_latch*.ndjson`; the screens' test of it is code-read).
+    #[test]
+    fn a_fire_the_match_took_waits_on_the_result_and_the_menus() {
+        let mut ms = game(GameType::Challenge);
+        press(&mut ms, &[Key::Enter]);
+        ms.pads.take();
+        ms.pads.used(PlayerId::One);
+        knock_out_opponent(&mut ms);
+        assert_eq!(finish_match(&mut ms), Phase::Result);
+        for _ in 0..200 {
+            ms.poll_card(|k| k == Key::Enter, |_| false);
+            ms.card_vbl(false, &[0x777; 16]);
+        }
+        assert!(ms.card.is_some());
+        let mut menus = ms.menus_after(|k| k == Key::Enter);
+        for _ in 0..50 {
+            menus.poll(|k| k == Key::Enter, |_| false);
+            assert_eq!(menus.step_tick(), None);
+        }
+        assert_eq!(menus.menu.page(), Page::GameType);
     }
 
     /// `tests/fixtures/joy2_held.ndjson` (Hatari, a joystick in each port):
@@ -1967,7 +2179,6 @@ mod tests {
                 Menu::credits(true)
             };
             let mut menus = Menus::new(menu, Session::default());
-            menus.open_with(|k| one.contains(&k) || other.contains(&k));
             menus.pads.poll_ports(one, other);
             while !menus.show.card_held() {
                 menus.shown_tick(&colours);
@@ -2011,7 +2222,8 @@ mod tests {
         assert_eq!(checked, ["title", "hold", "result_joy1", "result_joy2"]);
     }
 
-    /// The fire that dismissed a result, still held, chooses nothing.
+    /// A fire taken as read ([`Controllers::settle`]) chooses nothing until it
+    /// goes up.
     #[test]
     fn a_key_held_as_the_menus_open_is_not_a_report() {
         let mut menus = Menus::new(Menu::new(true), Session::default());
