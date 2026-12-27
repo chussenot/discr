@@ -1,5 +1,12 @@
-{"recipe":"opponent 18, input seed 1","vbl":7712,"routine_at":22412,"loop_at":24092,"draws":1698}
-{"recipe":"opponent 18, input seed 2","vbl":7712,"routine_at":25636,"loop_at":27316,"draws":1657}
-{"recipe":"opponent 18, input seed 4","vbl":7712,"routine_at":21836,"loop_at":23516,"draws":1705}
-{"recipe":"opponent 18, input seed 8","vbl":7712,"routine_at":22424,"loop_at":24104,"draws":1698}
-{"recipe":"st_record.py training","vbl":6944,"routine_at":18560,"loop_at":20240,"draws":1746}
+{"recipe":"opponent 18, input seed 6","vbl":8032,"routine_at":17492,"loop_at":19172,"draws":1759}
+{"recipe":"opponent 18, input seed 8","vbl":8032,"routine_at":17836,"loop_at":19516,"draws":1755}
+{"recipe":"opponent 18, input seed 10","vbl":8000,"routine_at":16568,"loop_at":18248,"draws":1771}
+{"recipe":"opponent 18, input seed 16","vbl":8208,"routine_at":17664,"loop_at":19344,"draws":1757}
+{"recipe":"opponent 18, input seed 18","vbl":8032,"routine_at":17112,"loop_at":18792,"draws":1764}
+{"recipe":"opponent 18, input seed 21","vbl":8032,"routine_at":17744,"loop_at":19424,"draws":1756}
+{"recipe":"opponent 18, input seed 22","vbl":8032,"routine_at":17220,"loop_at":18900,"draws":1759}
+{"recipe":"opponent 18, input seed 24","vbl":8032,"routine_at":16336,"loop_at":18016,"draws":1774}
+{"recipe":"opponent 18, input seed 29","vbl":8032,"routine_at":16972,"loop_at":18652,"draws":1766}
+{"recipe":"opponent 18, input seed 29","vbl":8160,"routine_at":23116,"loop_at":24796,"draws":1689}
+{"recipe":"opponent 18, input seed 31","vbl":7600,"routine_at":14332,"loop_at":16012,"draws":1799}
+{"recipe":"opponent 18, input seed 32","vbl":8032,"routine_at":17748,"loop_at":19428,"draws":1756}

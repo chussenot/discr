@@ -16,11 +16,15 @@ legacy-timing predecessor, is unchanged.
   `match_training.seed`
   `2a920ae7618601cba0c83da2d845bbde2a52186e50af0a3c130dd79f6ae34308`.
 * **sha256**
-  `5b68f18818424fcaa0dcaed77a17fb172a9cd826b3a9f0e01585df3080b85220`; two runs
+  `af29964c10c5072a84b45b3d9cd64a88a1e195c9ddad78c56f36ae7da2e125b3`; two runs
   of the command gave the same bytes.
 * **Runs**: `idle`, `training`, `whole10` and `whole376`
   (`match_whole.script`), `leftright`, `hold_right`, `rand9`
   (`scripts/pacing_cost_st.py`, `runs`).
+* **Replaced 2026-12-27** (bd discr-1e1.1.2.26): `whole10` and `whole376` were
+  first recorded with `$6c4a` set at the set-up they resume from, so their
+  palette fade never ended. The file is ST-only, so it was replaced; the other
+  five runs came out the same.
 * **Columns** are named in the first line. The parts and the four interrupt
   columns add up to `elapsed` exactly; `elapsed` runs from the VBL to `$9716`,
   and `frames` is the number of frames the iteration took. `timer_a_irqs`

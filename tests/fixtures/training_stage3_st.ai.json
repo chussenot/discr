@@ -1,0 +1,13 @@
+{
+ "source": "$6dac, $6dfc and $6e00 probed at this trace's first row",
+ "plan": [
+  {
+   "Hold": [
+    129,
+    24
+   ]
+  }
+ ],
+ "at": 0,
+ "watched": null
+}

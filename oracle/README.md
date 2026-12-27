@@ -185,7 +185,14 @@ Before the first write the registers hold the table at ($6c4e) of the seed (an
 assumption: the seed records no palette). `scripts/oracle_palette.py` reads the
 file.
 
-With the flag the registers can also be read, which the fades do. Without it
+The fades read the registers back. Under `--timing st` a read returns the
+register's value whether or not the flag is given, so the flag only adds a file.
+Under `--timing legacy` the registers can be read only with the flag: without it
 such a read is unstubbed (it aborts, or with `--permissive` returns 0 and the
-fade never ends), so a trace of a run with a fade in it differs between the two:
-the one with the flag is the game's.
+fade never ends), so a legacy trace of a run with a fade in it differs between
+the two, and the one with the flag is the game's.
+
+`--palette-black` (`--timing st` only) starts the sixteen registers at zero
+instead of the table: what a match set-up is entered with, the exit before it
+having cleared them (`$9802`). A run resumed at set-up takes it
+(`scripts/match_probes.py`, `from_setup`).

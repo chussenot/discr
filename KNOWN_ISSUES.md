@@ -49,15 +49,15 @@ What the game does differently from the original.
 
 * **Slowdown under load is not reproduced.** Stepping on its own draws under ST
   timing, the simulation follows the idle match for 39 ticks (282 under the
-  legacy timing). 289 of 4,310 measured iterations take two frames, none more
-  (`reports/main-loop-pacing.md` §8.2). A fitted cycle model still misplaces 10
-  of those 4,310 with its inputs read from the oracle (§8.3); an exact one is
+  legacy timing). 350 of 3,811 measured iterations take two frames, none more
+  (`reports/main-loop-pacing.md` §8.2). A fitted cycle model still misplaces 12
+  of those 3,811 with its inputs read from the oracle (§8.3); an exact one is
   estimated at about 1,000 annotated basic blocks. Decision above.
 * **Blind-throw spin** (`$da0e`). The opponent redraws until the VBL changes
   the stride. The stick, the stride and the lost frame are computed; the number
   of draws before the VBL is CPU time (what is left of the frame, at 80 cycles a
   draw) and sets the generator's high nibble. A game with no recording takes
-  1,698 (`SPIN_DRAWS`), the median of five spins in play, 1,657 to 1,746
+  1,759 (`SPIN_DRAWS`), the median of twelve spins in play, 1,689 to 1,799
   (`spins_in_play_st.ndjson`); the original's count differs from call to call.
   A replay is given the count (`<trace>.vbl.json`).
 * **The black while loading from the floppy** between front screens is not
@@ -169,12 +169,12 @@ tests, which is compared exactly: a VBL between two draws is declared
   `bonus_code1`; see each provenance file).
 * `handover` and `farbank` cannot be regenerated (their seed is gone). The
   fall, gap and hit recipes write the committed files again.
-* **The `match_whole_st*` pacing is not a real match's.** Their seed is resumed
-  at set-up with `$6c4a` still set and without `--palette-out`, so the palette
-  fade never ends and costs about 5,000 cycles every third VBL: the wipe takes
-  26-27 VBLs for the original's 20. Fixing the recipe and the palette reads
-  changes these recordings (the `whole10` and `whole376` runs of
-  `reports/main-loop-pacing.md` §8.2 are made the same way). Not done.
+* **The legacy recordings made from set-up carry an endless fade**
+  (`match_whole`, `match_walk`, `match_entrance`, `match_report*`): the recipe
+  resumes the seed with `$6c4a` still set, which the game never does, and a
+  legacy recording is never regenerated, so its exit wipe and the cost of every
+  third VBL are not the original's. The `*_st` recordings are entered as the
+  game enters a set-up (bd discr-1e1.1.2.26).
 * **Seeds must not be minted mid-press.** A seed frozen while a key is held
   bakes `$6c58 = $80` into the image. `seed_relay.py` waits for the byte to
   settle, `seed()` records it as `joystick_6c58`, and relay refuses to mint

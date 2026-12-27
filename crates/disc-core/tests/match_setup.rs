@@ -167,17 +167,21 @@ fn the_recorded_entrance() {
     entrance("match_entrance.ndjson", 39);
 }
 
-/// The same under ST timing (`match_st.provenance.md`), where set-up runs two
-/// frames later.
+/// The same under ST timing (`match_st.provenance.md`), where set-up runs one
+/// frame earlier and a VBL falls inside its first iteration, before the pass.
 #[test]
 fn the_recorded_entrance_under_st_timing() {
-    entrance("match_entrance_st.ndjson", 41);
+    entrance("match_entrance_st.ndjson", 38);
 }
 
 fn entrance(name: &str, start: usize) {
     let rows = fixture(name);
     let mut st = GameState::new_match(MatchConfig::new(Mode::Challenge, 15), 0);
     let mut held = Input::default();
+    // A row sampled before the first pass is half set up: nothing on it is
+    // compared, and the next row, which has no iteration of its own, shows the
+    // pass.
+    let mid = rows[start]["updates"] != 0 && rows[start]["pass_joy"] == serde_json::json!([]);
     // A set-up row sampled before the first iteration still holds the cells of
     // the match before: set-up does not write `$6cb0`, `$6d30`.
     if int(&rows[start]["outer"]) == 0 {
@@ -191,12 +195,23 @@ fn entrance(name: &str, start: usize) {
         if int(&row["frame"]) >= 40 {
             held.dir = DirBits::RIGHT;
         }
-        let passes = vec![[held, Input::default()]; int(&row["updates"]) as usize];
-        st.tick_frame(&passes, int(&row["outer"]) as usize);
+        let first = row["frame"] == rows[start]["frame"];
+        let after = int(&row["frame"]) == int(&rows[start]["frame"]) + 1;
+        if mid && after {
+            st.tick_frame(&[], 0);
+            st.loop_frames += 1;
+        } else {
+            let passes = vec![[held, Input::default()]; int(&row["updates"]) as usize];
+            st.tick_frame(&passes, int(&row["outer"]) as usize);
+        }
+        if mid && first {
+            continue;
+        }
         for who in 0..2 {
             // Player 2's computer acts after control; the replay of its
-            // decisions is another change's subject.
-            if who == 1 && int(&row["frame"]) > 115 {
+            // decisions is another change's subject. Its first move is 77
+            // frames after set-up's.
+            if who == 1 && int(&row["frame"]) > int(&rows[start]["frame"]) + 76 {
                 continue;
             }
             let (p, want) = (st.players[who], &row["player"][who]);

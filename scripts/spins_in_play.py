@@ -17,7 +17,7 @@ import argparse, hashlib, json, os, pathlib, subprocess, sys, tempfile
 SCRIPTS = pathlib.Path(__file__).resolve().parent
 ENTRY, DRAW = 0xD2CC, 0xDA12        # the AI, and the loop's `add.b $6ab5`
 FRAME = 160256
-OPPONENT, INPUT_SEEDS, FRAMES = 18, (1, 2, 4, 8), 1500
+OPPONENT, INPUT_SEEDS, FRAMES = 18, range(1, 33), 1500
 PROBES = ["--probe", hex(ENTRY), "0x6ab4", "0x6ab6",
           "--probe", hex(DRAW), "0x6ab4", "0x6ab6"]
 
@@ -75,17 +75,17 @@ def main():
     a = ap.parse_args()
     oracle = os.path.abspath(a.oracle)
     meta = json.load(open(a.seed + ".json"))
-    ram = from_setup(open(a.seed, "rb").read(), meta, OPPONENT)
+    ram, start_meta, extra = from_setup(open(a.seed, "rb").read(), meta, OPPONENT, True)
     rows = []
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
         seed, sc, probe = tmp / "m.seed", tmp / "s", tmp / "p"
         seed.write_bytes(ram)
         pathlib.Path(f"{seed}.json").write_text(
-            json.dumps(dict(meta, sha256=hashlib.sha256(ram).hexdigest())))
+            json.dumps(dict(start_meta, sha256=hashlib.sha256(ram).hexdigest())))
         for n in INPUT_SEEDS:
             sc.write_text(script(n))
-            subprocess.run([oracle, *ST, "--seed", seed, "--script", sc,
+            subprocess.run([oracle, *ST, *extra, "--seed", seed, "--script", sc,
                             "--permissive", "--frames", str(FRAMES), "--trace",
                             os.devnull, "--probe-out", probe, *PROBES],
                            check=True, capture_output=True)

@@ -335,8 +335,18 @@ that end within a few hundred cycles of the frame.
 
 ### 8.2 What makes an iteration long (§5)
 
-`scripts/pacing_cost_st.py`, fixture `pacing_cost_st.ndjson`, 4,317 iterations
-of seven runs; the first of each run is left out below (4,310). An iteration is
+`scripts/pacing_cost_st.py`, fixture `pacing_cost_st.ndjson`, 3,818 iterations
+of seven runs; the first of each run is left out below (3,811).
+
+**Replaced, 2026-12-27 (bd discr-1e1.1.2.26).** The `whole10` and `whole376`
+runs resume at a match set-up, and were first recorded with `$6c4a` still set,
+which the game never does: their palette fade never ended and their long
+iterations were not a real match's. The fixture is ST-only and was replaced,
+not added to; the five other runs came out the same. The figures of §8.2 and
+§8.3 are of the new fixture. In the old one `whole10` had 38 long iterations of
+630 (first at 210) and `whole376` 56 of 800 (first at 293).
+
+An iteration is
 long when the time from the VBL to `$9716` exceeds 160,256 cycles. The one
 apparent exception (`hold_right` 277, 8 cycles over, one frame) is within one
 instruction. *Work* is that time less the second VBL handler of a long
@@ -346,50 +356,52 @@ iteration, so that long and short ones compare.
 |---|---|---|---|---|---|
 | idle | 584 | 24 | 38 | 0 / 1 / 1 / 5 | 16 |
 | training | 697 | 0 | - | 0 / 0 / 0 / 0 | - |
-| whole10 | 630 | 38 | 210 | 1 / 2 / 6 / 12 | 25 |
-| whole376 | 800 | 56 | 293 | 1 / 2 / 4 / 12 | 37 |
+| whole10 | 465 | 80 | 129 | 1 / 3 / 4 / 8 | 51 |
+| whole376 | 466 | 75 | 129 | 3 / 6 / 9 / 13 | 57 |
 | leftright | 508 | 89 | 38 | 3 / 4 / 5 / 16 | 46 |
 | hold_right | 541 | 56 | 38 | 3 / 3 / 7 / 11 | 24 |
 | rand9 | 550 | 26 | 38 | 0 / 1 / 4 / 9 | 12 |
-| all | 4,310 | 289 | | 8 / 13 / 27 / 65 | 160 |
+| all | 3,811 | 350 | | 10 / 18 / 30 / 62 | 206 |
 
 No iteration took more than two frames. Long ones come in spans: idle has
-three (38-41, 226-229, 259-274), the others four to eight.
+three (38-41, 226-229, 259-274), `whole10` four (129-134, 141-142, 161-166,
+174-239), `whole376` six, the others four to eight.
 
 Work, in bins of 5,000 cycles (lower edge: iterations; every bin from 165,000
 up is long, none below 160,000 is):
 
 | | | | |
 |---|---|---|---|
-| 35k: 87 | 40k: 97 | 45k: 177 | 50k: 9 |
-| 55k: 84 | 60k: 773 | 65k: 31 | 70k: 80 |
-| 75k: 106 | 80k: 107 | 85k: 234 | 90k: 257 |
-| 95k: 226 | 100k: 188 | 105k: 176 | 110k: 223 |
-| 115k: 235 | 120k: 164 | 125k: 230 | 130k: 158 |
-| 135k: 137 | 140k: 85 | 145k: 69 | 150k: 48 |
-| 155k: 36 | 160k: 27 (23 long) | 165k: 31 | 170k: 22 |
-| 175k: 23 | 180k: 26 | 185k: 26 | 190k: 14 |
-| 195k: 30 | 200k: 16 | 205k: 30 | 210k: 13 |
-| 215k: 10 | 220k: 7 | 225k: 6 | 230k: 7 |
-| 235k: 1 | 240k: 3 | 255k: 1 | |
+| 35k: 123 | 40k: 256 | 45k: 119 | 50k: 179 |
+| 55k: 27 | 60k: 765 | 65k: 20 | 70k: 63 |
+| 75k: 99 | 80k: 108 | 85k: 173 | 90k: 131 |
+| 95k: 149 | 100k: 115 | 105k: 135 | 110k: 169 |
+| 115k: 145 | 120k: 90 | 125k: 152 | 130k: 125 |
+| 135k: 96 | 140k: 97 | 145k: 54 | 150k: 39 |
+| 155k: 29 | 160k: 33 (30 long) | 165k: 27 | 170k: 26 |
+| 175k: 38 | 180k: 35 | 185k: 38 | 190k: 27 |
+| 195k: 38 | 200k: 15 | 205k: 27 | 210k: 15 |
+| 215k: 10 | 220k: 9 | 225k: 5 | 230k: 4 |
+| 235k: 1 | 245k: 2 | 250k: 1 | 255k: 1 |
+| 260k: 1 |  |  |  |
 
 Mean cycles by part:
 
-| part | 1 frame (4,021) | 2 frames (289) |
+| part | 1 frame (3,461) | 2 frames (350) |
 |---|---|---|
-| all | 94,043 | 192,127 |
-| players and AI (`$10eac`, sprites) | 44,794 | 54,716 |
-| sample playback (Timer A) | 9,206 (33 irqs) | 32,673 (118) |
-| tiles and collapses | 2,972 | 24,608 |
-| update passes | 7,301 | 20,915 |
-| marks | 2,711 | 15,055 |
-| status panel | 13,521 | 14,183 |
-| discs | 3,329 | 12,824 |
-| barrier | 1,690 | 5,809 |
-| other | 2,438 | 4,697 |
-| bonus icon | 4,577 | 3,902 |
-| VBL handler | 1,134 | 2,236 |
-| Timer B, ACIA | 369 | 509 |
+| all | 86,753 | 190,119 |
+| players and AI (`$10eac`, sprites) | 41,228 | 55,375 |
+| sample playback (Timer A) | 7,618 (28 irqs) | 32,143 (116) |
+| tiles and collapses | 2,653 | 20,982 |
+| update passes | 6,849 | 20,105 |
+| marks | 2,427 | 13,845 |
+| status panel | 13,408 | 14,166 |
+| discs | 2,476 | 11,549 |
+| barrier | 3,147 | 13,599 |
+| other | 2,283 | 4,851 |
+| bonus icon | 3,850 | 2,038 |
+| VBL handler | 493 | 966 |
+| Timer B, ACIA | 322 | 502 |
 
 A sample interrupt costs 276 cycles under ST timing (236 in §5), one every
 1,619. The conclusion of §5 stands: no single part decides, sound tips more
@@ -407,22 +419,22 @@ predicted from a fit on the other six.
 
 | run | wrong (first) | cycles of error: mean / p50 / p95 / p99 / max |
 |---|---|---|
-| idle | 1 (40) | 717 / 603 / 1,569 / 7,157 / 11,070 |
-| training | 0 | 865 / 871 / 883 / 883 / 963 |
-| whole10 | 2 (308) | 983 / 469 / 5,266 / 10,884 / 12,803 |
-| whole376 | 1 (639) | 803 / 411 / 3,348 / 7,374 / 10,457 |
-| leftright | 3 (136) | 912 / 615 / 3,057 / 8,717 / 12,277 |
-| hold_right | 1 (400) | 785 / 460 / 2,536 / 8,768 / 11,228 |
-| rand9 | 2 (40) | 1,284 / 633 / 9,927 / 12,445 / 15,487 |
-| all | **10 of 4,310** (6 long missed, 4 false) | 900 / 617 / 2,643 / 10,255 / 15,487 |
+| idle | 1 (40) | 647 / 465 / 1,612 / 7,315 / 11,305 |
+| training | 0 | 703 / 709 / 721 / 721 / 801 |
+| whole10 | 1 (161) | 822 / 504 / 2,422 / 8,571 / 11,280 |
+| whole376 | 4 (134) | 898 / 581 / 2,622 / 8,559 / 12,158 |
+| leftright | 3 (136) | 878 / 573 / 3,087 / 8,851 / 12,291 |
+| hold_right | 1 (400) | 771 / 468 / 2,648 / 8,947 / 11,407 |
+| rand9 | 2 (40) | 1,196 / 536 / 9,014 / 13,491 / 14,915 |
+| all | **12 of 3,811** (10 long missed, 2 false) | 837 / 579 / 2,219 / 10,612 / 14,915 |
 
-Fitting on all seven gives 9 wrong. With the real sample interrupt count: 9.
-With the game logic's real cycles: 4 (none missed). With both: 4, error p95
-477. The sample count is predicted exactly for 3,046 iterations and off by more
-than one for 297.
+Fitting on all seven gives 12 wrong. With the real sample interrupt count: 10.
+With the game logic's real cycles: 3 (none missed). With both: 2, error p95
+407. The sample count is predicted exactly for 2,773 iterations and off by more
+than one for 232.
 
 * **Close to exact from state**: the drawing routines are linear in their loop
-  counts to within 16 cycles (one player-sprite path, `$141f6`, within 115),
+  counts to within 16 cycles (one player-sprite path, `$141f6`, within 244),
   given each sprite's rows, width, mirroring, `x & 15`, the shadow and disc
   rows, mark rows and shift, collapse rows and columns. Those come from the
   picture assets and projection tables, not from rule state alone.
@@ -431,15 +443,16 @@ than one for 297.
   (up to 2,875); the number of sample interrupts, which depends on the Timer A
   phase (not in the seed) and on restarts.
 
-**What an exact model would take (an estimate, not measured work).** Over these
+**What an exact model would take (an estimate, not measured work; counted on
+the runs before the `whole10` and `whole376` runs were replaced).** Over these
 runs the update passes (`$96be`-`$96d8`) executed about 3,450 distinct
 instructions with about 700 conditional branches, the rest of the frame about
 3,000 with 240. An exact model is on the order of 1,000 basic blocks of the
 simulation annotated with ST cycle costs, some 30 drawing-path formulas, the
 asset-dependent row and clipping data, and the sample lengths and phase. Even
 then it is exact against the oracle, which is within −280..+352 cycles of
-Hatari: 8 of 4,310 iterations end within 500 cycles of the limit, so a replay
-of a real ST could still part at about one iteration in 500. One wrong
+Hatari: 10 of 3,811 iterations end within 500 cycles of the limit, so a replay
+of a real ST could still part at about one iteration in 400. One wrong
 iteration desynchronises an own-paced replay.
 
 ### 8.4 The keyboard delay (bd discr-1e1.1.2.17)
@@ -492,8 +505,9 @@ one frame of one rightfire run.
 | `$733a`, seen earlier (§7.1) | `$9dc4`, `$9df0`, `$9e14`, `$9e6a` (render list "drawn" mark) | `$9e4e` (the sorter) | no | 0 today |
 
 "Read by" is every instruction that read the byte in a read-watch (a patched
-scratch copy of the oracle) over 4,933 frames of the seven runs of §8.2, whole
-matches among them.
+scratch copy of the oracle) over 4,933 frames of the seven runs of §8.2 as
+first recorded (the two whole matches with the endless fade), whole matches
+among them.
 
 **Can it be closed?** These are frames where the VBL cuts the drawing, so the
 sample shows one side of a write. In the gate's case the oracle's write comes

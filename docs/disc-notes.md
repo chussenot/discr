@@ -4783,16 +4783,26 @@ three, and the first step comes a VBL later. Steps are swapped in at 3, 5, ..,
 after the last step, at 20 to 28. Time up, knock-out and fall as poked give 20
 (no sample left); Escape during a sound gives more. Other interrupts in the
 wipe can add a frame too: once, a step with no sample took 3 (Escape's own
-key going up, probably). The 26-27 VBLs of the `match_whole_st*` recordings are not the
-original's, and not the oracle's CPU time either (**retracted**: that the
-oracle overcounts a step; from one seed it draws a step in 319,972 cycles,
-Hatari in 319,996). Their seed is resumed at set-up with `$6c4a` still set from
-the interrupted round, so the dissolve's fade runs with the colour bands on and
-never ends (the VBL rewrites colours 12-15 above their target), about 5,000
-cycles every third VBL, all match and through the wipe. Without
-`--palette-out` it never ends even with `$6c4a` clear, the palette reads
-returning 0. With `$6c4a` cleared and the reads answered the oracle gives 20
-(bd discr-1e1.1.2.26; the recordings are unchanged). Then:
+key going up, probably).
+
+**What a set-up is entered with** (`setup_state_hatari.ndjson`, bd
+discr-1e1.1.2.26). The exit leaves nothing of the match behind it that the next
+set-up sees: `$6c80` and `$6c4a` cleared (`$97ea`, `$97f4`), the sixteen colours
+cleared (`$9802`), no sample playing (Timer A stopped, `$6c5b`/`$6c5c` clear:
+the handler's last bytes, `$83fe`), and `$10abe` then `$116ea` point `$6d96` at
+the next opponent's record (`$77de + 32 x (15 - opponent)`). A recording made
+from set-up resumes a seed frozen mid-round, so the recipe writes the same
+(`scripts/match_probes.py`, `from_setup`; `--palette-black`). Under
+`--timing legacy` it does not, to keep those files' bytes: they carry `$6c4a`
+into the match, the fade never ends and their wipe takes 26-27 VBLs.
+**Retracted**: that the `*_st` recordings made from set-up do the same. Fixed
+so, the oracle reaches `$969e` 6,079,964 cycles after the set-up's VBL
+(Hatari: 5.98 to 6.14 million; before: 6,567,032) and its wipe takes 20 VBLs,
+or 28 with a sample all through, stepping as Hatari's does. A joystick report
+arriving during the wipe can add 1 or 2; the recipe holds the stick still from
+the exit, which changes only the rows after the loop is left.
+**Retracted** too: that the oracle overcounts a step (from one seed it draws a
+step in 319,972 cycles, Hatari in 319,996). Then:
 
 * the winner's screen `$942c`: portrait (144,41), name (144,82), rank
   (134,27), `WINNER` (record `$605a`) at (134,96), the mode's label at

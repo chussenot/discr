@@ -6,11 +6,12 @@ bd discr-1e1.1.2.13. `match_walk`'s recipe under `--timing st`:
         --oracle oracle/disc-oracle --out tests/fixtures \
         --input-seed 10 --rows 230 --name match_walk_st
 
-Seed and oracle as `match_whole_st.provenance.md`. Oracle only.
+Seed, set-up entry and oracle as `match_whole_st.provenance.md` (recorded again
+2026-12-27, bd discr-1e1.1.2.26). Oracle only.
 
 | file | rows | sha256 |
 |---|---|---|
-| `match_walk_st.ndjson` | 230 | `0d9f11faae582a399c0e50124c4e33d2516153de3902a08d3a8a20766735c467` |
+| `match_walk_st.ndjson` | 230 | `f554c3ccd79c72ce49b9d9cbb3594efa8322b59f318573c46e20a8ef68f172f7` |
 
 Every row replays from the simulation's own set-up
 (`computed::training_stages::another_match_under_st_timing_replays_from_set_up`).

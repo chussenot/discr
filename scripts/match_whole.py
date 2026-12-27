@@ -11,6 +11,10 @@ match to `X.ndjson`, with no progression file (`match_walk`: 10, 230;
 `match_report`: 376, 258, a joystick report landing in the dispatcher).
 `--opponent` picks another computer player than 15 (`match_spin_st`: 18).
 
+Under ST timing set-up is entered as the game enters it
+(`match_probes.from_setup`) and, in a whole match, the stick is centred from the
+frame the loop is left, so that the wipe has no report in it.
+
     python3 scripts/match_whole.py --seed seeds/match_challenge.seed \
         --oracle oracle/disc-oracle --out tests/fixtures
 """
@@ -47,22 +51,41 @@ def main():
     oracle_timing.add_argument(ap)
     a = ap.parse_args()
     meta = json.load(open(a.seed + ".json"))
-    ram = from_setup(open(a.seed, "rb").read(), meta, a.opponent)
+    ram, meta, extra = from_setup(open(a.seed, "rb").read(), meta, a.opponent,
+                                  a.timing == "st")
     with tempfile.TemporaryDirectory() as tmp:
         seed, sc, tr, pr = (os.path.join(tmp, n) for n in ("p.seed", "s", "t", "p"))
         open(seed, "wb").write(ram)
         json.dump(dict(meta, sha256=hashlib.sha256(ram).hexdigest()),
                   open(seed + ".json", "w"))
         open(sc, "w").write(script(a.input_seed))
-        subprocess.run([a.oracle, *oracle_timing.flags(a.timing), "--seed", seed, "--script", sc, "--permissive",
-                        "--frames", str(FRAMES), "--trace", tr,
-                        "--probe", hex(PROGRESSION), "0x6ab4", "0x6c5e",
-                        "--probe-out", pr], check=True,
-                       stdout=subprocess.DEVNULL)
-        rows = [json.loads(x) for x in open(tr)]
-        probes = [json.loads(x) for x in open(pr)]
-    start = next(i for i, r in enumerate(rows) if r["player"][0]["state"] == 0x1C)
-    stop = next(i for i, r in enumerate(rows) if i > start and not r["clock_run"])
+        run = [a.oracle, *oracle_timing.flags(a.timing), "--seed", seed, "--script", sc,
+               "--permissive", "--frames", str(FRAMES), "--trace", tr, *extra,
+               "--probe", hex(PROGRESSION), "0x6ab4", "0x6c5e", "--probe-out", pr]
+
+        def play():
+            subprocess.run(run, check=True, stdout=subprocess.DEVNULL)
+            with open(tr) as f, open(pr) as g:
+                return [json.loads(x) for x in f], [json.loads(x) for x in g]
+
+        def ends(rows):
+            start = next(i for i, r in enumerate(rows) if r["player"][0]["state"] == 0x1C)
+            return start, next(i for i, r in enumerate(rows)
+                               if i > start and not r["clock_run"])
+
+        rows, probes = play()
+        # A report that lands during the wipe can make a step of it take a
+        # third frame.  Under ST timing the stick is left alone from the frame
+        # the loop is left, as when Hatari measured the wipe at 20 VBLs
+        # (tests/fixtures/wipe_hatari.ndjson); the legacy recipe plays on.
+        if a.timing == "st":
+            left = rows[ends(rows)[1]]["frame"]
+            kept = [x for x in script(a.input_seed).splitlines()
+                    if int(x.split()[1]) < left]
+            with open(sc, "w") as f:
+                f.write("\n".join(kept + ["j %d 00 00" % left]) + "\n")
+            rows, probes = play()
+    start, stop = ends(rows)
 
     m = probes[0]["mem"]        # $6ab4 to $6c5d
     m = bytes.fromhex(m) if isinstance(m, str) else bytes(m)

@@ -38,6 +38,7 @@ CHAIN = [0x116AC, 0x9E92, 0xA208, 0xA238, 0xA224, 0xA4D6, 0xAA50, 0xAB84,
 STATE = (0x6A00, 0x7A60)        # globals, players, discs, tiles, records
 P1_RECORD_STRENGTH = 0x79BE + 8  # ($6d18) points at $79be in this seed
 MATCH_START_PC = 0x963E         # arena setup, after the loading routines
+ROSTER = 0x77DE                 # the 32-byte record of opponent 15, then 14..1
 # $9e92 ends in "jsr $121d0", which only draws the floors and does not return
 # with interrupts masked.  The calls replace it with three NOPs.
 DRAW_FLOORS = 0x9EDA
@@ -163,13 +164,15 @@ def setup_records(a, ram):
 
 
 # ---- whole runs ----------------------------------------------------------
-def run(a, ram, meta, frames, tmp, script="", permissive=False, window=None, trace=None):
+def run(a, ram, meta, frames, tmp, script="", permissive=False, window=None, trace=None,
+        extra=()):
     seed, sc = os.path.join(tmp, "p.seed"), os.path.join(tmp, "s")
     trace = trace or os.path.join(tmp, "t.ndjson")
     open(seed, "wb").write(ram)
     json.dump(dict(meta, sha256=hashlib.sha256(ram).hexdigest()), open(seed + ".json", "w"))
     open(sc, "w").write(script)
-    cmd = [a.oracle, *LEGACY, "--seed", seed, "--script", sc, "--frames", str(frames), "--trace", trace]
+    cmd = [a.oracle, *LEGACY, "--seed", seed, "--script", sc, "--frames", str(frames), "--trace", trace,
+           *extra]
     if permissive:
         cmd.append("--permissive")
     p = subprocess.run(cmd, stderr=subprocess.DEVNULL)
@@ -178,19 +181,39 @@ def run(a, ram, meta, frames, tmp, script="", permissive=False, window=None, tra
     return [json.loads(x) for x in open(trace) if x.endswith("}\n")]
 
 
-def from_setup(ram, meta, opp):
-    """The seed, resumed at match setup instead of where it was interrupted."""
+def from_setup(ram, meta, opp, st=False):
+    """The seed, resumed at match setup instead of where it was interrupted:
+    (RAM, seed meta, further oracle arguments).
+
+    Legacy (`st` false) moves the PC and picks the opponent, no more, as the
+    committed legacy recordings were made: they are entered with a match still
+    running, so the set-up's fade from black never ends.
+
+    Under ST timing the state is that of a set-up reached through the game's own
+    exit and screens (tests/fixtures/setup_state_hatari.ndjson, bd
+    discr-1e1.1.2.26): no match or clock running, no sample playing, the
+    colours black and player two's record the opponent's."""
     m = Ram(ram)
     sp = meta["registers"]["ISP"]           # SR word, then the PC long
     m.put(sp + 2, struct.pack(">I", MATCH_START_PC))
     m.pw(0x6C60, opp)
-    return bytes(m.m)
+    if not st:
+        return bytes(m.m), meta, []
+    m.pb(0x6C4A, 0)                         # the exit's $97f4
+    m.pb(0x6C80, 0)                         # and $97ea
+    m.pb(0x6C5B, 0)                         # $8402, $8406: the sample is over
+    m.pb(0x6C5C, 0)
+    if opp <= 15:                           # $116ac, as CHALLENGE picks it
+        m.put(0x6D96, struct.pack(">I", ROSTER + 32 * (15 - opp)))
+    meta = dict(meta, mfp=dict(meta["mfp"], TACR=0))    # $83fe
+    return bytes(m.m), meta, ["--palette-black"]        # the exit's $9802
 
 
 def entrance_records(a, ram, meta):
     with tempfile.TemporaryDirectory() as tmp:
         for opp in range(1, 19):
-            t = run(a, from_setup(ram, meta, opp), meta, 140, tmp, permissive=True)
+            start_ram, start_meta, extra = from_setup(ram, meta, opp)
+            t = run(a, start_ram, start_meta, 140, tmp, permissive=True, extra=extra)
             entering = [f for f in t if f["player"][0]["state"] == 0x1C]
             start, control = entering[0]["frame"], entering[-1]["frame"] + 1
             yield {"kind": "entrance", "opp": opp, "start_frame": start,
@@ -540,8 +563,9 @@ def main():
     end_traces(a, ram, meta, out)
     with tempfile.TemporaryDirectory() as tmp:
         t = out("match_entrance.ndjson")
-        run(a, from_setup(ram, meta, 15), meta, 131, tmp, script="j 40 08 00\n",
-            permissive=True, trace=t)
+        start_ram, start_meta, extra = from_setup(ram, meta, 15)
+        run(a, start_ram, start_meta, 131, tmp, script="j 40 08 00\n",
+            permissive=True, trace=t, extra=extra)
         print(t, os.path.getsize(t))
 
 

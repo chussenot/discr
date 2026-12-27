@@ -13,6 +13,11 @@ sha256 `a590c52cfac0194b6d6a4c95c25e47a28f87e9c6889c734e72205faab5d6b3c0`.
   at `$963e` (match set-up) with opponent 15; `--permissive`. Input:
   `random.Random(19)`, the shortest of seeds 1..24.
 * **Oracle only**, not compared with Hatari.
+* **The fade never ends** (bd discr-1e1.1.2.26): the seed is resumed with
+  `$6c4a` still set, which the game never does, so the wipe and the cost of
+  every third VBL are not the original's. The same holds of `match_report` and
+  `match_walk`, and of `match_entrance`'s set-up. A legacy recording is never
+  made again; the `*_st` ones are entered as the game enters a set-up.
 * 449 rows from set-up's frame to three past the clock stopping (frame 445 of
   the match): the entrance, a bonus roll, player 2 scores twice, player 1 loses.
   `match_whole.progression.json` is `$6c5d` and `$6ab4` at `$11782` (20 frames

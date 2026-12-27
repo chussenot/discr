@@ -131,10 +131,9 @@ def probes():
 
 
 # ---- the runs --------------------------------------------------------------
-def patched(seed, ram, out):
-    """Write `ram` as a seed with the registers of `seed`."""
+def patched(meta, ram, out):
+    """Write `ram` as a seed with `meta`, the registers of the seed it is from."""
     open(out, "wb").write(ram)
-    meta = json.load(open(seed + ".json"))
     json.dump(dict(meta, sha256=hashlib.sha256(ram).hexdigest()),
               open(out + ".json", "w"))
 
@@ -144,7 +143,7 @@ def runs(challenge, training):
     programme = {p[0]: p for p in sound_log.programmes()}
 
     def setup(seed, ram):
-        return from_setup(ram, json.load(open(seed + ".json")), match_whole.OPPONENT)
+        return from_setup(ram, json.load(open(seed + ".json")), match_whole.OPPONENT, True)
 
     out = [("idle", challenge, None, "", 700),
            ("training", training, None, "", 700)]
@@ -167,12 +166,13 @@ def collect(exe, run, ram_of, tmp):
     d = os.path.join(tmp, name)
     os.makedirs(d)
     ram = open(seed, "rb").read()
+    meta, extra = json.load(open(seed + ".json")), []
     if patch:
-        ram = patch(seed, ram)
+        ram, meta, extra = patch(seed, ram)
     sp = os.path.join(d, "seed")
-    patched(seed, ram, sp)
+    patched(meta, ram, sp)
     open(os.path.join(d, "script"), "w").write(script)
-    cmd = [exe, *ST, "--seed", sp, "--script", os.path.join(d, "script"),
+    cmd = [exe, *ST, *extra, "--seed", sp, "--script", os.path.join(d, "script"),
            "--frames", str(frames), "--trace", os.devnull,
            "--probe-out", "/dev/stdout"]
     if patch:

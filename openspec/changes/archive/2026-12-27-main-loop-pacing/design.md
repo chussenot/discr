@@ -300,3 +300,46 @@ nothing was re-recorded.
   It fails on a regenerated `handover` (row 37, `tiles[4].hp`), which is the
   seed difference above.
 * No legacy fixture was regenerated, replaced or deleted.
+
+## Findings (st4, bd discr-1e1.1.2.26): what a match set-up is entered with
+
+Measured on Hatari (`scripts/setup_state_hatari.py`,
+`tests/fixtures/setup_state_hatari.ndjson`; the exit also on the oracle from the
+match seed, which agrees) against the state `match_probes.from_setup` makes
+from the mid-match seed. Of `$6a00-$77ff`, and the registers that matter:
+
+| what | real set-up | `from_setup` | written by |
+| --- | --- | --- | --- |
+| `$6c4a` match loop runs | 0 | `$ff` | set `$9658`, cleared by the exit `$97f4` |
+| `$6c80` clock runs | 0 | `$ff` | cleared by the exit `$97ea` |
+| colour registers | all 0 | the table at `($6c4e)` | cleared by the exit `$9802` |
+| Timer A (`TACR`) | 0 | 1, a sample playing | started `$a6f0`, stopped by its handler `$83fe` |
+| `$6c5b`, `$6c5c` sample flags | 0, 0 | `$ff`, 1 | `$a6e4`/`$9780`; cleared `$8402`, `$8406` |
+| `$6d96` player two's record | the opponent's | opponent 15's, whatever `$6c60` says | `$116ea`, in the menus |
+| `$6c4b` drives deselected | 0 | `$ff` | set by the VBL `$8318` once the motor stops, cleared by the loader `$15540` |
+
+`$6c4b` stays as it is: the oracle has no floppy controller (`$ff8604`), and a
+run with it 0 under `--permissive` traced the same, every column, over 900 rows.
+
+The other differences are what the match before left and set-up does not
+reset, so no one value is "the real one": fighter and disc scratch, the screen
+buffer pointers (which of the two is shown), the frame counter `$6ab4`,
+`$6c5a`/`$6c5d` (both rewritten by set-up), and two the game plays by:
+**player two's cell `$6d30`** (0 at the first match after a boot; 10 to 16
+after others; 15 in the seed) and the computer's byte `$6da1` (0, 4, `$88`).
+Patching the values of a real exit into the seed changes the match from about
+row 120 on through `$6d31` alone (bisected). `from_setup` keeps the seed's.
+
+### What entering set-up that way changed (st4)
+
+* The oracle reaches `$969e` 6,079,964 cycles after set-up's VBL with opponent
+  15 (before: 6,567,032; Hatari: 5.98 to 6.14 million).
+* Wipe: 20 VBLs, stepping 0, 3, 5, .., 17, 20, with the stick still from the
+  exit. A report arriving during the wipe can make it 21 or 22.
+* Every re-recorded fixture replays to its last row. Of whole matches under
+  input seeds 1 to 60 and 376 (not committed), three do not: seed 15 at row
+  340 (`bonus.barrier`), seeds 32 and 54 at rows 381 and 386
+  (`players[0].state_index`: the original leaves state 6 with fire held, the
+  replay does not). Not analysed; whether they predate this change is unknown.
+* `window_holds37_st` and `window_p1_wins_st` do not regenerate as committed
+  with the oracle before this change either. Left alone.

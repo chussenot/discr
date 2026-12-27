@@ -391,6 +391,11 @@ mod training_stages {
             && torn("_st", frames, n, state, &c.field)
     }
 
+    std::thread_local! {
+        /// The counts [`before_draw`] has accepted on this thread.
+        static EARLY_COUNTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
     /// The generator as row `n` samples it. No tolerance: a VBL inside a pass
     /// is declared (`<trace>.vbl.json`), and the sample is then the value part
     /// way.
@@ -426,6 +431,7 @@ mod training_stages {
     }
 
     fn stages_set_up_here(timing: &str) {
+        let mut player_two_side = None;
         for stage in [2u8, 3] {
             let path = format!(
                 "{}/../../tests/fixtures/training_stage{stage}{timing}.ndjson",
@@ -448,6 +454,11 @@ mod training_stages {
             state.bonus.pos = frames[0].seed().bonus.pos;
             state.discs = frames[0].seed().discs;
             assert!(state.discs.iter().all(|d| d.active == 0));
+            // Nor player two's last side (`$6d28`), which the traces do not
+            // hold: the stage before, as replayed here, left it.
+            if let Some(side) = player_two_side {
+                state.players[1].threw_left = side;
+            }
             let lines: Vec<&str> = text.lines().collect();
             let mid = sampled_before_the_first_pass(&rows[0]);
             let path = format!(
@@ -476,6 +487,7 @@ mod training_stages {
                 }
                 assert_rng(&lines, n, &state, stage);
             }
+            player_two_side = Some(state.players[1].threw_left);
             // Training's one end sequence has ended the match.
             assert_eq!(state.finished, 1, "stage {stage}");
             assert!(state.result().is_some(), "stage {stage}");
@@ -511,27 +523,25 @@ mod training_stages {
         for (player, before) in state.players.iter_mut().zip(frames[0].seed().players) {
             player.grid_cell = before.grid_cell;
         }
+        let mid = sampled_before_the_first_pass(&serde_json::from_str(rows[0]).expect("json"));
         for (n, (line, frame)) in rows.iter().zip(&frames).enumerate() {
             let row: serde_json::Value = serde_json::from_str(line).expect("json");
             if n > 0 {
                 feed_disc_inputs(&mut state, &frames[n - 1].seed());
             }
-            // Under ST timing set-up is longer: the first VBL falls inside the
-            // first iteration, before its pass, so the recording opens on a
-            // row with no iteration. The simulation's set-up frame stands for
-            // it (nothing to compare: the record is half set up), and the
-            // second iteration still finds two frames gone.
-            let mid_setup = rows[0].contains("\"outer\":0");
-            if n == 0 && mid_setup {
-                state.tick_frame(&[], 0);
-                continue;
-            }
             // The rest of a pass a VBL fell inside shows in this row.
             let cut = state.vbl.sample.is_some();
             vbls.declare(n, &mut state);
-            let (passes, _) = drive(&mut state, frame, own_pacing).expect("pacing");
-            if n == 1 && mid_setup {
-                state.loop_frames += 1;
+            let passes = if mid {
+                drive_set_up(&mut state, &frames, mid, n)
+            } else {
+                drive(&mut state, frame, own_pacing).expect("pacing").0
+            };
+            // Under ST timing set-up is longer: its first VBL falls inside the
+            // first iteration, before the pass, so row 0 is half set up and
+            // there is nothing in it to compare.
+            if n == 0 && mid {
+                continue;
             }
             for c in checks(frame, &state) {
                 // A row whose VBL fell inside a pass holds what the rest of the
@@ -540,6 +550,7 @@ mod training_stages {
                     continue;
                 }
                 if before_draw(&frames, n, &state, &c) {
+                    EARLY_COUNTS.set(EARLY_COUNTS.get() + 1);
                     continue;
                 }
                 assert_eq!(c.got, c.expected, "row {n}: {}", c.field);
@@ -577,7 +588,7 @@ mod training_stages {
     }
 
     /// The same under ST timing (`match_st.provenance.md`): set-up's frame is
-    /// row 41, sampled before its first iteration.
+    /// row 38.
     #[test]
     fn a_match_set_up_here_enters_as_the_originals_under_st_timing() {
         let path = concat!(
@@ -585,7 +596,7 @@ mod training_stages {
             "/../../tests/fixtures/match_entrance_st.ndjson"
         );
         let text = std::fs::read_to_string(path).expect("fixture");
-        let rows: Vec<&str> = text.lines().skip(41).collect();
+        let rows: Vec<&str> = text.lines().skip(38).collect();
         replay_from_set_up(&rows);
     }
 
@@ -615,19 +626,29 @@ mod training_stages {
         assert_eq!(Some(u64::from(exit) + 20), at["vbl_6ab4"].as_u64());
     }
 
+    /// The screen wipe Hatari measures, in VBLs from the loop's exit to
+    /// `$11782`, over the endings `tag` names
+    /// (`tests/fixtures/wipe_hatari.ndjson`).
+    fn hatari_wipe(tag: &str) -> u64 {
+        include_str!("../../../tests/fixtures/wipe_hatari.ndjson")
+            .lines()
+            .map(|l| serde_json::from_str::<serde_json::Value>(l).expect("json"))
+            .find(|r| r["tag"] == tag)
+            .and_then(|r| r["next"].as_u64())
+            .expect("the ending")
+    }
+
     /// Whole matches recorded under ST timing (`match_whole_st*.provenance.md`):
     /// three input seeds, set-up to exit, as
     /// [`a_whole_match_set_up_here_leaves_the_originals_generator`].
     #[test]
     fn whole_matches_under_st_timing_replay_from_set_up() {
-        // Each with the VBLs from the loop's exit to `$11782` it recorded.
-        // Under ST timing the screen wipe (`$97ee`-`$980e`) is longer than the
-        // 20 VBLs of the legacy recording: a front-end timing, not the match's.
-        for (name, wipe) in [
-            ("match_whole_st", 27),
-            ("match_whole_st_11", 26),
-            ("match_whole_st_5", 27),
-        ] {
+        // The screen wipe (`$97ee`-`$980e`) takes what it takes on Hatari:
+        // 20 VBLs when no sample plays at the exit, 28 when one plays all
+        // through. None does in these three.
+        let (silent, playing) = (hatari_wipe("time_up"), hatari_wipe("escape_in_a_sound"));
+        assert_eq!((silent, playing), (20, 28));
+        for name in ["match_whole_st", "match_whole_st_11", "match_whole_st_5"] {
             let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures");
             let text = std::fs::read_to_string(format!("{dir}/{name}.ndjson")).expect("fixture");
             let at: serde_json::Value = serde_json::from_str(
@@ -642,38 +663,48 @@ mod training_stages {
                 at["rng_6c5d"].as_u64(),
                 "{name}"
             );
-            let exit = state.frame - 3;
-            assert_eq!(
-                Some(u64::from(exit) + wipe),
-                at["vbl_6ab4"].as_u64(),
-                "{name}"
-            );
+            let exit = u64::from(state.frame - 3);
+            assert_eq!(Some(exit + silent), at["vbl_6ab4"].as_u64(), "{name}");
         }
     }
 
-    /// Input seeds 6 and 21, up to past the rows on which a catch's countdown
-    /// is sampled before the draw ([`before_draw`]), which stopped the replay
-    /// (`match_whole_st.provenance.md`).
+    /// Rows on which a catch's countdown is sampled before the draw
+    /// ([`before_draw`]), which stopped a replay: input seeds 36 (rows 270 to
+    /// 274) and 38 (row 198). Seeds 6 and 21, which used to hold them, are
+    /// still replayed to their last row (`match_whole_st.provenance.md`).
     #[test]
     fn a_count_sampled_before_the_draw_does_not_stop_a_match() {
-        for (name, text) in [
+        for (name, text, sampled_early) in [
+            (
+                "match_whole_st_36",
+                include_str!("../../../tests/fixtures/match_whole_st_36.ndjson"),
+                true,
+            ),
+            (
+                "match_whole_st_38",
+                include_str!("../../../tests/fixtures/match_whole_st_38.ndjson"),
+                true,
+            ),
             (
                 "match_whole_st_6",
                 include_str!("../../../tests/fixtures/match_whole_st_6.ndjson"),
+                false,
             ),
             (
                 "match_whole_st_21",
                 include_str!("../../../tests/fixtures/match_whole_st_21.ndjson"),
+                false,
             ),
         ] {
             let rows: Vec<&str> = text.lines().collect();
-            assert!(rows.len() > 700, "{name}");
+            let before = EARLY_COUNTS.get();
             replay_from_set_up(&rows);
+            assert!(!sampled_early || EARLY_COUNTS.get() > before, "{name}");
         }
     }
 
     /// Opponent 18's blind throw spins on a stride of `$20` in this match, at
-    /// row 473 (`match_spin_st.provenance.md`): with the draws before the VBL
+    /// row 796 (`match_spin_st.provenance.md`): with the draws before the VBL
     /// declared, the generator and the stick after are the simulation's own,
     /// on that row and every later one.
     #[test]
@@ -686,11 +717,15 @@ mod training_stages {
         let rows: Vec<&str> = text.lines().collect();
         let vbls = Vbls::load(std::path::Path::new(path)).expect("vbl sidecar");
         replay_against(18, &vbls, &rows, false);
-        // Without the count the generator cannot follow.
-        assert!(
-            std::panic::catch_unwind(|| replay_against(18, &Vbls::default(), &rows, false))
-                .is_err()
-        );
+        // With a wrong count the generator cannot follow. (No count at all
+        // takes the simulation's default, which is now close enough to this
+        // spin's to give the same generator.)
+        let wrong = Vbls(vec![crate::computed::Vbl {
+            row: 796,
+            pass: 0,
+            draws: 1,
+        }]);
+        assert!(std::panic::catch_unwind(|| replay_against(18, &wrong, &rows, false)).is_err());
     }
 
     /// `match_walk`'s recipe under ST timing (`match_walk_st.provenance.md`).

@@ -189,8 +189,9 @@ def match_traces(a, name, work, suffix):
         print(f"match_score{suffix}: score {e}")
     m.end_traces(a, ram, meta, out)
     with tempfile.TemporaryDirectory() as tmp:
-        m.run(a, m.from_setup(ram, meta, 15), meta, 131, tmp, script="j 40 08 00\n",
-              permissive=True, trace=out("match_entrance.ndjson"))
+        start_ram, start_meta, extra = m.from_setup(ram, meta, 15, a.timing == "st")
+        m.run(a, start_ram, start_meta, 131, tmp, script="j 40 08 00\n",
+              permissive=True, trace=out("match_entrance.ndjson"), extra=extra)
 
 
 def script_recipe(a, name, work, suffix):
