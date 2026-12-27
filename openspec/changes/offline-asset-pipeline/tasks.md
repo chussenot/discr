@@ -14,8 +14,8 @@ Implements: asset-formats / "Game program segments"
 Depends on: 1
 Validation: `cargo test -p disc-assets`
 
-- [ ] 2.1 Parse the HABS segment list; test count, addresses, zero fill and exact end of file
-- [ ] 2.2 Build `resident_image()` with the asset address table; with a local seed, test each asset and the `$8000` segment against seed RAM (report skipped when absent)
+- [x] 2.1 Parse the HABS segment list; test count, addresses, zero fill and exact end of file
+- [x] 2.2 Build `resident_image()` with the asset address table; with a local seed, test each asset and the `$8000` segment against seed RAM (report skipped when absent)
 
 ## 3. Front end draws from the disk image
 

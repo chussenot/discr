@@ -71,3 +71,20 @@ when the seed is absent, compares each asset and the `$8000` code with seed RAM.
 - The reference hashes are in `crates/disc-assets/tests/reference_hashes.txt`; the 19 files found
   whole in seed RAM carry their address.
 
+
+## Findings (group 2)
+
+Compared with `seeds/match_challenge.seed` (`crates/disc-assets/tests/resident.rs`):
+
+- All 19 assets are byte-identical at their addresses; none overlaps another or the program's
+  data.
+- `$8000` segment: 8 of 55,036 bytes differ (`$8164-5`, `$83AA-D`, `$1556E-F`). Which code
+  writes them was not traced.
+- `$800` segment: 835 of 25,260 bytes differ, all explained by the match setup code (`$cd54`,
+  also `$ce3c`; read from disassembly): it copies `+$0C..+$13` (the hit box) of each of player
+  1's frame blocks (from `$161E`) over the opponent's (`$3032..$42EE`). Applying that copy to
+  the resident image gives RAM's bytes exactly. So the opponent's hit boxes in
+  `resident_image()` are the file's, not the ones a match plays with: a consumer that reads
+  hit boxes from it must apply the copy (a match rule, not part of loading).
+- Zero-filled area: 62,068 of 122,634 bytes outside the assets are non-zero in RAM (the
+  game's work memory). Not compared for equality.

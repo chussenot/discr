@@ -15,13 +15,17 @@
 //! ```
 
 pub mod dir;
+pub mod habs;
 pub mod ice;
+pub mod resident;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 pub use dir::{DirEntry, DirError, TRUE_OFFSET_DELTA, parse_directory};
+pub use habs::{ProgramError, Segment, parse_program};
 pub use ice::IceError;
+pub use resident::{ASSET_ADDRESSES, RESIDENT_SIZE, asset_address};
 
 /// A failure to read the image or one of its files.
 #[derive(Debug)]
@@ -53,6 +57,14 @@ pub enum AssetError {
     },
     /// The file's `Ice!` container does not decode.
     Depack { name: String, source: IceError },
+    /// The program file is not a well-formed segment list.
+    Program { name: String, source: ProgramError },
+    /// A segment or asset does not fit in the resident image.
+    OutsideMemory {
+        name: String,
+        address: u32,
+        len: usize,
+    },
 }
 
 impl fmt::Display for AssetError {
@@ -80,6 +92,13 @@ impl fmt::Display for AssetError {
                 "{name}: container says {container} bytes, directory says {directory}"
             ),
             Self::Depack { name, source } => write!(f, "{name}: {source}"),
+            Self::Program { name, source } => write!(f, "{name}: {source}"),
+            Self::OutsideMemory { name, address, len } => {
+                write!(
+                    f,
+                    "{name}: {len} bytes at ${address:X} do not fit in memory"
+                )
+            }
         }
     }
 }
