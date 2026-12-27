@@ -335,6 +335,10 @@ run = [
   "cargo test -p disc-app",
 ]
 
+[tasks.strip-originals]
+description = "List the original game's files that git tracks; with `-- --apply`, stop tracking them (see scripts/strip_originals.sh --help). Never commits or rewrites history"
+run = "sh scripts/strip_originals.sh"
+
 [tasks.oracle]
 description = "Build disc-oracle (vendored Musashi; see oracle/README.md)"
 run = "make -C oracle"

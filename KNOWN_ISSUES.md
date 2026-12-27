@@ -26,22 +26,22 @@ open. A snapshot of 2026-12-27.
   differentials stop depending on host timing. It changes a gate.
 * **The black during floppy loads** (discr-1e1.4.1.25). Reproduce a fixed
   length, or leave it out as now.
-* **The original's files are in git**: `assets/` (42 files),
-  `Disc (1990)(Loriciel)[cr Exo-7].st` and `emutos-512k-1.4/etos512us.img`.
-  Keep them, or remove them and have the player supply the disk image
-  (`DISCR_DSC`; tests that need it would then skip). The decoy files in
+* **Decoy files and other image formats.** The decoy files in
   `assets/original/`: replace with true contents, or delete. Support for a
   `.zip` / `.st` image for players without the `DSC` file: wanted or not
   (`offline-asset-pipeline` design).
-* **Gamepads** (discr-1e1.4.2.4, task 4.1 of `input-devices`): accept the
-  `gilrs` dependency, or leave them out. The same design asks the owner to
-  accept that a press and release between two passes is delivered, where the
-  original drops it.
+* The `input-devices` design asks the owner to accept that a press and release
+  between two passes is delivered, where the original drops it.
 * **Smaller questions from the archived designs**, none answered, no bead. The
   current behaviour is in brackets: keep ratings across restarts (not kept);
   offer the manual's eight-match variants (no; recommended no); a CRT or 4:3
   pixel option (square pixels); `DISC.PCH`, which is not the original's (left
   out); keep the floppy's pauses in the opening (not kept).
+
+Decided on 2026-12-27: the original's files stay in git (`mise run
+strip-originals` removes them from tracking on request); no gamepads; `Tab`
+stays the pause key; the logo hold and the sound mixing stay as they are; the
+title plays the original music.
 
 ## Fidelity gaps
 
@@ -71,7 +71,7 @@ What the game does differently from the original.
   modelled.
 * **Controls**: keyboard play is an addition. `Tab` pauses (the original: `P`,
   which the second key map needs; decided, discr-1e1.4.2.12). `R` restarts a
-  match, also an addition. No gamepad support. A tap shorter than a pass is
+  match, also an addition. No gamepad support (the owner's decision, 2026-12-27). A tap shorter than a pass is
   delivered; the original drops it.
 * **Points are not saved** between runs of the app. The original writes them
   to the floppy (`$15556`, code-read).

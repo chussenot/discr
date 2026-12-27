@@ -139,3 +139,11 @@ Measured on the oracle only, with poked two-player states; see
 
 - Can the original floppy release move players by keyboard? Only this dump was read.
 - Owner: accept the sub-pass tap deviation; accept the `gilrs` dependency.
+
+## Decision of 2026-12-27 (owner): no gamepads
+
+Asked whether to accept the `gilrs` dependency for gamepads, the owner answered
+"Pas de manettes". Task group 4 is dropped, the "Gamepad play" requirement is
+removed from the delta spec, and no dependency is added. The game is played
+from the keyboard, one or two players. The lines above that plan gamepads are
+kept as the record of what was proposed.

@@ -1,11 +1,11 @@
-# Spec Delta
+# input Specification
 
 ## Purpose
 
 What a player's controller tells the game and when the game sees it, and how modern
-keyboards and gamepads stand in for the original's joysticks.
+keyboards stand in for the original's joysticks.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Joystick signals
 Each player's control SHALL consist of up, down, left, right and fire. A diagonal SHALL be delivered as its two directions together, and opposite directions MUST NOT be delivered together.
@@ -81,12 +81,3 @@ Evidence: manual - INSTRUCT.TXT key maps; measured - oracle key script leaves al
 #### Scenario: Opposite keys
 - **WHEN** left and right keys of one player are both held
 - **THEN** the game receives neither
-
-### Requirement: Gamepad play
-Each player SHALL be able to play from a gamepad, and the game MUST receive the same signals for the same intent whether it comes from a gamepad, the keyboard or a joystick. This is an addition.
-
-Evidence: code-read - the game has only the joystick signals, $10eac
-
-#### Scenario: Stick at an angle
-- **WHEN** an analogue stick is pushed up and to the right past the dead zone
-- **THEN** the game receives up and right and nothing analogue

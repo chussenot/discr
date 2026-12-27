@@ -20,8 +20,9 @@ Linux the development libraries of OpenGL, X11, Xi and ALSA
 
 **The game data.** The recreation has no art or sound of its own: it reads the
 original's, at startup, from `DSC`, the disk image of a hard-disk adaptation of
-the game (`assets/disch/README.TXT`). A copy is tracked at `assets/disch/DSC` (whether it should be is an
-open question, `KNOWN_ISSUES.md`); `DISCR_DSC=<path>` names your own. A floppy
+the game (`assets/disch/README.TXT`). A copy is tracked at `assets/disch/DSC` (the owner's decision; `mise run
+strip-originals` lists the original's files and, with `-- --apply`, stops
+tracking them); `DISCR_DSC=<path>` names your own. A floppy
 `.st` image is not read by the game. If the file is missing or does not parse,
 the game prints the path it tried and exits.
 
@@ -79,7 +80,7 @@ the title music was added.
 
 ## What does not, or is not verified
 
-* No gamepad support.
+* No gamepad support, by the owner's decision.
 * The original slows down when a frame's work does not fit in it. The game plays
   one pass per frame and does not reproduce that.
 * The black the original shows while loading from the floppy is not reproduced.

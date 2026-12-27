@@ -24,13 +24,11 @@ Validation: `mise run app-check`
 - [x] 3.1 Two key maps, opposite keys cancel, tap delivery; table-driven tests
 - [x] 3.2 Document the controls in the README
 
-## 4. Gamepads
+## 4. Gamepads (dropped)
 
-Implements: input / "Gamepad play"
-Depends on: 3
-Validation: `mise run app-check`
-
-- [ ] 4.1 `gilrs` polling, dead zone, hot plug, one pad per player; tests on the mapping function
+Dropped by the owner's decision of 2026-12-27: no gamepads, so no `gilrs`
+dependency. The "Gamepad play" requirement is removed from this change's
+delta spec. Nothing was implemented.
 
 ## 5. Two-player routing
 

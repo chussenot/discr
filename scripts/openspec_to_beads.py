@@ -167,6 +167,9 @@ def main():
     edges, bad = [], []
     for gs in groups.values():
         for g in gs:
+            if g["title"].endswith("(dropped)"):
+                # Dropped by an owner decision recorded in the change: nothing to do.
+                continue
             if not g["tasks"]:
                 bad.append("%s#%d has no tasks" % (g["change"], g["n"]))
             if not g["Validation"]:

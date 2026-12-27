@@ -26,3 +26,9 @@ None.
   (input derivation when replaying traces).
 - New dependency for gamepads (the graphics library has none).
 - What each state does with a direction stays in `player-movement` and `combat`.
+
+## Amendment (2026-12-27)
+
+Gamepads are dropped by the owner's decision; see the design's last section.
+The change delivers the original's signals and latch, two keyboard players,
+two-player routing and menu control.
