@@ -11,7 +11,7 @@ Two runs gave byte-identical files.
 
 | file | sha256 |
 |---|---|
-| `modes.ndjson` | `b5a88aec41d6dcf59b3cc20402104aff7c3a94d928bc365481d4219a007672af` |
+| `modes.ndjson` | `23f18ea1142a1736476317dfa1664b2f33b780f9a7c613540375e2143f7583b4` |
 | `modes_training.ndjson` | `f88a7f5d155382d5e26053c30ed839feceaf4f853677ae0e7cd5c10d443a9c98` |
 | `modes_training.script` | `62f52ce507531c3b56166425d5d11268f89d802e707d1889eb7b1e087cc8d175` |
 
@@ -32,6 +32,7 @@ Two runs gave byte-identical files.
 | `strength_row` | the table | `$11542` |
 | `arena_ai` | the arena list and AI table pointers of opponents 1..18 | `$67a6`, `$e3f2` |
 | `choice`, `draw` | who is met: each game type, two players, the random draws | `$116ac`, `$11716`, `$11744` |
+| `two_player_setup` | the whole setup chain (`$9628`'s, as `match_probes.py` runs it) with `$6c96` set, two characters' records at `$6d18` / `$6d96`, each with its own rating: who is drawn, both fighters, clock, far bank, AI pointer | `$116ac`-`$99a8` |
 | `strength` | both sides at and below each threshold, and at a champion's `$4010` | `$11512`, `$cd7c` |
 | `progress` | one call per state: rating, next opponent, stage, series, which screen | `$11782` |
 | `codes_at_setup`, `hit_after_setup`, `code_timer` | training's protection | `$9a52`, `$1116e`, `$c9a6`, `$81dc` |
@@ -44,6 +45,8 @@ are replaced by a stub that notes the call and returns; `$11782` writes the
 rating before either. In `code_timer`, `$8250` is an RTS. In `progress`,
 `next_match` is `d0 == 0` on return (the main loop's `$806e`). Fields of `out`
 that a branch does not touch keep the value of the input or of the seed.
+
+`two_player_setup` was added by group 2; the other records are unchanged.
 
 `choice` cases with `two: 255` are two players (`$6c96` set, as the menu does at
 `$90a6`). `mode: 0` without it is not a state the menus produce.

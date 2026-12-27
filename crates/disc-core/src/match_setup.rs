@@ -46,7 +46,8 @@ pub enum Mode {
     TwoPlayers,
     /// `$6ca0` = 1.
     Training,
-    /// `$6ca0` = 2.
+    /// `$6ca0` = 2. Tournament and championship (3 and 4) play their matches
+    /// the same way: the match loop only asks whether it is training.
     #[default]
     Challenge,
 }
@@ -57,17 +58,21 @@ pub enum Mode {
 pub struct MatchConfig {
     /// ST `$6ca0`.
     pub mode: Mode,
-    /// ST `$6c60`, 1..=18. Ignored in training (16) and with two players (1).
+    /// ST `$6c60`, 1..=18. With two players it is the one drawn for the series
+    /// ([`crate::career::draw_opponent`]): it decides the arena, the disc caps
+    /// and the clock. Training plays 16, 17 and 18 in its three stages; a lower
+    /// number is read as the first.
     pub opponent: u8,
     /// Each fighter's strength value, the word at `+$08` of the record
-    /// `$6d18` / `$6d96` points at. Opponents 16 and up give player 2 fixed
-    /// values instead.
+    /// `$6d18` / `$6d96` points at: with two players, the second player's own
+    /// character (`$9022`). Opponents 16 and up give player 2 fixed values
+    /// instead.
     pub strength: [u16; 2],
 }
 
 impl MatchConfig {
     /// A new player 1 (strength 0) against `opponent` at the strength a new
-    /// game gives them.
+    /// game gives them. With two players both are new (0, 0).
     #[must_use]
     pub fn new(mode: Mode, opponent: u8) -> Self {
         let mut config = MatchConfig {
@@ -75,9 +80,10 @@ impl MatchConfig {
             opponent,
             strength: [0, 0],
         };
-        // Two players take opponent 1's record too (`$1170e`, `$116dc`).
-        let roster = usize::from(config.effective_opponent()).wrapping_sub(1);
-        config.strength[1] = tables::ROSTER_STRENGTH.get(roster).copied().unwrap_or(0);
+        if mode != Mode::TwoPlayers {
+            let roster = config.effective_opponent();
+            config.strength[1] = crate::career::opponent_rating(roster).unwrap_or(0);
+        }
         config
     }
 
@@ -85,9 +91,8 @@ impl MatchConfig {
     #[must_use]
     pub const fn effective_opponent(&self) -> u8 {
         match self.mode {
-            Mode::TwoPlayers => 1,
-            Mode::Training => TRAINING_OPPONENT,
-            Mode::Challenge => self.opponent,
+            Mode::Training if self.opponent < TRAINING_OPPONENT => TRAINING_OPPONENT,
+            _ => self.opponent,
         }
     }
 }

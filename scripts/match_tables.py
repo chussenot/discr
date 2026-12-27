@@ -15,6 +15,8 @@ ARENA = 0x6296          # 64 bytes per opponent: 16 type words, 16 hp words
 CAPS_CLOCK = 0x6716     # 8 bytes per opponent: two caps, four clock digits
 STRENGTH = 0x11542      # threshold, energy, reach, speed, damage
 RECORDS = 0x77DE        # roster records, 32 bytes; opponent n is number 15 - n
+PLAYERS = 0x79BE        # the eight characters' records, 32 bytes, MACDO first
+CHARACTERS = 8
 FIXED = 0xCE64          # four "move.w #imm,abs.w": player 2 of opponents 16+
 ENTRANCE = (("P1", 0x28F0), ("P2", 0x4304))     # $11490, $ccd6
 
@@ -72,6 +74,18 @@ def main():
     p("#[rustfmt::skip]")
     p("pub const ROSTER_STRENGTH: [u16; %d] = [%s];" % (
         ROSTER, ", ".join(str(w(RECORDS + (ROSTER - n) * 32 + 8)) for n in range(1, ROSTER + 1))))
+    p("")
+    name = lambda a: m[a:a + 8].decode("ascii").rstrip()
+    p("")
+    p("/// Names of roster opponents 1..=15 (the first eight bytes of each record).")
+    p("#[rustfmt::skip]")
+    p("pub const ROSTER_NAMES: [&str; %d] = [%s];" % (
+        ROSTER, ", ".join('"%s"' % name(RECORDS + (ROSTER - n) * 32) for n in range(1, ROSTER + 1))))
+    p("")
+    p("/// `$79be`: the names of the eight player characters.")
+    p("#[rustfmt::skip]")
+    p("pub const CHARACTER_NAMES: [&str; %d] = [%s];" % (
+        CHARACTERS, ", ".join('"%s"' % name(PLAYERS + 32 * i) for i in range(CHARACTERS))))
     p("")
     imm = []
     for i, dest in enumerate((0x6D94, 0x6D32, 0x6D8E, 0x6D90)):

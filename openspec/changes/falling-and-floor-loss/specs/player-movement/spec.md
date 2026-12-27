@@ -67,7 +67,7 @@ one, the step SHALL be undone and the player stumble sideways, or stop in depth
 when only the row changed. Passing a side limit SHALL stumble. The cells the
 original tests, its mistakes included, are kept.
 
-Evidence: measured - $fcdc-$100c0, $b6be-$ba98, $10cb6, $10d48, $c5aa, $c622; drop_jump_*, drop_bug_*, drop_block_*, drop_column_four, drop_side_limit
+Evidence: measured - $fcdc-$100c0, $b6be-$ba98; fixtures drop_jump_*, drop_bug_*, drop_block_*, drop_side_limit (drops.provenance.md)
 
 #### Scenario: Landing cell sound
 - **WHEN** the diagonal cell is sound

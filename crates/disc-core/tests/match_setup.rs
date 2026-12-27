@@ -56,7 +56,15 @@ fn every_probed_setup() {
         cases += 1;
         let (m, opp) = (int(&r["mode"]), int(&r["opp"]));
         let case = format!("mode {m} opponent {opp} strength {}", r["p1_strength"]);
-        let mut config = MatchConfig::new(mode(m), opp as u8);
+        // Mode 0 was probed with `$6c96` clear, which the menus never leave:
+        // `$116ac` then takes opponent 1 (`$1170e`). A series draws its
+        // opponent (`tests/career.rs`).
+        let chosen = if mode(m) == Mode::TwoPlayers {
+            int(&r["opp_after"])
+        } else {
+            opp
+        };
+        let mut config = MatchConfig::new(mode(m), chosen as u8);
         config.strength[0] = int(&r["p1_strength"]) as u16;
         let st = GameState::new_match(config, 0x1c45);
 

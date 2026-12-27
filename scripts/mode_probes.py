@@ -28,7 +28,8 @@ the challenge seed alone.
 import argparse, json, os, random, struct, subprocess, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from match_probes import Ram, RTS, TRAMP, call, jsr, write  # noqa: E402
+from match_probes import (CHAIN, DRAW_FLOORS, Ram, RTS, TRAMP, call, fighter,  # noqa: E402
+                          jsr, write)
 
 STATE = (0x6A00, 0x7AC0)        # globals, players, discs, tiles, records
 OPPONENTS = 0x77DE              # 15 records of 32 bytes, EAGLE first
@@ -139,6 +140,49 @@ def choice_records(a, ram):
         yield {"kind": "draw", "in": c,
                "out": {"opp": m.w(0x6C60), "record": long(m, 0x6D96), "rng": m.b(0x6C5D),
                        "drawn": list(m.m[0x6C86 - m.base:0x6C96 - m.base])}}
+
+
+# ---- a two-player match set up -------------------------------------------
+def two_player_records(a, ram):
+    """$9628's whole setup chain with $6c96 set, as the menus leave it: player
+    1's record is character i ($6d18, $8fda), player 2's character j ($6d96,
+    $9022), each with a rating of its own."""
+    code = b"".join(jsr(x) for x in CHAIN) + RTS
+    pairs = ((0, 1, 0, 0), (4, 5, 0, 16384), (4, 5, 16384, 0), (2, 3, 1024, 255),
+             (6, 7, 256, 8192), (1, 0, CHAMPION, 4096), (3, 2, 2048, 512))
+    cases = [{"p1_char": i, "p2_char": j, "p1_rating": x, "p2_rating": y,
+              "rng": r, "vbl": 1}
+             for n, (i, j, x, y) in enumerate(pairs) for r in (n, 14 - n)]
+
+    def patch(c):
+        def f(m):
+            m.put(TRAMP, code)
+            m.put(DRAW_FLOORS, b"\x4e\x71" * 3)
+            m.pb(0x6C96, 0xFF)
+            m.pb(0x6CA0, 0)
+            m.pw(0x6C60, 7)
+            m.pb(0x6C5D, c["rng"])
+            m.pb(0x6AB5, c["vbl"])
+            pl(PLAYERS + 32 * c["p1_char"], m, 0x6D18)
+            pl(PLAYERS + 32 * c["p2_char"], m, 0x6D96)
+            m.pw(PLAYERS + 32 * c["p1_char"] + 8, c["p1_rating"])
+            m.pw(PLAYERS + 32 * c["p2_char"] + 8, c["p2_rating"])
+            for x in (0x6D2B, 0x6D2C, 0x6D2D):
+                m.pb(x, 0)
+            m.put(0x6C7C, b"\x09" * 4)
+            pl(0, m, 0x6DA2)
+        return f
+    windows = [STATE, (TRAMP, TRAMP + 0x80), (DRAW_FLOORS, DRAW_FLOORS + 6)]
+    for c, (_, out) in zip(cases, call(a, ram, TRAMP, windows, [patch(x) for x in cases])):
+        m = out[0]
+        yield {"kind": "two_player_setup", "in": c,
+               "out": {"opp": m.w(0x6C60), "record": long(m, 0x6D96),
+                       "clock": list(m.m[0x6C7C - m.base:0x6C80 - m.base]),
+                       "far": [[m.w(0x759E + 8 * i), m.w(0x759E + 8 * i + 2)]
+                               for i in range(16)],
+                       "ai_table": long(m, 0x6DA2),
+                       "p2_in_play": m.b(0x6D2B) != 0,
+                       "p1": fighter(m, False), "p2": fighter(m, True)}}
 
 
 # ---- strength ------------------------------------------------------------
@@ -479,6 +523,7 @@ def main():
     out = lambda n: os.path.join(a.out, n)
     write(out("modes.ndjson"),
           list(data_records(ram)) + list(choice_records(a, ram))
+          + list(two_player_records(a, ram))
           + list(strength_records(a, ram)) + list(progress_records(a, ram))
           + list(training_records(a, ram)))
     open(out("modes_training.script"), "w").write(training_script())

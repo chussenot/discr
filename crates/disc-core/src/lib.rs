@@ -40,6 +40,7 @@
 
 pub mod ai;
 pub mod bonus;
+pub mod career;
 pub mod disc;
 pub mod match_setup;
 pub mod player;

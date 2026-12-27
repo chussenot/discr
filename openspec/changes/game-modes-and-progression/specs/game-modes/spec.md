@@ -165,7 +165,7 @@ Evidence: measured - $11684, $9e92 (match_setup), list $67a6 and $e3f2 pointers 
 ### Requirement: Two-player series
 Two players SHALL play matches with one randomly chosen opponent's arena and clock for the whole series, each side as strong as its own character's rating, exchanging sides and joysticks after each, until one leads by two wins. Ratings MUST NOT change.
 
-Evidence: measured - $11716, $11976 (modes); code-read - $9022, $10ed4-$10f10
+Evidence: measured - $11716, $11976, $cd7c with $6c96 set (modes); code-read - $9022, $10ed4-$10f10
 
 #### Scenario: One win each
 - **WHEN** each player has won one of the first two matches

@@ -71,6 +71,14 @@ pub const STRENGTH: &[(i16, i16, i16, i16, i16)] = &[
 #[rustfmt::skip]
 pub const ROSTER_STRENGTH: [u16; 15] = [64, 128, 256, 360, 512, 768, 1024, 1536, 2048, 3072, 4096, 6144, 8192, 12288, 16384];
 
+/// Names of roster opponents 1..=15 (the first eight bytes of each record).
+#[rustfmt::skip]
+pub const ROSTER_NAMES: [&str; 15] = ["WEIRD", "NUT", "LINK", "URGO", "SPIKE", "GLOOM", "DOUGH", "BRONX", "FILO", "DOC", "ZORG", "FURAX", "SPOCK", "SHARK", "EAGLE"];
+
+/// `$79be`: the names of the eight player characters.
+#[rustfmt::skip]
+pub const CHARACTER_NAMES: [&str; 8] = ["MACDO", "YEYE", "ZAPPY", "PILI", "MAX", "MORLO", "ZOOM", "GORGO"];
+
 /// `$ce64`-`$ce76`: player 2's `(energy, reach, speed, damage)` against
 /// opponents 16 and up. Speed is stored as player 2 holds it.
 pub const FIXED_P2: (i16, i16, i16, i16) = (12, 60, -1, 1);

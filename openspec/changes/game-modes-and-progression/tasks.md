@@ -13,8 +13,8 @@ Implements: game-modes / "Strength follows rating"; game-modes / "Opponent decid
 Depends on: 1; round-rules#2
 Validation: `mise run core-check`
 
-- [ ] 2.1 Transcribe the roster and `$11542`; test against fixture bytes
-- [ ] 2.2 Feed `round-rules`' match set-up with an opponent number and two ratings, and select AI table and arena; test all 18 opponent numbers against the fixture
+- [x] 2.1 Transcribe the roster and `$11542`; test against fixture bytes
+- [x] 2.2 Feed `round-rules`' match set-up with an opponent number and two ratings, and select AI table and arena; test all 18 opponent numbers against the fixture
 
 ## 3. Progression and the one-player game types
 
@@ -22,7 +22,7 @@ Implements: game-modes / "Challenge"; game-modes / "Tournament"; game-modes / "C
 Depends on: 2; round-rules#4
 Validation: `mise run core-check`; `mise run app-check`
 
-- [ ] 3.1 `Career` state machine; test every branch against the 1.1 fixture
+- [x] 3.1 `Career` state machine; test every branch against the 1.1 fixture
 - [ ] 3.2 Replace `disc-app` `Mode`/`Match` flow; challenge, tournament and championship playable end to end in a headless test
 
 ## 4. Selection flow

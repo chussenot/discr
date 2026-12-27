@@ -79,6 +79,33 @@ Fixtures `tests/fixtures/modes{,_training}.ndjson`. Oracle only. The `$116ac`,
 - The draw advances `$6c5d` by `$6ab5` until the low four bits are a free
   number, so it never ends if `$6ab5` is 0 and the value is taken.
 
+## Findings (task group 2)
+
+- **Player 2's strength with two players is measured** (`two_player_setup` in
+  `modes.ndjson`): with `$6c96` set and the second character's record at
+  `$6d96`, `$ccba` takes that record's rating, speed negated. The drawn
+  opponent gives the arena, disc caps and clock. That `$9022` is what puts the
+  record there is still code-read (menus are not run).
+- `disc_core::career` holds the roster names (ratings and `$11542` were already
+  generated into `match_setup::tables`) and the draw. `MatchConfig` keeps its
+  fields; `opponent` now counts with two players, and in training 17 and 18
+  select the later stages (before, training always gave 16).
+- `match_setup.ndjson`'s mode 0 case is the `$6c96`-clear fallback
+  (`$1170e`); the test passes it opponent 1 explicitly. The fixture is
+  unchanged.
+
+## Findings (task group 3, 3.1)
+
+- `disc_core::career::Career` is the state machine: `start_*` returns a
+  `MatchConfig`, `finish(result, rng, stride)` returns the next one, if any,
+  and the screen to show. It runs every `progress` record, the two-player
+  series of group 6 included.
+- The result is read from `MatchRecord` (`MatchResult::from_record`); the
+  binary points `$6d14` are player one's two-digit score.
+- `rng` and `stride` at progression time (`$6c5d`, `$6ab5` as the match left
+  them) come from the caller. Which value the front end passes is for 3.2; it
+  has not been compared with a whole run of the original.
+
 ## Risks / Trade-offs
 
 - The menus are code-read only: a branch could be misread.
