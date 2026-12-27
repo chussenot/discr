@@ -7,6 +7,7 @@ A relayed seed is only listed once `scripts/seed_verify.sh` has confirmed it: bo
 | seed | sha256 | $6ab4 | parent | programme | frame | parent validated to |
 |---|---|---|---|---|---|---|
 | `rally_f100.seed` | `f256ebf6a1eba811` | 7058 | `diff.seed` | rightfire | 100 | 116 |
+| `rally_f100.seed` (2026-12-27) | `061ded425929d8e8` | 7332 | `diff.seed` `bcaa76f7` | rightfire | 100 | 346 |
 | ~~`quiet_f100.seed`~~ REJECTED | `2f39c96e789b741f` | 7053 | `diff.seed` | rightpause | 100 | 109 |
 
 ## Rejected seeds
@@ -25,6 +26,20 @@ Its **Hatari reference is still ground truth** and is used as such: states 11 an
 
 A new capture does not give the same bytes (the frame it lands on varies), so a
 rebuilt seed changes `tests/fixtures/modes_training.*`.
+
+## The kept differential seed
+
+| seed | sha256 | $6ab4 | made | how to rebuild |
+|---|---|---|---|---|
+| `diff.seed` | `bcaa76f768ea1c3730238acd3b4b6a5056509b90b16996a205b8c78c6a49e00e` | 7224 | 2026-12-27 | `xvfb-run -a python3 scripts/collect.py --scenario scenarios/oracle_diff_seed.yaml` |
+
+`mise run oracle-check` runs it twice for determinism and names that command
+when it is missing; it is also the parent of relayed seeds. The differentials
+mint their own seeds (`seeds/oracle_check_<programme>.seed`), one with each
+Hatari reference. Captured from the cached savestate `tmp/match_challenge.sav`:
+from the same savestate the bytes repeated on 2026-12-27, from another they
+need not. The `diff.seed` the rows above name as parent is an earlier one,
+now lost.
 
 ## Poked copies for the Hatari comparisons and the power runs
 

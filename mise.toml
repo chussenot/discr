@@ -347,13 +347,18 @@ run = "make -C oracle"
 sources = ["oracle/disc-oracle.c", "oracle/musashi/**/*.c", "oracle/musashi/**/*.h"]
 outputs = ["oracle/disc-oracle"]
 
+[tasks.tools-check]
+description = "Tests of the scripts that judge a run (scripts/test_*.py): plain Python, no emulator"
+run = "python3 -m unittest discover -s scripts -p 'test_*.py'"
+
 [tasks.oracle-check]
 description = "Differential validation of disc-oracle against Hatari, plus determinism"
-depends = ["oracle"]
+depends = ["oracle", "tools-check"]
 run = "./scripts/oracle_check.sh"
 
 [tasks.core-check]
 description = "The phase gate: fmt + clippy + tests + every tracecheck run listed below, each at its measured --min-agree"
+depends = ["tools-check"]
 run = [
   "cargo fmt --check",
   "cargo clippy --all-targets -- -D warnings",

@@ -17,43 +17,24 @@ the measured arrivals, and every byte of the gate's window that differs.
 
 `capture` needs what oracle_diff.py needs, and SDL_AUDIODRIVER=dummy.
 """
-import argparse, collections, glob, json, os, re, subprocess, sys
+import argparse, collections, glob, json, os, subprocess, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import collect
 import oracle_diff as od
 
-MARK = 616161
-IKBD_JOY1 = 0x83B2      # move.b $fc02.w,$6c58.w
 FRAMES = {"leftright": 260}     # past it the round ends (scripts/oracle_check.sh)
 
 
 def capture(a):
-    arrivals = []
-    plain = collect.Hatari.frame_trace
-
-    def frame_trace(self, *args, **kw):
-        cmd = os.path.abspath(os.path.join(self.shotdir, "ikbd.cmd"))
-        with open(cmd, "w") as f:
-            f.write("e #%d\ne FrameCycles\ne ($6ab4).w\n" % MARK)
-        self.dbg_capture("b pc = $%x :trace :quiet :file %s" % (IKBD_JOY1, cmd))
-        mark = os.path.getsize(self.logpath)
-        out = plain(self, *args, **kw)       # ends with `b all`
-        text = open(self.logpath, errors="replace").read()[mark:]
-        v = [int(x) for x in re.findall(r"#(\d+)(?:/-?\d+)? \(dec\)", text)]
-        arrivals[:] = [(v[i + 1], v[i + 2]) for i in range(len(v) - 2) if v[i] == MARK]
-        return out
-
-    collect.Hatari.frame_trace = frame_trace
     scn = od.load_scenario("scenarios/oracle_seed.yaml")
     os.makedirs(a.work, exist_ok=True)
     for name in a.names:
         programme, k = name.rsplit("_", 1)
-        arrivals.clear()
         scn["settle"] = 15 + 11 * (int(k) - 1)
         seed = os.path.join(a.work, name + ".seed")
-        meta, snaps = od.hatari_side(scn, seed, FRAMES.get(programme, 400),
-                                     programme=od.INPUT_PROGRAMMES.get(programme))
+        meta, snaps, arrivals = od.hatari_side(
+            scn, seed, FRAMES.get(programme, 400),
+            programme=od.INPUT_PROGRAMMES.get(programme))
         with open(os.path.join(a.work, name + ".json"), "w") as f:
             json.dump({"meta": meta, "settle": scn["settle"], "ikbd": arrivals,
                        "snaps": [[c, {"%x" % x: v for x, v in m.items()}] for c, m in snaps]}, f)
@@ -68,32 +49,12 @@ def load(work, name):
 
 def script_of(c, path, measured):
     """oracle_diff.py's script, with each change's arrival if `measured`."""
-    meta = c["meta"]
-    with open(path, "w") as f:
-        f.write("j 0 00 00\n")
     if not c["ikbd"]:
+        with open(path, "w") as f:
+            f.write("j 0 00 00\n")
         return []
-    changes = od.script_from_trace(c["snaps"], meta["vbl_counter_6ab4"], path)
-    if measured:
-        # Arrivals in order, one per change: the one whose frame is the
-        # change's or next to it.  A press and release inside one frame shows
-        # as no change, and its arrivals are passed over.  -300: the oracle
-        # counts from the sample point, 120 cycles into the frame, and takes
-        # two interrupts to reach $83b2.
-        base = meta["vbl_counter_6ab4"] + 1
-        left = [(n - base, cyc) for cyc, n in c["ikbd"]]
-        at = {}
-        for f, _, _ in changes:
-            while left and left[0][0] < f - 1:
-                left.pop(0)
-            if left and left[0][0] <= f + 1:
-                at[f] = max(0, left.pop(0)[1] - 300)
-        lines = open(path).read().splitlines()
-        with open(path, "w") as out:
-            for l in lines:
-                f = int(l.split()[1]) if l.startswith("j ") else 0
-                out.write(l + (" %d\n" % at[f] if f and f in at else "\n"))
-    return changes
+    return od.script_from_trace(c["snaps"], c["meta"]["vbl_counter_6ab4"], path,
+                                c["ikbd"] if measured else None)
 
 
 def differential(a, name, c, delay):
@@ -135,7 +96,7 @@ def report(a):
         row = {"run": name, "settle": c["settle"], "seed_sha256": c["meta"]["sha256"],
                # [frame index, frame cycle of the write of $6c58]
                "arrivals": [[n - c["meta"]["vbl_counter_6ab4"] - 1, cyc]
-                            for cyc, n in c["ikbd"]],
+                            for cyc, n in (a[:2] for a in c["ikbd"])],
                "agreement": {}}
         line = [name]
         for label, delay in [("40000", 40000), ("80128", None), ("100000", 100000),

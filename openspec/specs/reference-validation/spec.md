@@ -22,12 +22,20 @@ Evidence: code-read - oracle/README.md, oracle/disc-oracle.c
 - **THEN** the run stops and reports the address and program counter
 
 ### Requirement: Oracle agreement with Hatari
-The oracle check SHALL require two identical runs to give identical traces, and byte agreement with Hatari for at least 275 frames idle, 360 on a joystick sweep, 112 on right plus fire and 250 on left then right.
-Evidence: code-read - scripts/oracle_check.sh; not run here, it needs Hatari, the disk image and a seed that are not committed
+The oracle check SHALL require two identical traces from two runs, and byte agreement with Hatari for at least 385 frames idle, 360 on a joystick sweep, 112 on right plus fire and 250 on left then right. Joystick runs SHALL replay the report arrivals of the reference. Only listed renderer scratch bytes SHALL be ignored, only in two-frame iterations, and counted in the output.
+Evidence: measured - mise run oracle-check, 2026-12-27; needs Hatari, the disk image and a seed that are not committed
 
 #### Scenario: Agreement shrinks
 - **WHEN** a programme agrees for fewer frames than its minimum
 - **THEN** the check fails
+
+#### Scenario: A listed byte in a one-frame iteration
+- **WHEN** a listed address differs in a frame that is not part of a long iteration
+- **THEN** the check fails
+
+#### Scenario: An old reference
+- **WHEN** a joystick reference holds no report arrivals
+- **THEN** it is refused and must be recorded again
 
 ### Requirement: Trace replay reports the first divergence
 The trace checker SHALL seed the simulation from a trace's first frame, drive it with the trace's inputs, compare every field marked compared in the state schema, and report only the first mismatch: frame, field, expected and actual. Without a minimum, a mismatch exits non-zero.

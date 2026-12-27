@@ -390,3 +390,17 @@ keeps the old stride and the sample is the value before it
 `a_vbl_inside_a_spin_s_draw_keeps_the_old_stride`; with `mid` off it fails.
 Only the spin is probed for this: no recording has shown another draw site cut.
 
+
+## Findings (check9, bd discr-1e1.1.2.15, .24, .11): the Hatari check
+
+`oracle-check` now follows the owner's decision of 2026-12-27
+(`reports/main-loop-pacing.md` §9): a listed set of renderer scratch bytes may
+differ in two-frame iterations, and joystick reports are replayed at their
+measured cycles.
+
+* A change of `$6c58` is not a report: the game clears the fire bit it uses.
+  The differ now records each report's byte as well as its cycle.
+* The five listed ranges are not all the scratch there is. `$6e64-5` stops the
+  `leftright` run in about one recording in twenty; open, the owner's to add.
+* Oracle and Hatari can still disagree on whether an iteration is long (two
+  captures of thirteen with other seeds): the schedule's ±400 cycles.

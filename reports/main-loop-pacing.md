@@ -527,3 +527,62 @@ and the render list's "drawn" mark, in frames whose iteration was long, and
 report how many it ignored; and have `oracle_diff.py` record and replay the
 joystick arrivals. Recording the Timer A phase is not worth it on this
 evidence.
+
+## 9. The check as it now stands (bd discr-1e1.1.2.15, .24, .11)
+
+The owner's decision of 2026-12-27 on §8.5: `oracle-check` may ignore the
+renderer's scratch words, only in frames of a long iteration, and says how
+many; it replays the joystick arrivals. Everything else must agree.
+
+* **Ignore list**: `scripts/oracle_diff_ignore.json`, the five ranges of §8.5's
+  table, each with writer, reader and measurement. A frame is long by the
+  oracle's `outer` column (iterations started since the previous sample): 0 is
+  an iteration's second frame, the frame before it its first. A listed byte
+  differing in any other frame fails the run, whatever `--min-agree`. The
+  whole run is compared, not only up to the first difference. `--strict` turns
+  the list off; `--video` compares the screen pointers.
+* **Arrivals**: the reference holds, for every report, the frame cycle at
+  `$83b2` and the byte at `$83b8`; the script gets one line per report.
+  Deriving lines from changes of `$6c58`, as before, also injected the game's
+  own clearing of the fire bit (`bclr #7`), and parted a `right+fire` run at
+  frame 97.
+* **Seeds**: each differential mints its own with its reference; the kept
+  `seeds/diff.seed` is for the determinism double-run (`seeds/MANIFEST.md`).
+* **Floors**: idle 385 (was 275); sweep 360, right+fire 112, `leftright` 250
+  and the relayed seed 30 unchanged.
+* **Tests of the differ**: `mise run tools-check`, no emulator.
+
+Three runs of `mise run oracle-check -- --refresh` on the final code (frames
+compared, all agreeing, 0 bytes ignored in 0 frames, no difference):
+
+| run | idle | sweep | right+fire | leftright | rally_f100 |
+|---|---|---|---|---|---|
+| 1 | 393 | 393 | 393 | 254 | 135 |
+| 2 | 394 | 393 | 394 | 253 | 135 |
+| 3 | 394 | 393 | 394 | 253 | 135 |
+
+**What it does not cover.** Other scratch words of the same kind differ now and
+then. All are draw addresses or screen offsets, written by a draw and read only
+by its restore (read-watch, the same day), in a long iteration, for one frame:
+
+| address | what | written by | read by | seen |
+|---|---|---|---|---|
+| `$6e64-5` | disc 0, screen offset | `$125ba` | `$1257a` | `leftright`, frame 173: 3 of 54 runs, **fails** |
+| `$6f2a-b` | disc 3, the same | `$125ba` | `$1257a` | `right+fire`, frame 346: 3 of 54 runs, passes |
+| `$6e6e-f` | disc 0, second sprite's draw address | `$12790` | `$1270a` | `sweep`, another seed, frame 307: fails |
+| `$707c-d`, `$7082-3` | shadow record `$706c` | `$12948`, `$12942` | `$12856`, `$1285c` | `right+fire`, another seed, frame 305: passes |
+
+A second read-watch, made apart from the first (a scratch build of the oracle
+counting the reading instruction of every access, 8,910 frames of 17 runs under
+ST timing: both seeds idle, the nine committed input scripts, six short
+autopilot runs), found the same single reader for each: `$1257a` for `$6e64`
+and `$6f2a`, `$1270a` for `$6e6e`, `$12856` for `$707c`, `$1285c` for `$7082`.
+
+They are not on the list: the decision was taken on the measured five, and the
+list grows by the owner's word. When a listed byte was ignored on real data:
+`right+fire` captures of other seeds, 4 bytes and 2 bytes, one frame each.
+
+Two further `right+fire` captures of other seeds parted in state (frames 175 and
+208): an iteration long on Hatari was not in the oracle, which is the ±400
+cycles of §7. Neither A1 nor A2 touches that. The floor of 112 is met; the run
+still fails, on the listed bytes that then differ in one-frame iterations.

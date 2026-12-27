@@ -17,13 +17,11 @@ open. A snapshot of 2026-12-27.
   cycles). Options: a cycle-budget model in the simulation; keep one pass per
   frame (recommended in the bead); another. Figures under
   [Fidelity gaps](#fidelity-gaps).
-* **What `oracle-check` may ignore** (discr-1e1.1.2.15). Recommended in
-  `reports/main-loop-pacing.md` §8.5: ignore the renderer's scratch words
-  (`$70b8`-`$70fb`, the "drawn" mark `$733a`) in long iterations, report how
-  many, and keep a differential seed.
-* **Joystick arrivals in `oracle_diff.py`** (discr-1e1.1.2.24). Record and
-  replay the cycle at which each report reached Hatari, so the joystick
-  differentials stop depending on host timing. It changes a gate.
+* **Which scratch words `oracle-check` may ignore** (discr-1e1.1.2.15). The
+  list holds the five ranges measured before the decision. Others of the same
+  kind differ now and then and are not on it, so the check still fails on them:
+  see [Verification gaps](#verification-gaps). Add them (recommended: the four
+  of `main-loop-pacing.md` §9, one entry each), or leave them failing.
 * **The black during floppy loads** (discr-1e1.4.1.25). Reproduce a fixed
   length, or leave it out as now.
 * **Decoy files and other image formats.** The decoy files in
@@ -41,7 +39,9 @@ open. A snapshot of 2026-12-27.
 Decided on 2026-12-27: the original's files stay in git (`mise run
 strip-originals` removes them from tracking on request); no gamepads; `Tab`
 stays the pause key; the logo hold and the sound mixing stay as they are; the
-title plays the original music.
+title plays the original music; `oracle-check` ignores
+renderer scratch words in long iterations, counting them, and replays the
+joystick arrivals.
 
 ## Fidelity gaps
 
@@ -96,12 +96,16 @@ What is true only against the oracle, or never compared.
 * **`--timing st` is not cycle-exact**: it follows Hatari's schedule on the
   runs compared (§7), to about one sound interrupt, so a VBL that lands inside
   a routine can cut it differently.
-* **`mise run oracle-check`** (discr-1e1.1.2.11, .15) stops at the first
-  differing byte. On freshly minted seeds it has stopped on renderer scratch
-  bytes when a VBL lands mid-drawing, and its joystick differentials vary with
-  the host's input timing. The 2026-12-27 recordings differed in 0 of 395, 0 of
-  395, 0 of 255 and 1 of 396 frames (§8.5). Whether the whole task passes today
-  is not established. The original differential seed is lost.
+* **`mise run oracle-check`** (discr-1e1.1.2.11, .15, .24) passed three times
+  out of three on the final code, with fresh references, 2026-12-27 (393 or 394 frames of the
+  400-frame runs, 253 or 254 of `leftright`, 135 of the relayed seed; nothing
+  differed and nothing was ignored). **It does not always pass**: a disc's
+  scratch word that is not on the ignore list, `$6e64-5`, stopped `leftright`
+  at frame 173 in 3 of 54 runs. With other seeds (other `settle` times)
+  `sweep` has stopped at frame 307 (`$6e6e-f`, floor 360), and two `right+fire`
+  runs parted at frames 175 and 208, past their floor of 112, because one
+  iteration was long on Hatari and not in the oracle; such a run then fails
+  on a listed byte in a one-frame iteration (`main-loop-pacing.md` §9).
 * **Raster split one line late** in 12 ST-timing frame captures: Hatari's
   handlers write after the line's picture too (5 of 630 idle frames on line 40,
   23 on line 125; `raster_split_hatari.ndjson`). The 12 pictures themselves were
@@ -141,6 +145,11 @@ Each exists for a measured cause. None covers the generator `$6c5d` in the ST
 tests, which is compared exactly: a VBL between two draws is declared
 (`<trace>.vbl.json`, `scripts/vbl_draws.py`).
 
+* **`oracle-check`'s ignore list** (`scripts/oracle_diff_ignore.json`; owner,
+  2026-12-27): five ranges of renderer scratch (`$70b8-9`, `$70d6-7`,
+  `$70f4-5`, `$70fa-b`, `$733a`), only in frames of a two-frame iteration,
+  counted in the output. A listed byte differing in any other frame fails the
+  run. `--strict` turns the list off.
 * **`tracecheck`'s disc count.** It accepts `discs[n].active` one too high on a
   row that opens a two-frame iteration when the next row shows the
   simulation's value: the count is taken down by the draw, after the VBL may
@@ -181,6 +190,9 @@ tests, which is compared exactly: a VBL between two draws is declared
   legacy recording is never regenerated, so its exit wipe and the cost of every
   third VBL are not the original's. The `*_st` recordings are entered as the
   game enters a set-up (bd discr-1e1.1.2.26).
+* **A change of `$6c58` is not a report.** The game clears the fire bit it has
+  used (`$f606`, `$f81a`, `$fb90`). `oracle_diff.py` records every report at
+  `$83b2` / `$83b8` with its cycle and byte, and refuses a reference without.
 * **Seeds must not be minted mid-press.** A seed frozen while a key is held
   bakes `$6c58 = $80` into the image. `seed_relay.py` waits for the byte to
   settle, `seed()` records it as `joystick_6c58`, and relay refuses to mint

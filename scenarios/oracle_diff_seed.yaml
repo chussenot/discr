@@ -1,0 +1,12 @@
+name: oracle_diff_seed
+mode: challenge
+# The kept differential seed, seeds/diff.seed: what oracle_check.sh runs twice
+# to see that the oracle is deterministic, and the parent of relayed seeds
+# (scripts/seed_relay.py).  The same situation as oracle_seed.yaml.
+#
+#   xvfb-run -a python3 scripts/collect.py --scenario scenarios/oracle_diff_seed.yaml
+#
+# Then record its sha256 in seeds/MANIFEST.md.  Never commit the seed.
+settle: 15
+steps:
+  - {seed: seeds/diff.seed, lo: 0x0, hi: 0x100000}

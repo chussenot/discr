@@ -1,0 +1,21 @@
+{
+ "comment": "Bytes oracle_diff.py may ignore, and ONLY in a frame of a long (two-frame) main-loop iteration (owner's decision, 2026-12-27; reports/main-loop-pacing.md sections 8.5 and 9). Renderer scratch: the video interrupt cuts the drawing, so the sample shows one side of a write. Add nothing that was not measured: no game rule may read it.",
+ "evidence": "Read-watch over 4,933 frames of seven runs (section 8.5) and again on 2026-12-27 over the runs of section 9: the only instructions that read these bytes are the ones named.",
+ "ranges": [
+  {"lo": "70b8", "len": 2, "what": "shadow record $70a8: draw address",
+   "written_by": "$12948 (move.l A1,($e,A5))", "read_by": "$12856 (the shadow's restore copy)",
+   "measured": "differed in Hatari differentials (section 7.1); read only by the restore"},
+  {"lo": "70d6", "len": 2, "what": "shadow record $70c6: draw address",
+   "written_by": "$12894 (move.l A1,($e,A5))", "read_by": "$12856 (the shadow's restore copy)",
+   "measured": "differed in 1 frame of the gate's rightfire run (section 8.5); read only by the restore"},
+  {"lo": "70f4", "len": 2, "what": "shadow record $70e4: draw address",
+   "written_by": "$12948 (move.l A1,($e,A5))", "read_by": "$12856 (the shadow's restore copy)",
+   "measured": "differed in 1 frame of capture rightfire_4 (section 8.5); read only by the restore"},
+  {"lo": "70fa", "len": 2, "what": "shadow record $70e4: screen offset",
+   "written_by": "$12942 (move.w D1,($16,A5))", "read_by": "$1285c (the shadow's restore copy)",
+   "measured": "differed in 1 frame of capture rightfire_4 (section 8.5); read only by the restore"},
+  {"lo": "733a", "len": 1, "what": "depth-sorted render list, entry 1: 'drawn' mark",
+   "written_by": "$9dc4, $9df0, $9e14 (clr), $9e6a (st)", "read_by": "$9e4e (the sorter, tst.b ($c,A0))",
+   "measured": "differed in 2 frames of an idle differential (section 7.1); read only by the sorter"}
+ ]
+}
