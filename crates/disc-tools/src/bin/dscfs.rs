@@ -7,8 +7,9 @@
 //! verification, including the DISC.ALL/PROGRAM.HA aliasing correction).
 //!
 //! The directory format and its parser are in `disc_assets::dir`. `extract`
-//! and `samples` still write the bytes at each entry's **declared** offset,
-//! which for flag-1 entries are not the file the game loads.
+//! and `samples` write each file's **true contents** ([`DiskImage::file`]):
+//! flag-1 files from their true position, depacked when stored as `Ice!`.
+//! `ls` and `verify` describe the directory's declared positions.
 //!
 //! `DISC.ALL`'s span legally contains `PROGRAM.HA`'s; `verify` reports the
 //! overlap as information, not as a failure.
@@ -17,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use disc_assets::{DirEntry, parse_directory};
+use disc_assets::{DirEntry, DiskImage, parse_directory};
 
 /// The three offsets/sizes `docs/loriciel-formats.md` §6 verified in this
 /// repository against the primary bytes. `verify` re-asserts them on every
@@ -85,17 +86,16 @@ enum Command {
     /// Decode every *.SPL entry (headerless signed 8-bit mono PCM) to a
     /// 16-bit WAV file.
     ///
-    /// The --rate given here is a playback default, not a recovered fact:
-    /// the game's true replay rate comes from its own timer setup, which
-    /// this tool does not reconstruct. 8000 Hz is a reasonable ST sample-
-    /// replay guess, nothing more.
+    /// The default --rate is the original's replay rate, 2457600 / 4 / 124
+    /// (openspec/changes/original-audio). The original's volume table is not
+    /// applied: the WAV holds the plain signed values.
     Samples {
         /// The DSC image to read samples from.
         image: PathBuf,
         /// Directory to write .wav files into (created if missing).
         outdir: PathBuf,
         /// Playback sample rate baked into the WAV header, in Hz.
-        #[arg(long, default_value_t = 8000)]
+        #[arg(long, default_value_t = 4955)]
         rate: u32,
     },
 }
@@ -128,51 +128,41 @@ fn cmd_ls(image: &Path) -> Result<bool, String> {
     Ok(true)
 }
 
-fn cmd_extract(image: &Path, all: bool, outdir: &Path, names: &[String]) -> Result<bool, String> {
-    let data = read_image(image)?;
-    let entries = parse_directory(&data).map_err(|e| e.to_string())?;
+fn open_image(image: &Path) -> Result<DiskImage, String> {
+    DiskImage::open(image).map_err(|e| e.to_string())
+}
 
+fn cmd_extract(image: &Path, all: bool, outdir: &Path, names: &[String]) -> Result<bool, String> {
     if !all && names.is_empty() {
         return Err("extract: no names given -- pass --all or one or more NAMEs".to_string());
     }
+    let disk = open_image(image)?;
 
-    let targets: Vec<&DirEntry> = if all {
-        entries.iter().collect()
+    let targets: Vec<&str> = if all {
+        disk.entries().iter().map(|e| e.name.as_str()).collect()
     } else {
-        let mut targets = Vec::with_capacity(names.len());
-        for n in names {
-            let entry = entries.iter().find(|e| &e.name == n).ok_or_else(|| {
-                format!(
-                    "extract: {n:?} not found in {}'s directory",
-                    image.display()
-                )
-            })?;
-            targets.push(entry);
-        }
-        targets
+        names.iter().map(String::as_str).collect()
     };
+
+    // Read everything first, so that a bad name writes nothing.
+    let files = targets
+        .iter()
+        .map(|&name| {
+            let bytes = disk.file(name).map_err(|e| format!("extract: {e}"))?;
+            Ok((name, bytes))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
 
     std::fs::create_dir_all(outdir).map_err(|e| format!("{}: {e}", outdir.display()))?;
 
-    for e in &targets {
-        let bytes = data
-            .get(e.declared_offset()..e.declared_end())
-            .ok_or_else(|| {
-                format!(
-                    "extract: {}: span 0x{:x}..0x{:x} is out of bounds for a {}-byte image",
-                    e.name,
-                    e.declared_offset(),
-                    e.declared_end(),
-                    data.len()
-                )
-            })?;
-        let path = outdir.join(&e.name);
+    for (name, bytes) in &files {
+        let path = outdir.join(name);
         std::fs::write(&path, bytes).map_err(|err| format!("{}: {err}", path.display()))?;
         println!("wrote {} ({} bytes)", path.display(), bytes.len());
     }
     println!(
         "\n{} file(s) extracted to {}",
-        targets.len(),
+        files.len(),
         outdir.display()
     );
     Ok(true)
@@ -301,8 +291,7 @@ fn event_for(stem: &str) -> &'static str {
 }
 
 fn cmd_samples(image: &Path, outdir: &Path, rate: u32) -> Result<bool, String> {
-    let data = read_image(image)?;
-    let entries = parse_directory(&data).map_err(|e| e.to_string())?;
+    let disk = open_image(image)?;
     std::fs::create_dir_all(outdir).map_err(|e| format!("{}: {e}", outdir.display()))?;
 
     println!("Event mapping (filename stem -> disc-core event):");
@@ -310,20 +299,18 @@ fn cmd_samples(image: &Path, outdir: &Path, rate: u32) -> Result<bool, String> {
         println!("  {stem:<10} -> {event}");
     }
     println!(
-        "\nNOTE: {rate} Hz is a playback default, not a recovered fact -- the game's true \
-         replay rate comes from its own timer setup, which this tool does not reconstruct.\n"
+        "\nWAV rate: {rate} Hz (the original replays at about 4955). The original's volume \
+         table is not applied.\n"
     );
 
     let mut count = 0usize;
-    for e in &entries {
+    for e in disk.entries() {
         if !e.name.to_ascii_uppercase().ends_with(".SPL") {
             continue;
         }
         let stem = &e.name[..e.name.len() - 4];
-        let bytes = data
-            .get(e.declared_offset()..e.declared_end())
-            .ok_or_else(|| format!("samples: {}: span out of bounds", e.name))?;
-        let wav = pcm8_to_wav16(bytes, rate);
+        let bytes = disk.file(&e.name).map_err(|e| format!("samples: {e}"))?;
+        let wav = pcm8_to_wav16(&bytes, rate);
         let path = outdir.join(format!("{stem}.wav"));
         std::fs::write(&path, &wav).map_err(|err| format!("{}: {err}", path.display()))?;
 
@@ -373,6 +360,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sha2::{Digest, Sha256};
 
     /// `assets/disch/DSC`, read fresh each time (it is a few hundred KB --
     /// not worth `include_bytes!`-ing into the test binary).
@@ -399,8 +387,40 @@ mod tests {
         }
     }
 
-    /// §3/§6: all 34 directory entries re-extract byte-identical to the
-    /// pre-extracted copies checked into `assets/original/`.
+    /// `extract --all` writes the true contents: every output file has the
+    /// length and SHA-256 the Python decoder gives
+    /// (`crates/disc-assets/tests/reference_hashes.provenance.md`).
+    #[test]
+    fn extract_writes_the_true_contents() {
+        let image = Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/disch/DSC"
+        ));
+        let outdir = std::env::temp_dir().join(format!("dscfs-extract-{}", std::process::id()));
+        cmd_extract(image, true, &outdir, &[]).expect("extracts");
+        let mut checked = 0;
+        for line in include_str!("../../../disc-assets/tests/reference_hashes.txt").lines() {
+            if line.starts_with('#') {
+                continue;
+            }
+            let mut fields = line.split_whitespace();
+            let name = fields.next().expect("name");
+            let len: usize = fields.next().expect("length").parse().expect("number");
+            let hash = fields.next().expect("sha256");
+            let data = std::fs::read(outdir.join(name)).expect(name);
+            let got: String = Sha256::digest(&data)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            assert_eq!((data.len(), got.as_str()), (len, hash), "{name}");
+            checked += 1;
+        }
+        std::fs::remove_dir_all(&outdir).expect("cleanup");
+        assert_eq!(checked, 34);
+    }
+
+    /// §3/§6: `assets/original/` holds the bytes at each of the 34 entries'
+    /// **declared** offset, which for flag-1 entries are not the true file.
     #[test]
     fn reextraction_matches_original_byte_for_byte() {
         let data = dsc_bytes();

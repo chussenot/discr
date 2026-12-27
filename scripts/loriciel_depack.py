@@ -353,17 +353,20 @@ def _parse_directory(data: bytes):
 
 
 def extract_container(disk_image, name_or_index) -> bytes:
-    """Locate and return the TRUE on-disk container for one directory entry,
+    """Locate and return the TRUE on-disk bytes of one directory entry,
     from `assets/disch/DSC` (or any byte-identical 773,120 B image) -- see
     CONTAINER_OFFSET_DELTA above for the full derivation.
+
+    A flag=1 entry is read CONTAINER_OFFSET_DELTA past its declared offset.
+    A flag=0 entry (LAUNCHER.HA, DISC.ALL, *.NSQ) is read at its declared
+    offset: that is where it is.
 
     `disk_image` may be a path (str) or already-read `bytes`. `name_or_index`
     selects the directory entry: an `int` (0-33) is used as a direct index;
     a `str` is matched case-insensitively against the entry's NUL-padded
     14-byte name field.
 
-    Returns exactly the entry's `byte_size` bytes read from
-    `declared_offset + CONTAINER_OFFSET_DELTA` -- for the flag=1 entries that
+    Returns exactly the entry's `byte_size` bytes. For the flag=1 entries that
     carry an "Ice!" header there (confirmed: the header's own P field always
     equals `byte_size` when present), this is the complete
     header-plus-payload container `depack_ice()` accepts directly; for the
@@ -386,7 +389,10 @@ def extract_container(disk_image, name_or_index) -> bytes:
         raise DepackError("no directory entry matches %r (have: %s)"
                            % (name_or_index, ", ".join(e["name"] for e in entries)))
     entry = matches[0]
-    true_off = entry["offset"] + CONTAINER_OFFSET_DELTA
+    if entry["flag"] not in (0, 1):
+        raise DepackError("%s: unknown directory flag %d"
+                          % (entry["name"], entry["flag"]))
+    true_off = entry["offset"] + CONTAINER_OFFSET_DELTA * entry["flag"]
     size = entry["byte_size"]
     if true_off < 0 or true_off + size > len(data):
         raise DepackError(

@@ -840,13 +840,32 @@ enum Screen {
     Match(Box<MatchState>),
 }
 
+/// The disk image: `DISCR_DSC`, or the copy tracked in the repository.
+fn disk_image_path() -> std::path::PathBuf {
+    std::env::var_os("DISCR_DSC").map_or_else(
+        || concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/disch/DSC").into(),
+        Into::into,
+    )
+}
+
+async fn load_sfx() -> Result<Sfx, disc_assets::AssetError> {
+    let image = disc_assets::DiskImage::open(disk_image_path())?;
+    audio::load(&image).await
+}
+
 #[macroquad::main("Disc (1990, Loriciel) -- disc-core front end")]
 async fn main() {
-    // Loaded once, before the menu ever shows: `assets/original/`'s `.SPL`
-    // files decoded to macroquad `Sound`s (or silently skipped -- see
-    // `audio`'s module doc). Cheap to clone into every `MatchState` since
-    // `macroquad::audio::Sound` is itself an `Arc` internally.
-    let sfx = audio::load().await;
+    // Loaded once, before the menu ever shows: the samples from the disk
+    // image (see `audio`'s module doc). Cheap to clone into every
+    // `MatchState` since `macroquad::audio::Sound` is itself an `Arc`
+    // internally.
+    let sfx = match load_sfx().await {
+        Ok(sfx) => sfx,
+        Err(err) => {
+            eprintln!("disc-app: {err} (set DISCR_DSC to the path of the DSC disk image)");
+            std::process::exit(1);
+        }
+    };
     // Same "load once, clone cheaply" shape as `sfx` above -- see
     // `TileAtlas`'s own doc. `TileAtlas::load` needs a live graphics
     // context (this line runs after `#[macroquad::main]` has made one), and

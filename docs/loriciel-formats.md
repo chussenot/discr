@@ -264,15 +264,18 @@ These independently corroborate the reverse-engineered tile-HP model
 
 The files live in the repository:
 
-- `assets/original/` — the 34 files of the Loriciel filesystem, extracted
-  from `DSC`.
+- `assets/original/` — the bytes of the 34 entries at their **declared**
+  offsets in `DSC`. Only the four flag=0 files there are the real file; the
+  30 flag=1 files are decoys (see "True contents" below).
 - `assets/disch/` — the PP adaptation: `DSC` itself, `HAGA`, `RUNME.TOS`,
   `DISC.PCH`, `D15H5.FIC`, and PP's `README.TXT`/`LOG.TXT`/`INSTRUCT.TXT`.
 
 Verified in this repository against the primary bytes:
 
-- The §3 directory layout re-extracts **all 34 files byte-identical** from
-  `assets/disch/DSC` (parse at `0x200`, offset formula as documented).
+- The §3 directory layout reproduces **all 34 files of `assets/original/`
+  byte-identical** from `assets/disch/DSC` (parse at `0x200`, offset formula
+  as documented). That checks the directory reading, not that those bytes are
+  what the game loads.
 - `LAUNCHER.HA`'s `HABS` header reads exactly as §4 says: load `0x1000`,
   code len `0x1F72`, entry `BRA.W` (`6000 1BEC`) at `+0x1C`.
 - `50.NSQ` begins `NSEQ` + `0x32` (= 50), as documented.
@@ -294,5 +297,27 @@ Verified in this repository against the primary bytes:
   over the whole packed-data region, not a special case around one file.
   Full span map in `reports/part13-dscfs.md`.
 - **Tool**: `cargo run -p disc-tools --bin dscfs -- {ls,extract,verify,samples} <DSC>`
-  parses this directory, extracts entries, bounds-checks + reports the span
-  map above, and decodes `*.SPL` to WAV. `crates/disc-tools/src/bin/dscfs.rs`.
+  parses this directory, extracts each file's true contents, bounds-checks +
+  reports the declared span map above, and decodes `*.SPL` to WAV.
+  `crates/disc-tools/src/bin/dscfs.rs`.
+
+### True contents, and what `assets/original/` is
+
+The game loads a flag=1 file from `declared offset + 404480` (§4, "The TRUE
+Ice! containers"), raw or in an `Ice!` container, and a flag=0 file from its
+declared offset. `crates/disc-assets`, `dscfs extract`/`samples`,
+`loriciel_depack.py --extract` and the front end's sounds all follow that rule.
+
+`assets/original/` does not: it holds the declared-offset bytes, which for
+every flag=1 file are decoys. Nothing that plays or draws the game may read it.
+The files are kept as they are (whether to replace or remove them is the
+project owner's decision).
+
+Compared with the original (`crates/disc-assets/tests/reference_hashes.txt`
+and its provenance):
+
+| files | how confirmed |
+|---|---|
+| CONVERTX, CONVERTY, DISC01, IMPACT01, BONUS01, DALLES01, PLAYER01, ENEMY01 `.DAT` and all 11 `.SPL` | found whole and byte-identical in the RAM of a running match (`seeds/match_challenge.seed`) |
+| DALLES01, PLAYER01, ENEMY01, DECOR00 | also equal to live Hatari captures at the depacker's exit (`reports/part13-codec.md`) |
+| the other 15 (LAUNCHER.HA, DISC.ALL, `*.NSQ`, PROGRAM.HA, DISC, GENERIC, OPTIONS, HEADS, DECOR00-04, VIC) | not found whole in that RAM; they rest on the Python decoder, except DECOR00 above. PROGRAM.HA's segments are compared in part (`openspec/changes/offline-asset-pipeline/design.md`) |

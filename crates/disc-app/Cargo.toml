@@ -6,8 +6,13 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+disc-assets = { workspace = true }
 disc-core = { workspace = true }
-# The only dependency. Kept out of the workspace default-members (see the root
+# The only external dependency. Kept out of the workspace default-members (see the root
 # Cargo.toml) so its system deps -- libGL, libX11, libasound -- can never break
 # `mise run core-check`.
 macroquad = { version = "0.4", features = ["audio"] }
+
+# Test-only: the loaded samples are compared with SHA-256 reference values.
+[dev-dependencies]
+sha2 = "0.10"

@@ -33,8 +33,9 @@ Implements: asset-formats / "Game plays true file contents"; asset-formats / "Di
 Depends on: 1
 Validation: `mise run app-check`
 
-- [ ] 4.1 `audio.rs` loads samples through `disc-assets` as signed 8-bit PCM; test that each loaded length and hash match the reference
+- [x] 4.1 `audio.rs` loads samples through `disc-assets` as signed 8-bit PCM; test that each loaded length and hash match the reference
 - [ ] 4.2 Listen to each cue once and record the result in the change notes (rate and triggers stay with `original-audio`)
+  Not done: needs a person to listen (see design.md, "Findings (group 4)")
 
 ## 5. Tools and documentation
 
@@ -42,6 +43,6 @@ Implements: asset-formats / "Game plays true file contents"
 Depends on: 1
 Validation: `mise run core-check`; `dscfs extract` output compared with the hash file
 
-- [ ] 5.1 `dscfs extract` and `samples` use `disc-assets`
-- [ ] 5.2 `loriciel_depack.py --extract` uses the declared offset for flag-0 files
-- [ ] 5.3 Note in `docs/loriciel-formats.md` which files are confirmed against RAM and that `assets/original/` holds declared-offset bytes
+- [x] 5.1 `dscfs extract` and `samples` use `disc-assets`
+- [x] 5.2 `loriciel_depack.py --extract` uses the declared offset for flag-0 files
+- [x] 5.3 Note in `docs/loriciel-formats.md` which files are confirmed against RAM and that `assets/original/` holds declared-offset bytes

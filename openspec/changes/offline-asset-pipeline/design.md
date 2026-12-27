@@ -88,3 +88,27 @@ Compared with `seeds/match_challenge.seed` (`crates/disc-assets/tests/resident.r
   hit boxes from it must apply the copy (a match rule, not part of loading).
 - Zero-filled area: 62,068 of 122,634 bytes outside the assets are non-zero in RAM (the
   game's work memory). Not compared for equality.
+
+## Findings (group 4)
+
+- **Nothing was listened to** (task 4.2 is open). A person has to run the app and check each
+  cue, or play the WAV files `dscfs samples` writes. `DIC13` and `VITRE15K` have no cue.
+- All 11 files have exactly one zero byte, the last one.
+- Lag-1 autocorrelation as signed 8-bit does **not** separate the true samples from the
+  declared-offset bytes: true -0.26 to 0.59, declared-offset 0.57 to 0.91. So it is no
+  evidence either way; the identity of the true bytes rests on the RAM match and the
+  hashes. In eighths of each file, the mean level of most true samples decays towards the
+  end, as a struck or spoken sound does (MORT rises then falls, PARADE stays level).
+- Peak levels 82 to 128; durations at 4955 Hz from 0.38 s (PARADE) to 2.96 s (GONG).
+- The app's rate changed from 8000 to 4955, the figure `original-audio` records
+  (2457600 / 4 / 124, requirement "Replay rate"). The volume table, priority and trigger
+  points are not applied.
+- The app already exits, naming the path, when the image cannot be read for the samples
+  (part of task 3.2; the graphics side of group 3 is separate).
+
+## Findings (group 5)
+
+- `dscfs extract --all` and `loriciel_depack.py --extract` both give all 34 reference hashes.
+- `assets/original/` is unchanged and still tracked. The app and the tools' outputs no longer
+  depend on it; one `dscfs` test still compares it with the declared-offset bytes. The owner
+  question above stays open.

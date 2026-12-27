@@ -22,3 +22,7 @@ disc-core = { workspace = true, features = ["serde"] }
 clap = { version = "4", features = ["derive"] }
 serde = { workspace = true, features = ["std"] }
 serde_json = "1"
+
+# Test-only: `dscfs extract` output is compared with SHA-256 reference values.
+[dev-dependencies]
+sha2 = "0.10"

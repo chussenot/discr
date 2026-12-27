@@ -239,8 +239,10 @@ dependencies = [
 name = "disc-app"
 version = "0.1.0"
 dependencies = [
+ "disc-assets",
  "disc-core",
  "macroquad",
+ "sha2",
 ]
 
 [[package]]
@@ -267,6 +269,7 @@ dependencies = [
  "disc-core",
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]

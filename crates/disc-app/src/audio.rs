@@ -1,13 +1,14 @@
-//! Original `.SPL` sound effects, decoded at runtime from `assets/original/`.
+//! Original `.SPL` sound effects, read at startup from the disk image through
+//! `disc-assets`.
 //!
-//! `assets/disch/DSC`'s 11 `*.SPL` entries are headerless signed 8-bit mono
-//! PCM (`docs/loriciel-formats.md` §4, `crates/disc-tools/src/bin/dscfs.rs`'s
-//! own `samples` subcommand, `reports/part13-dscfs.md`). This crate does not
-//! shell out to that tool or commit its WAV output: it reads the checked-in
-//! `.SPL` bytes directly at startup and wraps them in an in-memory WAV
-//! container (same scale-up dscfs's own `pcm8_to_wav16` uses -- `sample *
-//! 256`, exact, no clipping) so macroquad's `audio` feature (`quad-snd`, via
-//! `audrey`) can decode them. Nothing derived is ever written to disk.
+//! Each of the image's 11 `*.SPL` files is headerless signed 8-bit mono PCM
+//! ending in one zero byte, the value the original's streamer stops on
+//! (`openspec/changes/original-audio/design.md`). The true contents are not
+//! the bytes at the directory's declared offset, which is why this module
+//! does not read `assets/original/` (`docs/loriciel-formats.md` §6). Each
+//! sample is wrapped in an in-memory WAV container (`sample * 256`, exact) so
+//! macroquad's `audio` feature can decode it. Nothing derived is written to
+//! disk.
 //!
 //! # The event mapping
 //!
@@ -19,38 +20,48 @@
 //!
 //! # Sample rate
 //!
-//! [`RATE_HZ`] is a playback default, not a recovered fact -- the game's true
-//! replay rate comes from its own Timer A setup (`docs/disc-notes.md`: "MFP
-//! 13, Timer A, ~4.9 kHz PSG sample streamer" for the live-match streamer,
-//! not necessarily the offline `.SPL` assets' own authored rate). Same
-//! caveat `dscfs samples --help` prints, reproduced here rather than
-//! silently assumed.
+//! [`RATE_HZ`] is the original's replay rate for these samples: Timer A with
+//! prescaler 4 and data 124, 2457600 / 4 / 124 = 4954.8 values per second
+//! (`openspec/changes/original-audio`, requirement "Replay rate").
 //!
-//! # Missing assets
+//! The volume table, the one-voice priority and the true trigger points are
+//! not applied here; they belong to that change.
 //!
-//! `assets/original/` is checked into this repo, so every `.SPL` load is
-//! expected to succeed. If a file is ever missing (a shallow checkout, a
-//! deliberately trimmed clone) [`load`] logs a warning per file and leaves
-//! that one cue silent -- [`Sfx::play`] is a no-op for an unloaded cue, never
-//! a panic, so a clone without assets still runs (see this crate's own
-//! `Cargo.toml` comment on why `disc-app` must never fail to build/run just
-//! because an optional asset is absent).
+//! # Missing image
+//!
+//! [`load`] fails if the image or one of its samples cannot be read; there is
+//! no substitute source. A sample macroquad cannot decode is logged and its
+//! cue stays silent.
 
-use std::path::PathBuf;
-
+use disc_assets::{AssetError, DiskImage};
 use macroquad::audio::{Sound, load_sound_from_bytes, play_sound_once};
 
-/// Playback rate for every decoded `.SPL`. See the module doc's caveat.
-const RATE_HZ: u32 = 8000;
+/// The original's replay rate, rounded to a whole number for the WAV header.
+/// See the module doc.
+const RATE_HZ: u32 = 4955;
 
-/// Where `assets/original/` lives relative to this crate, mirroring
-/// `crates/disc-tools/src/bin/dscfs.rs`'s own
-/// `concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/original")`.
-fn asset_dir() -> PathBuf {
-    PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../assets/original"
-    ))
+/// Every sample file of the disk. `DIC13` and `VITRE15K` are read but not
+/// cued.
+const SAMPLE_FILES: [&str; 11] = [
+    "CHUTE.SPL",
+    "DESDALLE.SPL",
+    "IMPACT.SPL",
+    "LAUNCH.SPL",
+    "MORT.SPL",
+    "PARADE.SPL",
+    "VICTOIRE.SPL",
+    "GONG.SPL",
+    "TOUCHDEF.SPL",
+    "VITRE15K.SPL",
+    "DIC13.SPL",
+];
+
+/// The true contents of every sample file, in [`SAMPLE_FILES`] order.
+fn read_samples(image: &DiskImage) -> Result<Vec<(&'static str, Vec<u8>)>, AssetError> {
+    SAMPLE_FILES
+        .iter()
+        .map(|&name| Ok((name, image.file(name)?)))
+        .collect()
 }
 
 /// One event this crate can trigger a sample for.
@@ -106,8 +117,8 @@ pub enum Cue {
     Fall,
 }
 
-/// One `.SPL` sample, decoded once at startup. `None` when the source file
-/// was unavailable or failed to decode -- see the module doc.
+/// The cued samples, decoded once at startup. `None` when a sample failed to
+/// decode, or in [`Sfx::default`].
 #[derive(Clone, Default)]
 pub struct Sfx {
     launch: Option<Sound>,
@@ -141,45 +152,31 @@ impl Sfx {
     }
 }
 
-/// Load and decode all nine wired samples (plus the two undocumented ones
-/// are simply skipped -- nothing cues them). Call once, before the first
-/// match starts.
-pub async fn load() -> Sfx {
-    Sfx {
-        launch: load_one("LAUNCH.SPL").await,
-        parade: load_one("PARADE.SPL").await,
-        desdalle: load_one("DESDALLE.SPL").await,
-        impact: load_one("IMPACT.SPL").await,
-        mort: load_one("MORT.SPL").await,
-        victoire: load_one("VICTOIRE.SPL").await,
-        gong: load_one("GONG.SPL").await,
-        touchdef: load_one("TOUCHDEF.SPL").await,
-        chute: load_one("CHUTE.SPL").await,
-    }
-}
-
-async fn load_one(name: &str) -> Option<Sound> {
-    let path = asset_dir().join(name);
-    let raw = match std::fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(err) => {
-            eprintln!(
-                "disc-app: audio: {} unavailable ({err}); this cue will be silent",
-                path.display()
-            );
-            return None;
-        }
-    };
-    let wav = spl_to_wav16(&raw, RATE_HZ);
-    match load_sound_from_bytes(&wav).await {
-        Ok(sound) => Some(sound),
-        Err(err) => {
-            eprintln!(
+/// Read every sample from `image` and decode the cued ones. Call once, before
+/// the first match starts.
+pub async fn load(image: &DiskImage) -> Result<Sfx, AssetError> {
+    let mut sfx = Sfx::default();
+    for (name, raw) in read_samples(image)? {
+        let slot = match name {
+            "LAUNCH.SPL" => &mut sfx.launch,
+            "PARADE.SPL" => &mut sfx.parade,
+            "DESDALLE.SPL" => &mut sfx.desdalle,
+            "IMPACT.SPL" => &mut sfx.impact,
+            "MORT.SPL" => &mut sfx.mort,
+            "VICTOIRE.SPL" => &mut sfx.victoire,
+            "GONG.SPL" => &mut sfx.gong,
+            "TOUCHDEF.SPL" => &mut sfx.touchdef,
+            "CHUTE.SPL" => &mut sfx.chute,
+            _ => continue,
+        };
+        match load_sound_from_bytes(&spl_to_wav16(&raw, RATE_HZ)).await {
+            Ok(sound) => *slot = Some(sound),
+            Err(err) => eprintln!(
                 "disc-app: audio: {name} failed to decode ({err:?}); this cue will be silent"
-            );
-            None
+            ),
         }
     }
+    Ok(sfx)
 }
 
 /// Wrap headerless signed 8-bit mono PCM as a 16-bit-per-sample mono WAV
@@ -224,6 +221,7 @@ fn spl_to_wav16(samples: &[u8], rate: u32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sha2::{Digest, Sha256};
 
     /// The WAV container this module builds must be byte-identical to
     /// `dscfs`'s own `pcm8_to_wav16` for the same input -- both exist so
@@ -261,8 +259,42 @@ mod tests {
         }
     }
 
-    /// A cue with nothing loaded must not panic -- the whole point of
-    /// `Option<Sound>` fields is a clone without `assets/` still runs.
+    /// What the app loads is each sample's true contents: length and SHA-256
+    /// equal to the reference made by the Python decoder
+    /// (`crates/disc-assets/tests/reference_hashes.provenance.md`).
+    #[test]
+    fn loaded_samples_match_the_reference() {
+        let image = DiskImage::open(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/disch/DSC"
+        ))
+        .expect("the tracked image parses");
+        let samples = read_samples(&image).expect("every sample reads");
+        let mut checked = 0;
+        for line in include_str!("../../disc-assets/tests/reference_hashes.txt").lines() {
+            let mut fields = line.split_whitespace();
+            let Some(name) = fields.next().filter(|n| n.ends_with(".SPL")) else {
+                continue;
+            };
+            let len: usize = fields.next().expect("length").parse().expect("number");
+            let hash = fields.next().expect("sha256");
+            let (_, data) = samples
+                .iter()
+                .find(|(n, _)| *n == name)
+                .unwrap_or_else(|| panic!("{name} is not loaded"));
+            assert_eq!(data.len(), len, "{name} length");
+            let got: String = Sha256::digest(data)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            assert_eq!(got, hash, "{name} contents");
+            checked += 1;
+        }
+        assert_eq!(checked, 11);
+        assert_eq!(samples.len(), 11);
+    }
+
+    /// A cue with nothing loaded must not panic.
     #[test]
     fn playing_an_unloaded_cue_is_a_silent_no_op() {
         let sfx = Sfx::default();
