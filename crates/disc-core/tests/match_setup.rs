@@ -140,6 +140,15 @@ fn every_entrance_ends_where_the_original_does() {
             assert_eq!(st.players[0].state_index, STATE_ENTRANCE, "{opp} {pass}");
         }
         st.tick([held, Input::default()]);
+        let rec = st.match_record;
+        assert_eq!(serde_json::json!(rec.clock), r["clock_at_control"], "{opp}");
+        assert_eq!(
+            i64::from(rec.clock_sub),
+            int(&r["clock_sub_at_control"]),
+            "{opp}"
+        );
+        // The first tick is set-up's own frame.
+        assert_eq!(i64::from(st.frame), 0x1c45 + passes - 1, "{opp}");
         for (who, key) in [(0, "p1"), (1, "p2")] {
             let p = st.players[who];
             assert_eq!(p.state_index, 0, "opponent {opp}");

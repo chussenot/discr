@@ -1848,6 +1848,8 @@ mod tests {
         for text in [
             include_str!("../../../tests/fixtures/fall_p1.ndjson"),
             include_str!("../../../tests/fixtures/fall_p2.ndjson"),
+            // Knocked off the back by a disc (`struck_back_p2.provenance.md`).
+            include_str!("../../../tests/fixtures/struck_back_p2.ndjson"),
         ] {
             let frames: Vec<Frame> = text
                 .lines()

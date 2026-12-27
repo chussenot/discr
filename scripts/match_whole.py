@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""One whole challenge match from its set-up to its exit, for the replay from
+`GameState::new_match` (crates/disc-tools/src/computed.rs): the seed resumed at
+match set-up as in match_probes.py, random joystick input from the entrance on,
+rows from set-up's own frame to three past the one that stops the clock.
+Columns no replay reads are dropped. `match_whole.progression.json` holds `$6c5d`
+and `$6ab4` as `$11782`, progression, finds them.
+
+    python3 scripts/match_whole.py --seed seeds/match_challenge.seed \
+        --oracle oracle/disc-oracle --out tests/fixtures
+"""
+import argparse, hashlib, json, os, random, subprocess, tempfile
+
+from match_probes import from_setup
+
+OPPONENT = 15
+SCRIPT_SEED = 19                # the shortest of seeds 1..24
+FRAMES = 4000
+PROGRESSION = 0x11782
+POOL = (0, 0, 1, 2, 4, 8, 0x80, 0x81, 0x82, 0x84, 0x88, 0x80, 0x89, 0x85)
+
+
+def script(seed):
+    r = random.Random(seed)
+    lines, f = [], 40
+    while f < 6000:
+        lines.append("j %d %02x 00" % (f, r.choice(POOL)))
+        f += r.randint(3, 25)
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--seed", required=True)
+    ap.add_argument("--oracle", default="./oracle/disc-oracle")
+    ap.add_argument("--out", default="tests/fixtures")
+    a = ap.parse_args()
+    meta = json.load(open(a.seed + ".json"))
+    ram = from_setup(open(a.seed, "rb").read(), meta, OPPONENT)
+    with tempfile.TemporaryDirectory() as tmp:
+        seed, sc, tr, pr = (os.path.join(tmp, n) for n in ("p.seed", "s", "t", "p"))
+        open(seed, "wb").write(ram)
+        json.dump(dict(meta, sha256=hashlib.sha256(ram).hexdigest()),
+                  open(seed + ".json", "w"))
+        open(sc, "w").write(script(SCRIPT_SEED))
+        subprocess.run([a.oracle, "--seed", seed, "--script", sc, "--permissive",
+                        "--frames", str(FRAMES), "--trace", tr,
+                        "--probe", hex(PROGRESSION), "0x6ab4", "0x6c5e",
+                        "--probe-out", pr], check=True,
+                       stdout=subprocess.DEVNULL)
+        rows = [json.loads(x) for x in open(tr)]
+        probes = [json.loads(x) for x in open(pr)]
+    start = next(i for i, r in enumerate(rows) if r["player"][0]["state"] == 0x1C)
+    stop = next(i for i, r in enumerate(rows) if i > start and not r["clock_run"])
+
+    m = probes[0]["mem"]        # $6ab4 to $6c5d
+    m = bytes.fromhex(m) if isinstance(m, str) else bytes(m)
+
+    path = os.path.join(a.out, "match_whole.ndjson")
+    with open(path, "w") as f:
+        for r in rows[start:stop + 4]:
+            r.pop("state_sha256", None)
+            for d in r["disc"]:
+                del d["sx"], d["sy"]
+            f.write(json.dumps(r, separators=(",", ":")) + "\n")
+    # A file of its own: the pacing test reads every line of a trace as a frame.
+    with open(os.path.join(a.out, "match_whole.progression.json"), "w") as f:
+        json.dump({"rng_6c5d": m[0x6C5D - 0x6AB4],
+                   "vbl_6ab4": int.from_bytes(m[:2], "big")}, f)
+        f.write("\n")
+    print(path, os.path.getsize(path), "rows", stop + 4 - start)
+
+
+if __name__ == "__main__":
+    main()

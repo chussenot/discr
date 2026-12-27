@@ -9,10 +9,13 @@ oracle's first floppy access.
     scripts/thin_p2_trace.py full.ndjson tests/fixtures/match_p2_ko.ndjson
 
 Seed sha256 `e0132ceb5b8d9273f21ce7f1cf00867c01ba3885f3a46206323cfb045633cbdf`.
-Trace sha256 `385770f6a19cd95d9e7ce353686b009c5271099985e01b2c04406314d03a6db1`.
+Trace sha256 `fff46af8868f3ea55da0ef613fa044a6974ab9cec261a37780e11a3b3372152f`.
 
 ## What it shows: player 2
 
 States 0-3, 5-8, 12, 15-20, 23, 27: in particular the upward shield (8) at
 frames 247-269, and at frame 878 player 2 running out of energy (23, sequence
 `$4784`, which it never leaves).
+
+Re-recorded with the `h` column (`$6d9a`, the opponent's held power; bd
+discr-1e1.1.1.11): every other column is byte for byte as before.

@@ -14,7 +14,7 @@ The run stops by itself at frame 1388, on the oracle's first floppy access.
 * **Seed**: `seeds/match_challenge.seed`, sha256
   `e0132ceb5b8d9273f21ce7f1cf00867c01ba3885f3a46206323cfb045633cbdf`.
 * **sha256** of the thinned trace:
-  `5bd52dbe48dd95ca318a70c930359de14b6f0062b5501d976b540db4cc6d3765`.
+  `8095470dce9fdd7a6eabc91255f7f48cea41a9ec9055b230b52f5c6161a8835b`.
 * **Script**: run 518 of a 2,000-run random search (player 1's joystick held
   for 2-45 frames at a time), picked for the number of player 2 states it
   reaches.
@@ -44,6 +44,9 @@ reach `$466a`, struck `$4764` `$4774`, shields `$4882` `$4896`, swings `$4916`
 
 `crates/disc-core/src/player/replay.rs` computes player 2 from frame 0 with no
 feed and compares its state, x, y, `$6d29`, grid cell, animation cursor, X
-delta and hit box on every frame. Discs, tiles and player 1 are copied from the
-recording before each tick. Disc counts and energy are not compared: player 1's
-shield, which moves them, is not modelled.
+delta, hit box, energy and disc counts on every frame. Discs, tiles and player 1
+are copied from the recording before each tick; player 1's shield box, which has
+no column, is carried from the simulation's own pass.
+
+Re-recorded with the `h` column (`$6d9a`, the opponent's held power; bd
+discr-1e1.1.1.11): every other column is byte for byte as before.

@@ -10,7 +10,7 @@ under a `# run N: --frames M` line; for each part, save its script and run
     scripts/thin_p2_trace.py full.ndjson part.ndjson
 
 then concatenate the parts in order. sha256 of the result:
-`9b08902a63768df62939ac24fa22b20f95612bc85410163f96bd8fb55121010b`.
+`ad6e022b9be693dc2a1697204bc8b3037ac2ad2d276a5f728fb55aca23d7eda1`.
 
 ## What it shows: player 2
 
@@ -21,3 +21,6 @@ then concatenate the parts in order. sha256 of the result:
 
 Never recorded in any of the three: a turn from one stance to another, and
 letting go of the left shield.
+
+Re-recorded with the `h` column (`$6d9a`, the opponent's held power; bd
+discr-1e1.1.1.11): every other column is byte for byte as before.

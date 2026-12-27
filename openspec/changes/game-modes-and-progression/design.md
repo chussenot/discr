@@ -204,3 +204,38 @@ Fixtures `training_stage{1,2,3}.ndjson` (oracle, whole stages) and
   only, per the manual and records).
 - Owner: keep ratings across app restarts (not original)?
 - Owner: offer the manual's 8-match variants? Recommendation: no.
+
+## Findings (core2: set-up's own frame, bd discr-1e1.5.1.13)
+
+- The original runs its first loop iteration (`$969e`-`$96cc`) straight after
+  set-up, with no VBL handler in between. `GameState::new_match` now says so
+  (`in_setup_frame`): the first tick counts neither `$6ab4` nor the clock and
+  shields. The entrance recording (`match_entrance.ndjson`, rows 39 on) replays
+  from `new_match` with clock, frame counter, opponent bytes and `$6c5d`.
+- That was the seven frames of training stage 3 (3115 against 3122 on Hatari):
+  the stride of every draw was one off. All three idle stages now last what
+  Hatari's do, and stage 3's serves fall on the same frames.
+- **Set-up leaves player 2's last side (`$6d28`, `threw_left`) as the match
+  before left it** (and, code-read, player 1's `$6ca8`). Oracle only: an idle
+  stage 3 following stage 2 (training seed, no input, 3122 frames) replays from
+  `new_match` to its last row only when `threw_left` is carried into it; without
+  that the first serve is state 15 where the original has 16 (row 79).
+  `new_match` cannot know it and `Career` does not carry it: follow-up.
+- In all four recorded set-ups the first iteration lasts two video frames (one
+  pass, none, then two). `tick` does not model that; a replay declares it.
+
+## Findings (core2: the generator over a whole match, bd discr-1e1.5.1.11)
+
+- **The generator agrees to the end.** Challenge matches against opponent 15 set
+  up by `new_match` and driven with the recorded joystick and timing keep
+  `$6c5d` on every row, and at the exit hold what `$11782` finds, with the
+  stride 20 frames after the exit (`match_whole.ndjson`, oracle only). This
+  closes 3.2's "not compared at the end of a whole match". Without recorded
+  timing it cannot hold: the passes of a long iteration draw other strides.
+- Locally, 25 such matches (input seeds none and 1..24) were replayed: 20 to the
+  exit as recorded. Three (6, 11, 21) part at a frame whose two passes record
+  different joystick bytes (`pass_joy` is not what the dispatcher read there)
+  and replay to the exit when the earlier byte is used; one (22) is the retired
+  disc's count of a long iteration (`reports/main-loop-pacing.md` section 6);
+  one (10) holds player 1's left-walk cell at `$2a90` (10896) ten frames where
+  the simulation advances after four: unexplained, follow-up.

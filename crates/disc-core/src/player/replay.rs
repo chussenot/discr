@@ -1,17 +1,13 @@
 //! Replays `tests/fixtures/match_p2*.ndjson` with player 2 computed and never
 //! fed. Each frame starts from the recording for everything else (discs, tiles,
 //! player 1) and from the simulation for player 2, runs one tick, and compares
-//! player 2's state, position, cell and animation. Disc counts and energy are
-//! taken from the recording: player 1's shield, which moves them, is not
-//! modelled.
+//! player 2's state, position, cell, animation, energy and disc counts.
 //!
 //! Player 2's releases are compared too: the simulation puts a disc in play on
 //! exactly the frames the recorded player 2 leaves a throw state for state 17,
-//! and the disc is the recorded one. One field is exempt: while player 2 holds
-//! bonus code 2 the original serves kind -5 in place of the thrower's own
-//! (`$c094 cmp.w #2,$6d9a`). The recordings have no `$6d9a` column, so the
-//! replay holds no power: a recorded kind of -5 is counted and the simulated
-//! disc is expected to keep the thrower's kind.
+//! and the disc is the recorded one, its depth speed included: -5 while player
+//! 2 holds bonus code 2 (`$c094 cmp.w #2,$6d9a`), which the replay takes from
+//! the recording's `h` column.
 
 use super::{NO_CELL, anim_cell_for_cursor};
 use crate::{DirBits, DiscSlot, Event, GameState, Input, Player, PlayerId, SteerHook, Tile};
@@ -27,6 +23,9 @@ struct Row {
     d: Vec<Vec<i64>>,
     g: Option<Vec<(u16, i16)>>,
     b: Option<Vec<(u16, i16)>>,
+    /// `$6d9a`, the opponent's held power, absent when zero.
+    #[serde(default)]
+    h: u16,
 }
 
 /// One player's recorded columns, in the order `scripts/thin_p2_trace.py`
@@ -89,7 +88,7 @@ fn input(byte: u8) -> Input {
 }
 
 /// Player 2's compared columns.
-fn seen(p: &Player) -> [(&'static str, i64); 8] {
+fn seen(p: &Player) -> [(&'static str, i64); 11] {
     let [a, b, c, d] = p.hit_box.map(i64::from);
     [
         ("state", p.state_index.into()),
@@ -99,6 +98,9 @@ fn seen(p: &Player) -> [(&'static str, i64); 8] {
         ("cell", p.grid_cell.into()),
         ("anim", p.anim_cursor.into()),
         ("x_delta", p.x_delta.into()),
+        ("energy", p.energy.into()),
+        ("discs_out", p.discs_out.into()),
+        ("disc_cap", p.disc_cap.into()),
         (
             "box",
             (a << 48) | ((b & 0xffff) << 32) | ((c & 0xffff) << 16) | (d & 0xffff),
@@ -119,7 +121,7 @@ fn released(d: &DiscSlot) -> (i16, i16, i16, i16, i16, i16, u8, PlayerId, i16) {
 struct Seen {
     states: Vec<u8>,
     releases: Vec<(u32, u8)>,
-    /// Releases the recording made with the code-2 kind.
+    /// Releases made at the code-2 speed, -5.
     powered: usize,
 }
 
@@ -139,6 +141,9 @@ fn replay(text: &str) -> Result<Seen, String> {
         .count() as u16;
 
     let mut tiles = GameState::default();
+    // Player 1's shield box has no column: only the stance handlers write it,
+    // so it is carried from the simulation's own pass, as the record holds it.
+    let mut p1_box = [0; 3];
     for pair in rows.windows(2) {
         let (prev, row) = (&pair[0], &pair[1]);
         let fill = |bank: &mut [Tile], cells: &[(u16, i16)]| {
@@ -154,17 +159,18 @@ fn replay(text: &str) -> Result<Seen, String> {
         }
 
         let mut st = tiles.clone();
-        st.players[0] = player(&prev.p[0]);
+        st.players[0] = Player {
+            shield_box: p1_box,
+            ..player(&prev.p[0])
+        };
         let truth = player(&prev.p[1]);
         st.players[1] = Player {
-            energy: truth.energy,
-            discs_out: truth.discs_out,
-            disc_cap: truth.disc_cap,
             reach: truth.reach,
             throw_dir_kind: truth.throw_dir_kind,
             throw_damage: truth.throw_damage,
             ..p2
         };
+        st.bonus.held[PlayerId::Two.index()].code = prev.h;
         for d in &prev.d {
             st.discs[d[0] as usize] = disc(d);
         }
@@ -174,6 +180,7 @@ fn replay(text: &str) -> Result<Seen, String> {
             .collect();
         let events = st.tick_frame(&passes, row.o);
         p2 = st.players[1];
+        p1_box = st.players[0].shield_box;
 
         // ST $c068/$c0fe and $b3ee/$b4a0: the recorded release is the frame
         // the thrower goes from a throw state to 17.
@@ -193,13 +200,12 @@ fn replay(text: &str) -> Result<Seen, String> {
             ));
         }
         if let Some(&slot) = served.first() {
-            let mut theirs = row
+            let theirs = row
                 .d
                 .iter()
                 .find(|d| d[0] as usize == slot)
                 .map(|d| disc(d));
-            if let Some(d) = theirs.as_mut().filter(|d| d.dir_kind == -5) {
-                d.dir_kind = truth.throw_dir_kind;
+            if theirs.is_some_and(|d| d.dir_kind == -5) {
                 out.powered += 1;
             }
             if theirs.map(|d| released(&d)) != Some(released(&st.discs[slot])) {

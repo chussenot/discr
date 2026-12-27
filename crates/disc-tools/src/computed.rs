@@ -299,14 +299,6 @@ mod training_stages {
                 .collect();
             let vbl = u32::from(frames[0].vbl_6ab4);
             let mut state = GameState::new_match(MatchConfig::new(Mode::Training, 15 + stage), vbl);
-            // The original runs its first pass in set-up's own frame, before
-            // any VBL; `tick` counts one first. Take that frame back off the
-            // counters.
-            state.frame = vbl - 1;
-            state.match_record.clock_sub += 1;
-            for held in &mut state.bonus.held {
-                held.frames += 1;
-            }
             // What set-up does not write stays from the stage before: the
             // disc records ($aa50 only idles them, none in flight) and the
             // last mark's position, `$6e36`.
@@ -331,6 +323,84 @@ mod training_stages {
             assert_eq!(state.finished, 1, "stage {stage}");
             assert!(state.result().is_some(), "stage {stage}");
         }
+    }
+
+    /// Opponent 15's challenge match set up by `GameState::new_match` and
+    /// driven with the recorded joystick and timing: every compared value, the
+    /// frame counter, the opponent's byte and the generator of every row. From
+    /// the recording: the frame counter at set-up and the disc records the
+    /// match before left. Returns the state after the last row.
+    fn replay_from_set_up(rows: &[&str]) -> GameState {
+        let frames: Vec<Frame> = rows
+            .iter()
+            .map(|l| serde_json::from_str(l).expect("fixture line"))
+            .collect();
+        let vbl = u32::from(frames[0].vbl_6ab4);
+        let mut state = GameState::new_match(MatchConfig::new(Mode::Challenge, 15), vbl);
+        state.discs = frames[0].seed().discs;
+        for (n, (line, frame)) in rows.iter().zip(&frames).enumerate() {
+            let row: serde_json::Value = serde_json::from_str(line).expect("json");
+            if n > 0 {
+                feed_disc_inputs(&mut state, &frames[n - 1].seed());
+            }
+            let (passes, _) = drive(&mut state, frame, false).expect("pacing");
+            for c in checks(frame, &state) {
+                assert_eq!(c.got, c.expected, "row {n}: {}", c.field);
+            }
+            assert_eq!(state.frame, u32::from(frame.vbl_6ab4), "row {n}");
+            assert_eq!(
+                u64::from(state.rng),
+                row["rng_6c5d"].as_u64().expect("rng"),
+                "row {n}: rng"
+            );
+            let bytes = row["pass_ai"].as_array().expect("pass_ai");
+            if let Some(last) = bytes.last() {
+                assert_eq!(passes.len(), bytes.len(), "row {n}");
+                let stick = state.opponent.expect("computer").stick;
+                assert_eq!(Some(u64::from(stick)), last.as_u64(), "row {n}: stick");
+            }
+        }
+        state
+    }
+
+    /// round-rules / match set-up: the entrance of the set-up recording, the
+    /// two-frame first iteration included.
+    #[test]
+    fn a_match_set_up_here_enters_as_the_originals() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/match_entrance.ndjson"
+        );
+        let text = std::fs::read_to_string(path).expect("fixture");
+        // Row 39 is set-up's frame: the rows before are the old match.
+        let rows: Vec<&str> = text.lines().skip(39).collect();
+        replay_from_set_up(&rows);
+    }
+
+    /// A whole match, set-up to exit: the generator as the match leaves it and
+    /// the stride twenty frames later are what `$11782` finds, and what
+    /// `Career::finish` is given.
+    #[test]
+    fn a_whole_match_set_up_here_leaves_the_originals_generator() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/match_whole.ndjson"
+        );
+        let text = std::fs::read_to_string(path).expect("fixture");
+        let rows: Vec<&str> = text.lines().collect();
+        let at = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/match_whole.progression.json"
+        );
+        let at: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(at).expect("fixture")).expect("json");
+        let state = replay_from_set_up(&rows);
+        assert!(state.result().is_some());
+        assert_eq!(Some(u64::from(state.rng)), at["rng_6c5d"].as_u64());
+        // The rows end three past the one that leaves the loop; the screen
+        // wipe then takes twenty frames (`$97ee`-`$980e`).
+        let exit = state.frame - 3;
+        assert_eq!(Some(u64::from(exit) + 20), at["vbl_6ab4"].as_u64());
     }
 
     /// The target practice stage, which the recording enters mid-match: seeded

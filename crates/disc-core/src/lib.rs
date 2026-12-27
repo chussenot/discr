@@ -21,7 +21,9 @@
 //! [`GameState::tick`] runs one PAL VBL, in the order the ST does:
 //!
 //! 1. `$8198` -- the VBL handler's first instruction is `addq.w #1,$6ab4`,
-//!    so the frame counter advances first.
+//!    so the frame counter advances first. The exception is the first tick of
+//!    a match from [`GameState::new_match`]: the original runs its first
+//!    iteration in set-up's frame, before any VBL ([`GameState::in_setup_frame`]).
 //! 2. Once per game pass:
 //!    * `$a4ea` -- the disc update loop (`lea $6e3e,a5`), once per slot. Tile
 //!      damage happens *inside* this loop at `$a31c`-`$a360`, so
@@ -150,6 +152,13 @@ pub struct GameState {
     pub match_record: MatchRecord,
     /// Trails, wall marks and the barrier's cursor: pictures only.
     pub effects: effects::Effects,
+    /// The next video frame is match set-up's own: the original runs its first
+    /// loop iteration (`$969e`-`$96cc`) straight after set-up, with no VBL
+    /// handler in between (`$99a8` starts the clock just before). Set by
+    /// [`Self::new_match`]; that frame counts neither the frame counter nor the
+    /// clock and the timed powers.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub in_setup_frame: bool,
 }
 
 impl GameState {
@@ -417,12 +426,16 @@ impl GameState {
     pub fn tick_frame(&mut self, passes: &[[Input; 2]], outer: usize) -> Vec<Event> {
         let mut events = Vec::new();
 
-        // ST $8198: addq.w #1,$6ab4 is the VBL handler's first instruction.
-        self.frame = self.frame.wrapping_add(1);
-        // ST $81dc, the clock; then $8230 in the same handler, where the
-        // timed powers run out.
-        let reaches_8230 = self.match_record.clock_tick();
-        self.bonus.frame_tick(reaches_8230);
+        // No VBL has come before the first iteration of a match set up here
+        // (`in_setup_frame`).
+        if !std::mem::take(&mut self.in_setup_frame) {
+            // ST $8198: addq.w #1,$6ab4 is the VBL handler's first instruction.
+            self.frame = self.frame.wrapping_add(1);
+            // ST $81dc, the clock; then $8230 in the same handler, where the
+            // timed powers run out.
+            let reaches_8230 = self.match_record.clock_tick();
+            self.bonus.frame_tick(reaches_8230);
+        }
         // ST $9732-$97e2: a pause or the end of the match stops the loop here.
         let rung = self.match_record.gong_rung;
         let running = self.loop_may_run(outer > 0);

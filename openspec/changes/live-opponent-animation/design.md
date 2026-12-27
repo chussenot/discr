@@ -168,3 +168,16 @@ delta and hit box on all 4,431 frames (`crates/disc-core/src/player/replay.rs`).
   the original does: all 253 cells of its 46 player 2 sequences carry the box
   of the block in the seed's RAM. Nothing to change in the simulation.
 * Still to do: the section in `docs/disc-notes.md`.
+
+## Findings (core2: knocked off the back, bd discr-1e1.1.1.8)
+
+The transition is modelled since 469b470 (`struck_up`, both players). Proven for
+player 2 by `tests/fixtures/struck_back_p2.ndjson` (oracle only, poked seed):
+struck upward at y 50, `$bea0` takes them to 49 and state 31 with sequence
+`$49ce`; the recording replays to the exit.
+
+## Findings (core2: the fast throw, bd discr-1e1.1.1.11)
+
+The `match_p2*` recordings carry `$6d9a` (`h`), and `player/replay.rs` compares
+the released disc's depth speed with no exemption: the nine -5 releases are the
+simulation's own.

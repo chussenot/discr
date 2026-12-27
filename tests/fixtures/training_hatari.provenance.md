@@ -28,5 +28,11 @@ What it shows:
   `$79c6` (MACDO's rating) rising by each stage's points (0, 0, 2).
 
 Compared with the simulation in `crates/disc-core/tests/training.rs`: set-up,
-the mark period, the frames of the two stages with no disc in flight, and the
-points of each idle stage.
+the mark period, the frames of all three idle stages, the third stage's serves
+and the points of each idle stage.
+
+The third stage read 3115 frames in the simulation until `GameState::new_match`
+ran its first pass in set-up's own frame: one frame late, every draw's stride
+(`$6ab5`) was one off, the opponent stood elsewhere at time-up and its end
+sequence was seven frames shorter. With the counter right the
+simulation gives 3122 and every serve frame.

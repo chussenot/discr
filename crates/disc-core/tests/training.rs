@@ -314,14 +314,20 @@ fn an_idle_stage_runs_as_on_hatari() {
     let exits = records.iter().filter(|v| v["event"] == "exit");
     for (stage, (setup, exit)) in setups.zip(exits).enumerate() {
         let mut st = stage_of(setup);
+        let counter = st.frame;
         let mut placed = Vec::new();
+        let mut serves = Vec::new();
         let mut frames = 0;
         while st.result().is_none() && frames < 4000 {
             let out = st.bonus.tile;
+            let discs = st.players[1].discs_out;
             st.tick([Input::default(); 2]);
-            frames += 1;
+            frames = st.frame - counter;
+            if st.players[1].discs_out > discs {
+                serves.push(i64::from(frames));
+            }
             if st.bonus.tile == 0xff && out != 0xff {
-                placed.push(frames);
+                placed.push(i64::from(frames));
             }
         }
         if stage == 0 {
@@ -331,18 +337,20 @@ fn an_idle_stage_runs_as_on_hatari() {
             assert!(placed.is_empty(), "stage {}", stage + 1);
         }
         assert_eq!(st.players[0].energy, num(&exit["energy_p1"]) as i16);
-        // The minute, then the end sequence, to the frame in the two stages
-        // with no disc in play. In the third the original's passes slip behind
-        // its frames, which the simulation does not do on its own.
+        // The third stage's opponent serves, frame for frame.
+        let start = num(&setup["counter"]);
+        let recorded: Vec<i64> = records
+            .iter()
+            .filter(|v| v["event"] == "serve_p2" && v["opp"] == setup["opp"])
+            .map(|v| num(&v["counter"]) - start)
+            .collect();
+        assert_eq!(serves, recorded, "stage {}", stage + 1);
+        // The minute, then the end sequence, to the frame.
         assert_eq!(st.match_record.clock, [0; 4]);
         assert!(st.match_record.time_up);
         let original = num(&exit["counter"]) - num(&setup["counter"]);
-        let slip = if stage < 2 { 0 } else { 10 };
-        assert!(
-            (frames - original).abs() <= slip,
-            "stage {}: {frames} frames, the original {original}",
-            stage + 1
-        );
+        let frames = i64::from(frames);
+        assert_eq!(frames, original, "stage {}", stage + 1);
         assert_eq!(
             i64::from(st.match_record.score[1]),
             num(&exit["score_p2"]),

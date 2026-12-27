@@ -9,6 +9,7 @@ One line per frame, every frame kept:
      disc_cap reach throw_dk throw_mag
   d  the slots with a non-zero activity byte: slot wx wy wz vx vy flag act own
      hook dmg (an absent slot is empty)
+  h  the opponent's held power `$6d9a`, only on frames where it is not zero
   g / b  the two tile banks, only on frames where they differ from the last line
 """
 import json
@@ -33,6 +34,8 @@ def main(src, dst):
                 "p": [[p[k] for k in PLAYER] + p["box"] + [p[k] for k in TAIL] for p in r["player"]],
                 "d": [[i] + [d[k] for k in DISC] for i, d in enumerate(r["disc"]) if d["act"]],
             }
+            if r["bonus_6d9a"]:
+                row["h"] = r["bonus_6d9a"]
             for short, key in (("g", "grid"), ("b", "banks")):
                 if r[key] != last.get(key):
                     row[short] = last[key] = r[key]

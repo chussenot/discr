@@ -161,7 +161,8 @@ pub fn strength_values(value: u16) -> (i16, i16, i16, i16) {
 impl GameState {
     /// The state a match starts in. `vbl` is the frame counter `$6ab4` at
     /// setup, which seeds the generator (`$968a`): the same config, value and
-    /// inputs give the same match.
+    /// inputs give the same match. The first tick is set-up's own frame
+    /// ([`GameState::in_setup_frame`]): the counter still reads `vbl` after it.
     ///
     /// Both fighters are in their entrance and heed no input until it ends,
     /// 77 passes later. In training player 2 takes no part: it is never
@@ -179,6 +180,7 @@ impl GameState {
 
         let mut st = GameState {
             frame: vbl,
+            in_setup_frame: true,
             // $9690 clr.w $6ab8.
             loop_frames: 0,
             ..GameState::default()
