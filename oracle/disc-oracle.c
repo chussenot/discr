@@ -147,8 +147,37 @@ static unsigned outer_since_sample;
 static unsigned char pass_joy[PASS_MAX], pass_ai[PASS_MAX];
 static unsigned pass_n;
 
+/* --probe PC LO HI appends one NDJSON line to --probe-out every time execution
+ * reaches PC, BEFORE that instruction runs: the frame, D0-A7, and RAM [LO, HI).
+ *
+ * One at a routine's entry and one at the instruction its caller returns to
+ * turn that routine into complete input/output pairs, which a per-VBL sample
+ * cannot do for anything called from the main loop (0, 1 or 2 passes a frame,
+ * and the state a pass READ is never the state a sample shows). */
+#define PROBE_MAX 8
+static struct { unsigned pc, lo, hi; } probes[PROBE_MAX];
+static int probe_n;
+static FILE *probe_out;
+
+static void probe_emit(unsigned pc, unsigned lo, unsigned hi)
+{
+    unsigned a;
+    int r;
+    fprintf(probe_out, "{\"pc\":%u,\"frame\":%ld,\"regs\":[", pc, cur_frame);
+    for (r = 0; r < 16; r++)
+        fprintf(probe_out, "%s%u", r ? "," : "",
+                m68k_get_reg(NULL, (m68k_register_t)(M68K_REG_D0 + r)));
+    fprintf(probe_out, "],\"lo\":%u,\"mem\":\"", lo);
+    for (a = lo; a < hi && a < RAM_SIZE; a++) fprintf(probe_out, "%02x", ram[a]);
+    fprintf(probe_out, "\"}\n");
+}
+
 void disc_instr_hook(unsigned int pc)
 {
+    int pi;
+    for (pi = 0; pi < probe_n; pi++)
+        if ((pc & ADDR_MASK) == probes[pi].pc)
+            probe_emit(probes[pi].pc, probes[pi].lo, probes[pi].hi);
     if (callers_at >= 0 && (long)(pc & ADDR_MASK) == callers_at
         && callers_reported++ < WATCH_REPORT_MAX) {
         unsigned sp = m68k_get_reg(NULL, M68K_REG_SP) & ADDR_MASK;
@@ -692,6 +721,61 @@ static void emit_frame(FILE *out, long frame)
     fprintf(out, "}\n");
 }
 
+/* ---- calling one routine ------------------------------------------------
+ * --call ADDR IN OUT runs the routine at ADDR once per state in IN, each time
+ * from the pristine seed image with that state written over the --call-window
+ * ranges, interrupts masked, until it returns.  IN is the windows' bytes, back
+ * to back; OUT is the same layout read back afterwards, plus one status byte
+ * (0 returned, 1 still running after CALL_CYCLES).
+ *
+ * It exists to reach branches play does not: a trace only shows the states the
+ * game wandered into. */
+#define CALL_CYCLES 2000000
+#define CALL_RETURN 0xffff0u           /* a bra.s to itself, up in free RAM */
+static struct { unsigned lo, hi; } call_win[4];
+static int call_win_n;
+
+static int run_calls(unsigned addr, const char *in, const char *outp)
+{
+    FILE *f = fopen(in, "rb"), *o = fopen(outp, "wb");
+    uint8_t *base = malloc(RAM_SIZE);
+    unsigned sp = m68k_get_reg(NULL, M68K_REG_ISP) & ADDR_MASK;
+    long n = 0, late = 0;
+    if (!f || !o || !base || !call_win_n) {
+        fprintf(stderr, "--call needs readable IN, writable OUT and a --call-window\n");
+        return 2;
+    }
+    ram[CALL_RETURN] = 0x60; ram[CALL_RETURN + 1] = 0xfe;
+    sp -= 4;
+    ram[sp] = 0; ram[sp + 1] = CALL_RETURN >> 16;
+    ram[sp + 2] = (uint8_t)(CALL_RETURN >> 8); ram[sp + 3] = (uint8_t)CALL_RETURN;
+    memcpy(base, ram, RAM_SIZE);
+    for (;;) {
+        long used = 0;
+        int i, got = 1;
+        memcpy(ram, base, RAM_SIZE);
+        for (i = 0; i < call_win_n; i++) {
+            size_t want = call_win[i].hi - call_win[i].lo;
+            if (fread(ram + call_win[i].lo, 1, want, f) != want) got = 0;
+        }
+        if (!got) break;
+        m68k_set_reg(M68K_REG_SR, 0x2700);
+        m68k_set_reg(M68K_REG_A7, sp);
+        m68k_set_reg(M68K_REG_PC, addr);
+        while ((m68k_get_reg(NULL, M68K_REG_PC) & ADDR_MASK) != CALL_RETURN
+               && used < CALL_CYCLES)
+            used += m68k_execute(200);
+        for (i = 0; i < call_win_n; i++)
+            fwrite(ram + call_win[i].lo, 1, call_win[i].hi - call_win[i].lo, o);
+        fputc(used >= CALL_CYCLES, o);
+        late += used >= CALL_CYCLES;
+        n++;
+    }
+    fclose(f); fclose(o); free(base);
+    fprintf(stderr, "%ld calls, %ld did not return\n", n, late);
+    return 0;
+}
+
 /* ---- main -------------------------------------------------------------- */
 static const struct { const char *n; m68k_register_t r; } REGS[] = {
     {"D0",M68K_REG_D0},{"D1",M68K_REG_D1},{"D2",M68K_REG_D2},{"D3",M68K_REG_D3},
@@ -703,7 +787,8 @@ static const struct { const char *n; m68k_register_t r; } REGS[] = {
 int main(int argc, char **argv)
 {
     const char *seed = NULL, *script = NULL, *tracef = NULL;
-    long frames = 100, frame;
+    const char *call_in = NULL, *call_out = NULL;
+    long frames = 100, frame, call_at = -1;
     long len; char *js, digest[65];
     FILE *out;
     int i, found, sha_ok;
@@ -723,6 +808,30 @@ int main(int argc, char **argv)
             watch_lo = strtol(argv[i + 1], NULL, 0);
             watch_hi = strtol(argv[i + 2], NULL, 0);
             i += 2;
+        }
+        else if (!strcmp(argv[i], "--probe") && i + 3 < argc) {
+            if (probe_n == PROBE_MAX) { fprintf(stderr, "too many --probe\n"); return 2; }
+            probes[probe_n].pc = (unsigned)strtol(argv[++i], NULL, 0);
+            probes[probe_n].lo = (unsigned)strtol(argv[++i], NULL, 0);
+            probes[probe_n].hi = (unsigned)strtol(argv[++i], NULL, 0);
+            probe_n++;
+        }
+        else if (!strcmp(argv[i], "--call") && i + 3 < argc) {
+            call_at = strtol(argv[++i], NULL, 0);
+            call_in = argv[++i];
+            call_out = argv[++i];
+        }
+        else if (!strcmp(argv[i], "--call-window") && i + 2 < argc) {
+            long lo = strtol(argv[++i], NULL, 0), hi = strtol(argv[++i], NULL, 0);
+            if (call_win_n == 4 || lo < 0 || hi <= lo || hi > (long)RAM_SIZE) {
+                fprintf(stderr, "bad --call-window\n"); return 2;
+            }
+            call_win[call_win_n].lo = (unsigned)lo;
+            call_win[call_win_n++].hi = (unsigned)hi;
+        }
+        else if (!strcmp(argv[i], "--probe-out") && i + 1 < argc) {
+            probe_out = fopen(argv[++i], "w");
+            if (!probe_out) { perror("--probe-out"); return 2; }
         }
         else if (!strcmp(argv[i], "--seed") && i + 1 < argc) seed = argv[++i];
         else if (!strcmp(argv[i], "--script") && i + 1 < argc) script = argv[++i];
@@ -751,10 +860,13 @@ int main(int argc, char **argv)
             "usage: %s --seed <f.seed> [--script <f>] [--frames N]\n"
             "          [--trace <out.ndjson>] [--window LO HI] [--watch LO HI]\n"
             "          [--disasm ADDR N] [--callers ADDR]\n"
+            "          [--call ADDR IN OUT --call-window LO HI]...\n"
+            "          [--probe PC LO HI]... --probe-out <out.ndjson>\n"
             "          [--permissive] [--debug-regs]\n", argv[0]);
             return 2; }
     }
     if (!seed) { fprintf(stderr, "--seed is required\n"); return 2; }
+    if (probe_n && !probe_out) { fprintf(stderr, "--probe needs --probe-out\n"); return 2; }
 
     {   /* RAM image */
         char *p; long n;
@@ -818,6 +930,8 @@ int main(int argc, char **argv)
         return 2;
     }
 
+    if (call_at >= 0) return run_calls((unsigned)call_at, call_in, call_out);
+
     load_script(script);
     out = tracef ? fopen(tracef, "w") : stdout;
     if (!out) { perror(tracef); return 2; }
@@ -880,6 +994,7 @@ int main(int argc, char **argv)
     }
     if (tracef) fclose(out);
     if (ap_script) fclose(ap_script);
+    if (probe_out) fclose(probe_out);
     if (unstubbed)
         fprintf(stderr, "note: %ld unstubbed I/O accesses were forgiven (--permissive)\n",
                 unstubbed);

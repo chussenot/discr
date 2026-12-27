@@ -1,102 +1,226 @@
-//! Player 2's AI policy -- ST `$d2cc` / `$cea6` / `$efa8`.
+//! Player 2's AI policy -- ST `$d2cc`, the whole routine.
 //!
-//! # Scope, stated before anything else
+//! Once per main-loop pass `$d2cc` walks the opponent's rule table and leaves
+//! a synthetic joystick byte in `$6da1`, which `$abb2` consumes exactly where
+//! a human's `$6c59` would go. A rule is `(priority, threshold, test, action,
+//! identity)`:
 //!
-//! `$d2cc` walks a 20-entry priority table at `$efa8` once a frame and
-//! writes its decision to `$6da1`, the synthetic joystick byte `$abb2`
-//! consumes for player 2 exactly where a human's `$6c59` would go
-//! (`docs/state-schema.md`). `reports/part12-ai.md` has the full measured
-//! decode -- table, dispatch loop, sensor pass, the "plan" mini-VM the
-//! table's actions compile into -- with an ST address on every claim.
+//! 1. a rule outranking the one in progress rolls the shared PRNG
+//!    (`$6c5d += $6ab5`) and drops out if the roll exceeds its threshold;
+//! 2. its **test** ([`Test`]) decides whether it applies, and where to go;
+//! 3. its **action** ([`Action`]) compiles that into a plan, a few [`Step`]s;
+//! 4. its **identity** ([`Latch`]) is latched, and executes the plan one step
+//!    per pass until it runs out or the latch's own condition fails.
 //!
-//! **This module implements two of the twenty rows.** Every row's test
-//! only runs after a reaction roll (`$d2f8`-`$d308`): `$6c5d += $6ab5`,
-//! then fail if the running total exceeds the row's threshold. Eighteen
-//! rows have a threshold under 255, so their outcome depends on `$6c5d`
-//! -- a byte no fixture feeds and which (per the report) cannot be
-//! reconstructed from one, because its own increments depend on which row
-//! was latched on prior frames, which depends on earlier rolls, all the
-//! way back to a reset this crate never observes. Two rows -- priority 50
-//! (the escape, `$e0d8`/`$e214`) and priority 30 (the avoid, `$e158`/
-//! `$e214`) -- carry threshold 255, and a `u8` reaction roll can never
-//! exceed 255: their roll cannot fail. Those two are what this module
-//! computes. The other eighteen are documented, not guessed at.
+//! There are 18 tables ([`tables::TABLES`]), one per opponent, sharing the 23
+//! tests, 9 actions and 4 identities implemented here.
 //!
-//! Rows 0 and 1 share both their action (`$e214`) and identity (`$e290`)
-//! routines, so the ST treats them as one latch: once either fires, the
-//! *other* cannot preempt it (`$d2ec`'s identity-match check compares
-//! function pointers, and theirs are equal) until the maneuver ends on its
-//! own. This module mirrors that with one `motive` field rather than two.
+//! # How this is checked
 //!
-//! # discr-b6x, phase `walls`: `$6c5d` is readable, not reconstructable
+//! `tests/ai_calls.rs` replays complete recorded calls of the original
+//! routine -- entry state in, output byte, latch, plan and PRNG out -- over
+//! every table. `reports/part15-ai.md` has the numbers and the disassembly
+//! notes; `scripts/ai_calls.py` mints the records.
 //!
-//! `reports/part12-ai.md`/`part12-rng.md` argued `$6c5d` cannot be
-//! reconstructed *after the fact* -- true, and unchanged here. What those
-//! phases did not have is a fixture that *feeds* it: the sampling window
-//! every committed fixture already lives in (`$6a00`-`$76c0`) covers `$6c5d`
-//! and `$6ab5`, so nothing stops an oracle column from reporting the byte
-//! directly instead of asking a model to predict it. `oracle/disc-oracle.c`
-//! now emits `rng_6c5d`, `latch_id`/`latch_prio` (`$6da6`/`$6daa`, the
-//! dispatch's own latch -- ground truth for "which of the 20 rows is
-//! active", sampled rather than inferred), and `mint_6e3a`/`gate_6e3c`/
-//! `code_6d9e`/`code_6d9c` (the bonus mint, `reports/part12-walls.md`).
-//! [`rng`] is the recurrence contract this unlocks, verified against
-//! `tests/fixtures/bonus_code1.ndjson` in the `rng_verify` test module below. It does
-//! not change what rows 0/1 compute (their roll was always unconditional,
-//! per the module doc above -- knowing `$6c5d` moves nothing for them) --
-//! what it unlocks is rows 6-17 and the mint gate, per
-//! `reports/part12-walls.md`.
+//! Several things below look like mistakes and are the ST's own, kept because
+//! the opponent plays by them. Each is marked **ST bug**.
+
+pub mod tables;
 
 use core::cmp::Ordering;
 
 use crate::disc::PLAYER_HEIGHT_REF;
-use crate::{
-    COLUMN_TABLE_LEN, COLUMN_WIDTH, DISC_SLOTS, DirBits, DiscSlot, GameState, Player, TILE_CELLS,
-    Tile,
-};
+use crate::{COLUMN_TABLE_LEN, COLUMN_WIDTH, DiscSlot, GameState, Player, PlayerId};
 
-/// `$e0d8` and `$e158` both refuse to fire while player 2's own
-/// `state_index` (ST `player+$0e`) is one of these four values.
+/// A rule's condition. Named for what it looks for; the address is the ST's.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Test {
+    /// `$e0d8`: standing on a destroyed cell.
+    Escape,
+    /// `$e158`: a disc is about to hit; step aside.
+    Avoid,
+    /// `$d4ea`: a returnable disc is inside the hit box right now.
+    Strike,
+    /// `$d554`: a returnable disc will come down on this very cell.
+    Intercept,
+    /// `$d598`: a returnable disc within 50 of depth; get beside it.
+    Reach,
+    /// `$d5fe`: as `Reach`, but prefers a stroke that banks off a side wall.
+    Bank,
+    /// `$d6b4`: player 2's own disc is coming back; stand in its column.
+    Shadow,
+    /// `$da04`: throw from here in a random direction.
+    ThrowBlind,
+    /// `$da3c`: aim at player 1, off a side wall if possible, else straight.
+    AimDirect,
+    /// `$da54`: aim at player 1 off the back wall, else as `AimDirect`'s tail.
+    AimBackWall,
+    /// `$da76`: every aiming method in turn.
+    AimAny,
+    /// `$da84`: aiming order chosen by how deep player 1 stands.
+    AimByRow,
+    /// `$dd48`: a random standing tile of player 1's.
+    TileRandom,
+    /// `$dd68`: the tile the bonus is on.
+    TileBonus,
+    /// `$dd88`: player 1's weakest tile that can be hit.
+    TileWeakest,
+    /// `$dd9c`: meant to flip to the strongest tile under bonus 1 or 3.
+    TileWeakestAlt,
+    /// `$ddc4`: the tile player 1 is standing on.
+    TileUnderfoot,
+    /// `$ddd4`: the four middle tiles, in the order 1, 2, 5, 6.
+    TileCentre,
+    /// `$de12`: aim at player 1 or a tile near them, by how deep they stand.
+    TileByRow,
+    /// `$de8e`: the tiles player 1 could step to next.
+    TileEscape,
+    /// `$df8c`: walk to a random cell.
+    WanderRandom,
+    /// `$dfa8`: walk to the least worn cell -- never succeeds, see the code.
+    WanderWorn,
+    /// `$dff6`: walk to this cell's preferred neighbour.
+    Wander,
+}
+
+/// What a rule does once its test passes: which plan it compiles.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Action {
+    /// `$e214`: walk to a point.
+    WalkTo,
+    /// `$d6a2`: hold the stroke.
+    StrikeNow,
+    /// `$d672`: walk to the cell, then hold the stroke.
+    WalkStrike,
+    /// `$d6da`: walk to the cell and wait there.
+    WalkWait,
+    /// `$deea`: walk to the cell, stop, throw.
+    WalkThrow,
+    /// `$df58`: throw on the run -- no step stops on arrival.
+    RunThrow,
+    /// `$df1c`: throw from here.
+    ThrowNow,
+    /// `$e04a`: walk to the cell.
+    WalkVia,
+    /// `$e03c`: stand still for 50 passes, then walk to the cell.
+    PauseWalk,
+}
+
+/// A rule's identity routine, which runs the plan. The dispatch compares these
+/// for equality (`$d2ec`), so two rules sharing one cannot preempt each other.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Latch {
+    /// `$e222`: abandon the plan if the sensed disc changes.
+    Strike,
+    /// `$e244`: as `Strike`, or once the disc is within 12 of player 2.
+    Shadow,
+    /// `$e274`: run the plan to its end.
+    Throw,
+    /// `$e290`: byte-for-byte the same as `$e274`, at its own address.
+    Move,
+}
+
+/// One 14-byte row of a rule table.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Row {
+    /// Must exceed the latched row's to be considered.
+    pub priority: u8,
+    /// The reaction roll must not exceed this; 255 always reacts.
+    pub threshold: u8,
+    /// Condition.
+    pub test: Test,
+    /// Plan compiler.
+    pub action: Action,
+    /// Plan runner.
+    pub latch: Latch,
+}
+
+/// One step of a plan: the ST's 8-byte `(routine, two words)` record.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Step {
+    /// The zero longword that ends a plan.
+    #[default]
+    End,
+    /// `$e30a`: walk to a point and stop on it.
+    Walk(i16, i16),
+    /// `$e37a`: walk to a point without letting go of the stick on arrival.
+    Through(i16, i16),
+    /// `$e2ac`: output this byte until the latch gives up.
+    Stroke(u8),
+    /// `$e2b2`: output nothing until the latch gives up.
+    Wait,
+    /// `$e2b4`: output this byte for this many passes.
+    Hold(u8, u16),
+}
+
+/// The most steps any action compiles, terminator included.
+pub const PLAN_LEN: usize = 5;
+
+/// What `$d2cc` reads that [`GameState`] does not carry.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Surroundings {
+    /// `$6c5d`, the PRNG accumulator the whole game shares. Read and written.
+    pub rng: u8,
+    /// `$6ab5`, the VBL counter's low byte: the PRNG's stride.
+    pub stride: u8,
+    /// `$6d9a`: the active bonus code, 0 for none.
+    pub bonus_code: i16,
+    /// `$6e36` while `$6e16` is set: the tile a bonus is on, 0..=7.
+    pub bonus_cell: Option<i16>,
+}
+
+impl Surroundings {
+    /// `$6c5d += $6ab5`, the one PRNG step every roll in the game makes.
+    fn roll(&mut self) -> u8 {
+        self.rng = self.rng.wrapping_add(self.stride);
+        self.rng
+    }
+}
+
+/// `$3a` = 58, player 2's own row split. Distinct from `disc::DISC_FAR_ROW_Y`
+/// (70, `$a25a`) and from player 1's [`P1_ROW_SPLIT`].
+const ROW_SPLIT: i16 = 0x3a;
+/// `$d1ec`'s split between player 1's two rows.
+const P1_ROW_SPLIT: i16 = 0x0e;
+/// The depths player 2 stands at: `$40` in the deep row, `$36` in the other.
+const ROWS: [i16; 2] = [0x40, 0x36];
+/// `$9f`: the court's right edge as the AI's own trajectory code has it.
+const COURT_RIGHT: i16 = 0x9f;
+/// A stroke is fire plus a direction (`$82` / `$8a` / `$86`).
+const FIRE: u8 = 0x80;
+const LEFT: u8 = 0x04;
+const RIGHT: u8 = 0x08;
+
+/// `$e0d8`/`$e158` refuse to fire in these player states...
 const TEST_EXCLUDED_STATES: [u8; 4] = [0x15, 0x16, 0x1d, 0x1e];
-
-/// The step executor `$e30a` (run every frame a motive is latched, the
-/// triggering frame included) refuses to output a direction -- and ends
-/// the maneuver -- in a DIFFERENT four states, read at `$e33a`-`$e358`.
-/// Kept as its own table: two byte lists at two addresses, not one rule
-/// read twice.
+/// ...and `$e30a`/`$e37a` end their step in these.
 const STEP_BUSY_STATES: [u8; 4] = [0x0d, 0x0e, 0x18, 0x19];
 
-/// `$d062` and, independently, `$e2d0`: the same formula transcribed
-/// twice at two addresses, `colTable[x] + (4 if y <= ROW_SPLIT else 0) -
-/// 1`, landing in `0..=7` -- the floor bank's own index. `$3a` = 58, and
-/// it is its own constant: distinct from `disc::DISC_FAR_ROW_Y` (70,
-/// `$a25a`) and from `player+$06`'s row split (14, `$f838`).
-const ROW_SPLIT: i16 = 0x3a;
+/// `$1556`: bit `n` of entry `c` set means cell `n` can be walked to from cell
+/// `c` in a straight line. Read it through [`Call::reachable_from`]: on the ST
+/// this is not a constant.
+const REACHABLE: [u8; 8] = [0x37, 0x7f, 0xef, 0xce, 0x73, 0xf7, 0xfe, 0xec];
 
-/// `$1556`: one byte per floor cell (`0..=7`), bit `n` set means escape
-/// direction code `n` is usable from that cell. Read directly from
-/// `discram.bin` at `$1556` -- Ghidra disassembles code, not data, so this
-/// table (and the two below) were pulled with a raw byte read, then
-/// cross-checked against the bit test that consumes them at `$e13c`.
-const ESCAPE_ALLOWED: [u8; 8] = [0x37, 0x7f, 0xef, 0xce, 0x73, 0xf7, 0xfe, 0xec];
-
-/// `$155e`: per floor cell, the priority-ordered list of direction codes
-/// to try, `$ff`-terminated (`$e134`-`$e13a`). 8 rows of 8 bytes.
-const ESCAPE_ORDER: [[u8; 8]; 8] = [
-    [0x01, 0x05, 0x02, 0x04, 0xff, 0xff, 0xff, 0xff],
-    [0x02, 0x05, 0x06, 0x00, 0x04, 0x03, 0xff, 0xff],
-    [0x01, 0x06, 0x05, 0x03, 0x07, 0x00, 0xff, 0xff],
-    [0x02, 0x06, 0x01, 0x07, 0xff, 0xff, 0xff, 0xff],
-    [0x05, 0x01, 0x06, 0x00, 0xff, 0xff, 0xff, 0xff],
-    [0x06, 0x01, 0x02, 0x04, 0x00, 0x07, 0xff, 0xff],
-    [0x05, 0x02, 0x01, 0x07, 0x03, 0x04, 0xff, 0xff],
-    [0x06, 0x02, 0x05, 0x03, 0xff, 0xff, 0xff, 0xff],
+/// `$155e`: per cell, which neighbours to prefer, `$ff`-terminated.
+const NEIGHBOURS: [&[u8]; 8] = [
+    &[1, 5, 2, 4],
+    &[2, 5, 6, 0, 4, 3],
+    &[1, 6, 5, 3, 7, 0],
+    &[2, 6, 1, 7],
+    &[5, 1, 6, 0],
+    &[6, 1, 2, 4, 0, 7],
+    &[5, 2, 1, 7, 3, 4],
+    &[6, 2, 5, 3],
 ];
 
-/// `$15fe`: the `(world_x, world_y)` center of each of the 8 escape
-/// direction codes -- four `COLUMN_WIDTH`-spaced columns (20, 60, 100,
-/// 140) times two rows, 64 (far, `y > ROW_SPLIT`) and 54 (near).
-const ESCAPE_TARGET: [(i16, i16); 8] = [
+/// `$15de`: per column pair and row, the cells [`Test::Wander`] tries.
+const WANDER: [&[u8]; 4] = [&[1, 2, 5, 6], &[2, 1, 6, 5], &[5, 6, 1, 2], &[6, 5, 2, 1]];
+
+/// `$15fe`: the centre of each floor cell.
+const CELL_CENTRE: [(i16, i16); 8] = [
     (20, 64),
     (60, 64),
     (100, 64),
@@ -107,186 +231,957 @@ const ESCAPE_TARGET: [(i16, i16); 8] = [
     (140, 54),
 ];
 
-/// `$d062`/`$e2d0`'s shared formula. `None` where the column table
-/// (`$7bfe`, `COLUMN_TABLE_LEN` long) would be read out of bounds, or the
-/// result goes negative (`$e2ec`'s `bmi`).
-fn floor_cell_index(x: i16, y: i16) -> Option<usize> {
-    let column = if (0..COLUMN_TABLE_LEN).contains(&x) {
-        1 + x / COLUMN_WIDTH
-    } else {
-        0
-    };
-    let idx = column + if y <= ROW_SPLIT { 4 } else { 0 } - 1;
-    (idx >= 0).then_some(idx as usize)
-}
-
-/// Is the floor cell at `(x, y)` still there? ST reads `tiles_far`'s HP
-/// word (`$759e+2`, masked `0x7f`) directly at `$e0c8`/`$e2f8`; this crate
-/// uses [`Tile::walkable`] instead, which `tile.rs`'s HP-reaches-0-clears-
-/// tile_type invariant makes equivalent.
-fn floor_walkable(tiles_far: &[Tile; TILE_CELLS], x: i16, y: i16) -> bool {
-    match floor_cell_index(x, y) {
-        Some(i) if i < tiles_far.len() => tiles_far[i].walkable(),
-        _ => false,
-    }
-}
-
-/// `$e0d8`: is player 2 standing on a destroyed floor cell and, if so,
-/// which `(world_x, world_y)` should it walk to? `None` is the test's
-/// `$e154` (`moveq #-1,d0`).
-fn test_escape(p2: &Player, tiles_far: &[Tile; TILE_CELLS]) -> Option<(i16, i16)> {
-    if TEST_EXCLUDED_STATES.contains(&p2.state_index) {
-        return None;
-    }
-    // $e0f8-$e110: player 2's own floor cell, ST `player+$10` minus 9.
-    let cell = i16::try_from(p2.grid_cell).ok()? - 9;
-    if !(0..8).contains(&cell) {
-        return None;
-    }
-    let cell = cell as usize;
-    if tiles_far[cell].walkable() {
-        return None; // floor is fine -- nothing to escape ($e110 bne)
-    }
-    // $e11e-$e13e: this cell's direction codes, in priority order; the
-    // first one the bitmask allows wins.
-    let code = *ESCAPE_ORDER[cell]
-        .iter()
-        .take_while(|&&c| c != 0xff)
-        .find(|&&c| ESCAPE_ALLOWED[cell] & (1 << c) != 0)?;
-    Some(ESCAPE_TARGET[code as usize])
-}
-
-/// `$e158`: does an active, simulated disc lie in the box `$e186`-`$e1c6`
-/// builds from player 2's own hit box and position and, if so, which
-/// `(world_x, world_y)` side-step clears it? Falls back to
-/// [`test_escape`]'s table when the box test passes but neither side is
-/// walkable, exactly as the ST falls through from `$e1e4`/`$e202` into
-/// `$e112`.
-fn test_avoid(
-    p2: &Player,
-    discs: &[DiscSlot; DISC_SLOTS],
-    tiles_far: &[Tile; TILE_CELLS],
-) -> Option<(i16, i16)> {
-    if TEST_EXCLUDED_STATES.contains(&p2.state_index) {
-        return None;
-    }
-    for d in discs {
-        if !d.simulated() {
-            continue; // $e182 bpl
-        }
-        // $e186-$e19e: the Y window, from player 2's own hit box.
-        let y_lo = PLAYER_HEIGHT_REF + p2.hit_box[2];
-        let y_hi = y_lo + p2.hit_box[3];
-        if d.world_y < y_lo || d.world_y > y_hi {
-            continue;
-        }
-        // $e1a2-$e1aa: the disc must still be in front of player 2.
-        if d.world_z <= p2.world_y {
-            continue;
-        }
-        // $e1ae-$e1c6: the X window, same construction.
-        let x_lo = p2.world_x - 8 + p2.hit_box[0];
-        let x_hi = p2.world_x + p2.hit_box[0] + p2.hit_box[1];
-        if d.world_x <= x_lo || d.world_x >= x_hi {
-            continue;
-        }
-        // Box test passed for this disc. $e1ca-$e206: try to side-step
-        // it, preferring the side the disc is NOT already drifting
-        // toward (`disc+$06`, vel_x).
-        let left = p2.world_x - 8;
-        let right = p2.world_x + 8;
-        let step = if d.vel_x < 0 {
-            side_step(tiles_far, right, p2.world_y)
-                .or_else(|| side_step(tiles_far, left, p2.world_y))
-        } else {
-            side_step(tiles_far, left, p2.world_y)
-                .or_else(|| side_step(tiles_far, right, p2.world_y))
-        };
-        // $e1e4/$e202: neither side clears it -- fall through to the
-        // escape table, same as the ST.
-        return step.or_else(|| test_escape(p2, tiles_far));
-    }
-    None
-}
-
-fn side_step(tiles_far: &[Tile; TILE_CELLS], x: i16, y: i16) -> Option<(i16, i16)> {
-    floor_walkable(tiles_far, x, y).then_some((x, y))
-}
-
-/// Player 2's AI: the two deterministic rows of the table at `$efa8`.
+/// `$7bfe[x]`: 1..=4 across the court, 0 past its right edge.
 ///
-/// Holds the one piece of state their shared latch needs -- `$6da6`/
-/// `$6dac` collapsed to the `(world_x, world_y)` target `$e30a` walks
-/// toward, since both rows write the same action/identity pair.
+/// **ST bug**: [`Call::beside_disc`] asks for `x - 12` without checking it, so
+/// a disc arriving at the left wall reads *before* the table. What is there is
+/// the renderer's `n * 40` line table (80 words, ending at `$7bfd`), and player
+/// 2 really does steer by it. The two arms at the bottom are the only values of
+/// [`PAST_THE_TABLES`]' centres that land further out still.
+fn column(x: i16) -> u8 {
+    match x {
+        0..COLUMN_TABLE_LEN => (1 + x / COLUMN_WIDTH) as u8,
+        -160..0 => ((80 + (x >> 1)) * 40).to_be_bytes()[usize::from(x & 1 != 0)],
+        20818 => 0x42,
+        _ => 0,
+    }
+}
+
+/// `$d062`: which of player 2's floor cells a point is in. -1 past the right
+/// edge in the deep row; anything up to 227 off the left (see [`column`]).
+fn floor_cell(x: i16, y: i16) -> i16 {
+    i16::from(column(x)) + if y <= ROW_SPLIT { 4 } else { 0 } - 1
+}
+
+/// What the cell-indexed tables read as for the "cells" [`column`] invents off
+/// the left edge: `(cell, hp word, $1556 mask, $15fe centre)`. Constant ST
+/// bytes, all of them; the cells not listed read as destroyed. Cells below 31
+/// still fall inside the tile banks, so their hp here is unused.
+///
+/// One of the unlisted cells is not constant: 47, which only a disc arriving at
+/// exactly x = 9 can produce, reads `$7718`, a sprite-erase pointer. It counts
+/// as destroyed here, which is right whenever that sprite is off the screen.
+const PAST_THE_TABLES: [(i16, i16, u8, (i16, i16)); 7] = [
+    (10, 0, 0x02, (-47, 0)),
+    (11, 0, 0x04, (-4, 5)),
+    (14, 0, 0xff, (20818, 45)),
+    (15, 0, 0xff, (-9, -44)),
+    (183, 0x10, 0x40, (16, 257)),
+    (187, 0x08, 0x36, (-6, 16)),
+    (223, 0x04, 0x02, (-16108, 40)),
+];
+
+fn past_the_tables(cell: i16) -> Option<&'static (i16, i16, u8, (i16, i16))> {
+    PAST_THE_TABLES.iter().find(|p| p.0 == cell)
+}
+
+/// `$15fe[cell]`. Cell -1 lands on the `$ff` padding that ends `$15de`.
+fn centre(cell: i16) -> (i16, i16) {
+    match cell {
+        0..=7 => CELL_CENTRE[cell as usize],
+        _ => past_the_tables(cell).map_or((-1, -1), |p| p.3),
+    }
+}
+
+/// Where a test decided to go, and what to do there. Each test fills only the
+/// part its table pairs it with an action for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+struct Aim {
+    /// `d1` (and `d2` for [`Action::WalkTo`]): the exact spot.
+    x: i16,
+    y: i16,
+    /// `d4`: the cell to walk to first...
+    via: i16,
+    /// `d2`: ...and the one to end up on.
+    dest: i16,
+    /// `d7`: the stick while throwing or striking.
+    stick: u8,
+    /// `d5`: this trajectory came off a wall.
+    banked: bool,
+}
+
+/// One call's read-only view, plus the PRNG.
+struct Call<'a> {
+    state: &'a GameState,
+    env: &'a mut Surroundings,
+    /// `a5`: `$cea6`'s pick, live for the whole call.
+    sensed: Option<usize>,
+}
+
+impl<'a> Call<'a> {
+    fn new(state: &'a GameState, env: &'a mut Surroundings) -> Self {
+        let sensed = sense(state);
+        Call { state, env, sensed }
+    }
+
+    fn p1(&self) -> &Player {
+        &self.state.players[PlayerId::One.index()]
+    }
+
+    fn p2(&self) -> &Player {
+        &self.state.players[PlayerId::Two.index()]
+    }
+
+    fn disc(&self) -> Option<&DiscSlot> {
+        self.sensed.map(|i| &self.state.discs[i])
+    }
+
+    /// `$6d30 - 9`: the floor cell player 2 stands on, if it is on one.
+    fn own_cell(&self) -> Option<i16> {
+        let cell = i16::try_from(self.p2().grid_cell).ok()? - 9;
+        (0..8).contains(&cell).then_some(cell)
+    }
+
+    /// The hp word at `$7596 + 8*index + 2`. The two banks are contiguous, so
+    /// an index past player 2's runs on into player 1's, as it does on the ST.
+    fn hp_at(&self, index: i16) -> Option<i16> {
+        let i = usize::try_from(index).ok()?;
+        let (far, near) = (&self.state.tiles_far, &self.state.tiles);
+        far.iter().chain(near).nth(i).map(|t| t.hp)
+    }
+
+    /// Player 2's floor cell, `$759e + 8*cell + 2` -- one cell into its bank.
+    /// Bit 7 is the bonus flag and does not count.
+    fn floor_stands(&self, cell: i16) -> bool {
+        let hp = self
+            .hp_at(1 + cell)
+            .or_else(|| past_the_tables(cell).map(|p| p.1));
+        hp.is_some_and(|hp| hp & 0x7f != 0)
+    }
+
+    /// `$1556[cell]` as it stands: `$a07a`-`$a088` clears a broken floor
+    /// cell's bit in all eight masks, so a route never leads over a hole.
+    fn reachable_from(&self, cell: usize) -> u8 {
+        (0..8)
+            .filter(|&c| !self.floor_stands(c))
+            .fold(REACHABLE[cell], |mask, c| mask & !(1 << c))
+    }
+
+    /// Player 1's cell, `$761e + 8*cell + 2`: the same offset, 16 cells on.
+    fn target_hp(&self, cell: i16) -> i16 {
+        self.hp_at(17 + cell).unwrap_or(0)
+    }
+
+    /// The two depths to try, the row player 2 is already in first.
+    fn rows(&self) -> [i16; 2] {
+        if self.p2().world_y > ROW_SPLIT {
+            ROWS
+        } else {
+            [ROWS[1], ROWS[0]]
+        }
+    }
+
+    // ---- sensing and trajectories ----------------------------------------
+
+    /// `$cedc`: where the sensed disc will be when it reaches depth `z`, off
+    /// the side walls. `None` if it never does (the ST's -1).
+    fn disc_x_at(&self, d: &DiscSlot, z: i16) -> Option<i16> {
+        let (mut x, mut at, mut vx) = (d.world_x, d.world_z, d.vel_x);
+        if vx == 0 {
+            // $cee6: a straight disc needs no simulation. Callers test the
+            // sign of the answer, so a negative x is a no as well.
+            return (x >= 0).then_some(x);
+        }
+        let step = d.dir_kind;
+        if step == 0 || (at != z && (z > at) != (step > 0)) {
+            return None;
+        }
+        while at != z && (z > at) == (step > 0) {
+            at = at.wrapping_add(step);
+            x = x.wrapping_add(vx);
+            if x > COURT_RIGHT {
+                x = COURT_RIGHT;
+                vx = -vx;
+            }
+            if x < 0 {
+                x = 0;
+                vx = -vx;
+            }
+        }
+        Some(x)
+    }
+
+    /// `$d204`: can player 2 get to `cell`, and by way of which one? The cell
+    /// itself when there is a straight line, else its own first preferred
+    /// neighbour that has one. `None` if it is destroyed or out of reach.
+    fn route(&self, cell: i16) -> Option<i16> {
+        if !self.floor_stands(cell) {
+            return None;
+        }
+        let from = match cell {
+            0..=7 => self.reachable_from(cell as usize),
+            _ => past_the_tables(cell)?.2,
+        };
+        let own = self.own_cell()? as usize;
+        if from & (1 << own) != 0 {
+            return Some(cell);
+        }
+        let common = from & self.reachable_from(own);
+        NEIGHBOURS[own]
+            .iter()
+            .find(|&&n| common & (1 << n) != 0)
+            .map(|&n| i16::from(n))
+    }
+
+    /// `$d062` then `$d204`, for a point.
+    fn aim_at(&self, x: i16, y: i16, stick: u8) -> Option<Aim> {
+        let dest = floor_cell(x, y);
+        Some(Aim {
+            x,
+            y,
+            via: self.route(dest)?,
+            dest,
+            stick,
+            banked: false,
+        })
+    }
+
+    /// Player 2's throw: `(depth step, sideways step)` for a unit direction.
+    /// `$6d8e` is the character's `dir_kind`; bonus 2 makes it -5. Anything but
+    /// the slowest throw drifts two sideways per step instead of one.
+    fn throw_step(&self, dir: i16) -> (i16, i16) {
+        let speed = if self.env.bonus_code == 2 {
+            5
+        } else {
+            self.p2().throw_dir_kind.wrapping_neg()
+        };
+        (speed, if speed == 1 { dir } else { 2 * dir })
+    }
+
+    /// Run a throw backwards from `(x, y)` on player 1's side to depth `z`, to
+    /// find where it has to be thrown from.
+    ///
+    /// Shared by `$cf40` (`back_wall`: towards player 1's wall first, then
+    /// out), `$cfa0` (straight out) and `$cff4` (straight out from a tile).
+    fn throw_from(&self, x: i16, y: i16, z: i16, dir: i16, back_wall: bool) -> Option<Aim> {
+        let (depth, mut side) = self.throw_step(dir);
+        let mut depth = if back_wall { -depth } else { depth };
+        let (mut x, mut at, mut banked) = (x, y, false);
+        // The ST loop has no bound; a throw that never gains depth would hang
+        // it. No character has one.
+        for _ in 0..1024 {
+            at = at.wrapping_add(depth);
+            x = x.wrapping_sub(side);
+            let bounced_back = back_wall && at <= 0;
+            if bounced_back {
+                depth = -depth;
+                at = 0;
+            }
+            if x <= 0 {
+                side = -side;
+                x = 0;
+                banked = true;
+            } else if x >= COURT_RIGHT && !bounced_back {
+                side = -side;
+                x = COURT_RIGHT;
+                banked = true;
+            }
+            if at >= z {
+                let stick = if side < 0 { LEFT } else { RIGHT };
+                return Some(Aim {
+                    x,
+                    y: z,
+                    stick,
+                    banked,
+                    ..Aim::default()
+                });
+            }
+        }
+        None
+    }
+
+    /// Turn a throwing position into one player 2 can walk to.
+    fn reachable(&self, from: Option<Aim>) -> Option<Aim> {
+        let from = from?;
+        let spot = self.aim_at(from.x, from.y, from.stick)?;
+        Some(Aim {
+            banked: from.banked,
+            ..spot
+        })
+    }
+
+    // ---- aiming at player 1 ----------------------------------------------
+
+    /// `$d720`: throw straight down player 1's own column.
+    fn straight_at_p1(&self) -> Option<Aim> {
+        let x = self.p1().world_x;
+        self.rows().iter().find_map(|&z| self.aim_at(x, z, 0))
+    }
+
+    /// `$d762` (`dir` 1) / `$d7ae` (-1): a slanted throw at player 1.
+    fn slanted_at_p1(&self, dir: i16) -> Option<Aim> {
+        let (x, y) = (self.p1().world_x, self.p1().world_y);
+        self.rows()
+            .iter()
+            .find_map(|&z| self.reachable(self.throw_from(x, y, z, dir, false)))
+    }
+
+    /// `$d7fa` / `$d846`: as above, but off the wall behind player 1.
+    ///
+    /// **ST bug**: only the first row is computed off the back wall. The retry
+    /// for the other row calls `$cfa0`, the direct throw, not `$cf40`.
+    fn off_back_wall(&self, dir: i16) -> Option<Aim> {
+        let (x, y) = (self.p1().world_x, self.p1().world_y);
+        let [first, second] = self.rows();
+        self.reachable(self.throw_from(x, y, first, dir, true))
+            .or_else(|| self.reachable(self.throw_from(x, y, second, dir, false)))
+    }
+
+    /// The candidate nearest player 2; the earlier one on a tie.
+    fn nearest(&self, found: impl IntoIterator<Item = Option<Aim>>) -> Option<Aim> {
+        let own = self.p2().world_x;
+        found
+            .into_iter()
+            .flatten()
+            .min_by_key(|a| (i32::from(a.x) - i32::from(own)).abs())
+    }
+
+    /// `$d892`: straight or slanted, whichever is the shortest walk.
+    fn direct(&self) -> Option<Aim> {
+        self.nearest([
+            self.straight_at_p1(),
+            self.slanted_at_p1(1),
+            self.slanted_at_p1(-1),
+        ])
+    }
+
+    /// `$d92a`: a slanted throw that comes off a side wall.
+    fn direct_banked(&self) -> Option<Aim> {
+        [1, -1]
+            .into_iter()
+            .find_map(|dir| self.slanted_at_p1(dir).filter(|a| a.banked))
+    }
+
+    /// `$d950`: off the back wall, whichever side is the shorter walk.
+    fn back_wall(&self) -> Option<Aim> {
+        self.nearest([self.off_back_wall(1), self.off_back_wall(-1)])
+    }
+
+    /// `$d9b8`: off the back wall and a side wall.
+    fn back_wall_banked(&self) -> Option<Aim> {
+        [1, -1]
+            .into_iter()
+            .find_map(|dir| self.off_back_wall(dir).filter(|a| a.banked))
+    }
+
+    /// `$d9de`: everything, most devious first.
+    fn any_way(&self) -> Option<Aim> {
+        self.back_wall_banked()
+            .or_else(|| self.direct_banked())
+            .or_else(|| self.back_wall())
+            .or_else(|| self.direct())
+    }
+
+    // ---- aiming at one of player 1's tiles -------------------------------
+
+    /// `$daf8`: throw straight down the tile's column.
+    fn straight_at_tile(&self, cell: i16) -> Option<Aim> {
+        let stick = u8::from(cell & 4 == 0);
+        self.rows()
+            .iter()
+            .find_map(|&z| self.aim_at(20 + 40 * (cell & 3), z, stick))
+    }
+
+    /// `$db54` / `$dba8`: a slanted throw at the tile. Up on the stick (`$01`)
+    /// picks the tile row.
+    fn slanted_at_tile(&self, cell: i16, dir: i16) -> Option<Aim> {
+        let row = u8::from(cell & 4 == 0);
+        self.rows().iter().find_map(|&z| {
+            let mut from = self.throw_from(20 + 40 * (cell & 3), 0, z, dir, false)?;
+            from.stick += row;
+            self.reachable(Some(from))
+        })
+    }
+
+    /// `$dbfc`: off a side wall if possible, else the shortest walk.
+    fn at_tile(&self, cell: i16) -> Option<Aim> {
+        [1, -1]
+            .into_iter()
+            .find_map(|dir| self.slanted_at_tile(cell, dir).filter(|a| a.banked))
+            .or_else(|| {
+                self.nearest([
+                    self.straight_at_tile(cell),
+                    self.slanted_at_tile(cell, 1),
+                    self.slanted_at_tile(cell, -1),
+                ])
+            })
+    }
+
+    /// `$d0b0`: is this tile of player 1's worth throwing at? Not if it is
+    /// gone, carries a bonus (bit 7), or is at full strength 7 -- unless bonus
+    /// 3 is active.
+    fn tile_worth_it(&self, cell: i16) -> bool {
+        match self.target_hp(cell) {
+            0 => false,
+            7 => self.env.bonus_code == 3,
+            hp => hp < 7,
+        }
+    }
+
+    /// `$dd34`.
+    fn at_tile_if_worth_it(&self, cell: i16) -> Option<Aim> {
+        self.tile_worth_it(cell).then(|| self.at_tile(cell))?
+    }
+
+    /// `$6cb0 - 9`: player 1's own tile.
+    fn p1_cell(&self) -> i16 {
+        self.p1().grid_cell.wrapping_sub(9) as i16
+    }
+
+    /// `$d0f4`: player 1's tiles, weakest first, leaving out the ones that are
+    /// gone or at full strength. A destroyed tile ranks as strength 8.
+    fn tiles_by_wear(&self) -> impl Iterator<Item = i16> + use<> {
+        let mut cells: [(i16, i16); 8] = core::array::from_fn(|c| {
+            let strength = self.target_hp(c as i16) & 0x0f;
+            (if strength == 0 { 8 } else { strength }, c as i16)
+        });
+        cells.sort_by_key(|&(strength, _)| strength); // stable, like the ST's
+        let full_ok = self.env.bonus_code == 3;
+        cells
+            .into_iter()
+            .filter(move |&(s, _)| s != 8 && (s != 7 || full_ok))
+            .map(|(_, c)| c)
+    }
+
+    /// `$dcb8`.
+    fn at_weakest_tile(&self) -> Option<Aim> {
+        self.tiles_by_wear().find_map(|c| self.at_tile(c))
+    }
+
+    /// `$de8e`: the tiles player 1 could step to, then their own.
+    fn at_escape_tiles(&self) -> Option<Aim> {
+        let own = usize::try_from(self.p1_cell()).ok().filter(|&c| c < 8)?;
+        // ST bug: these are PLAYER 2's masks -- a hole in their own floor hides
+        // the matching tile of player 1's.
+        let mut allowed = self.reachable_from(own);
+        for &n in NEIGHBOURS[own] {
+            if allowed & (1 << n) == 0 || !self.tile_worth_it(i16::from(n)) {
+                continue;
+            }
+            let found = self.at_tile(i16::from(n));
+            if found.is_some() {
+                return found;
+            }
+            // ST bug: the mask lives in d1, which $dbfc overwrites with its
+            // failed x of -1. From here on every neighbour is "allowed".
+            allowed = 0xff;
+        }
+        self.at_tile_if_worth_it(self.p1_cell())
+    }
+
+    // ---- the tests -------------------------------------------------------
+
+    fn test(&mut self, test: Test) -> Option<Aim> {
+        // Every throwing test opens the same way: a disc left to throw.
+        let can_throw = self.p2().discs_out < self.p2().disc_cap;
+        match test {
+            Test::Escape => self.escape(),
+            Test::Avoid => self.avoid(),
+            Test::Strike => self.strike(),
+            Test::Intercept => self.intercept(),
+            Test::Reach => self.reach(),
+            Test::Bank => self.bank(),
+            Test::Shadow => self.shadow(),
+            Test::WanderRandom => {
+                let dest = i16::from(self.env.roll() & 7);
+                self.wander_to(dest)
+            }
+            // ST bug: $dfa8 ranks the cells by wear and finds a reachable one,
+            // but both exits of its last comparison ($dff0, $dff2) return -1.
+            Test::WanderWorn => None,
+            Test::Wander => {
+                let own = self.own_cell()?;
+                // ST bug: when none of these is reachable it falls into $dfb6,
+                // WanderWorn's tail, which cannot succeed.
+                let found = WANDER[own as usize / 2]
+                    .iter()
+                    .find_map(|&c| self.wander_to(i16::from(c)))?;
+                (found.dest != own).then_some(found)
+            }
+            _ if !can_throw => None,
+            Test::ThrowBlind => Some(self.throw_blind()),
+            Test::AimDirect => self.direct_banked().or_else(|| self.direct()),
+            Test::AimBackWall => self
+                .back_wall_banked()
+                .or_else(|| self.back_wall())
+                .or_else(|| self.direct()),
+            Test::AimAny => self.any_way(),
+            Test::AimByRow => self.aim_by_row(),
+            Test::TileRandom => {
+                let cell = i16::from(self.env.roll() & 7);
+                // $d07a, unlike $d0b0, does not turn down a bonus tile.
+                match self.target_hp(cell) {
+                    0 => None,
+                    7 if self.env.bonus_code != 3 => None,
+                    _ => self.at_tile(cell),
+                }
+            }
+            Test::TileBonus => self.at_tile(self.env.bonus_cell?),
+            // ST bug: $ddac compares $6d9a -- a word -- as a byte, so it reads
+            // the high half, always 0, and never takes the strongest-first
+            // walk ($dcf2) that bonuses 1 and 3 were meant to switch on.
+            Test::TileWeakest | Test::TileWeakestAlt => self.at_weakest_tile(),
+            Test::TileUnderfoot => self.at_tile_if_worth_it(self.p1_cell()),
+            Test::TileCentre => [1, 2, 5, 6]
+                .into_iter()
+                .find_map(|c| self.at_tile_if_worth_it(c)),
+            Test::TileByRow => self.tile_by_row(),
+            Test::TileEscape => self.at_escape_tiles(),
+        }
+    }
+
+    fn wander_to(&self, dest: i16) -> Option<Aim> {
+        Some(Aim {
+            via: self.route(dest)?,
+            dest,
+            ..Aim::default()
+        })
+    }
+
+    /// `$e0d8`.
+    fn escape(&self) -> Option<Aim> {
+        if TEST_EXCLUDED_STATES.contains(&self.p2().state_index) {
+            return None;
+        }
+        let gone = !self.floor_stands(self.own_cell()?);
+        gone.then(|| self.step_away())?
+    }
+
+    /// `$e112`: this cell's first preferred neighbour still standing.
+    fn step_away(&self) -> Option<Aim> {
+        let own = self.own_cell()? as usize;
+        let allowed = self.reachable_from(own);
+        let to = NEIGHBOURS[own].iter().find(|&&n| allowed & (1 << n) != 0)?;
+        let (x, y) = centre(i16::from(*to));
+        Some(Aim {
+            x,
+            y,
+            ..Aim::default()
+        })
+    }
+
+    /// `$d4fc` / `$e186`: is the disc at player 2's height, and in the box's
+    /// width?
+    fn in_hit_box(&self, d: &DiscSlot) -> bool {
+        let p2 = self.p2();
+        let bottom = PLAYER_HEIGHT_REF + p2.hit_box[2];
+        let left = p2.world_x - 8 + p2.hit_box[0];
+        (bottom..=bottom + p2.hit_box[3]).contains(&d.world_y)
+            && left < d.world_x
+            && d.world_x < left + 8 + p2.hit_box[1]
+    }
+
+    /// `$e158`.
+    fn avoid(&self) -> Option<Aim> {
+        let p2 = self.p2();
+        if TEST_EXCLUDED_STATES.contains(&p2.state_index) {
+            return None;
+        }
+        let threat = self
+            .state
+            .discs
+            .iter()
+            .find(|d| d.simulated() && d.world_z > p2.world_y && self.in_hit_box(d))?;
+        // $e0ae / $e080: 8 to either side, if that is still on the court and
+        // the floor there stands. Away from the disc's drift first.
+        let side = |dx: i16| {
+            let x = p2.world_x + dx;
+            let ok = (0..=COURT_RIGHT).contains(&x) && self.floor_stands(floor_cell(x, p2.world_y));
+            ok.then_some(Aim {
+                x,
+                y: p2.world_y,
+                ..Aim::default()
+            })
+        };
+        let first = if threat.vel_x < 0 { 8 } else { -8 };
+        side(first)
+            .or_else(|| side(-first))
+            .or_else(|| self.step_away())
+    }
+
+    /// The sensed disc, if player 2 may return it (`disc+$11` nonzero).
+    fn returnable(&self) -> Option<&DiscSlot> {
+        self.disc().filter(|d| d.aim == RETURNABLE)
+    }
+
+    /// The sensed disc is in front of player 2 by no more than `reach`.
+    fn within(&self, d: &DiscSlot, reach: i16) -> bool {
+        d.world_z < self.p2().world_y && d.world_z + reach >= self.p2().world_y
+    }
+
+    /// `$d4ea`.
+    fn strike(&self) -> Option<Aim> {
+        let d = self.returnable()?;
+        (self.within(d, 0x1e) && self.in_hit_box(d)).then_some(Aim {
+            stick: FIRE | 0x02,
+            ..Aim::default()
+        })
+    }
+
+    /// `$d554`.
+    fn intercept(&self) -> Option<Aim> {
+        let d = self.returnable()?;
+        let deep = d.world_y > 0x46 || d.vel_y != 0;
+        let lands = i16::from(column(self.disc_x_at(d, 0x4f)?)) + if deep { 4 } else { 0 };
+        (lands == self.p2().grid_cell as i16 - 8).then(|| self.beside_disc(d))?
+    }
+
+    /// `$d598`.
+    fn reach(&self) -> Option<Aim> {
+        let d = self.returnable()?;
+        self.within(d, 0x32).then(|| self.beside_disc(d))?
+    }
+
+    /// `$d5ba`: stand so the disc arrives in front or to one side, and use the
+    /// matching stroke. A disc that never arrives ends the search at once.
+    fn beside_disc(&self, d: &DiscSlot) -> Option<Aim> {
+        let own = self.p2().world_x;
+        for z in self.rows() {
+            let x = self.disc_x_at(d, z)?;
+            let (left, under, right) = ((x - 12, 0x8a), (x, 0x82), (x + 12, 0x86));
+            let order = if left.0 > own {
+                [left, under, right]
+            } else if right.0 > own {
+                [under, left, right]
+            } else {
+                [right, under, left]
+            };
+            let found = order.iter().find_map(|&(x, s)| self.aim_at(x, z, s));
+            if found.is_some() {
+                return found;
+            }
+        }
+        None
+    }
+
+    /// `$d5fe`.
+    fn bank(&self) -> Option<Aim> {
+        let d = self.returnable()?;
+        if !self.within(d, 0x32) {
+            return None;
+        }
+        for z in self.rows() {
+            let x = self.disc_x_at(d, z)?;
+            let found = self.bank_stroke(d, x, z);
+            if found.is_some() {
+                return found;
+            }
+        }
+        self.beside_disc(d)
+    }
+
+    /// `$d48e`: the first of the three strokes whose return would touch a side
+    /// wall.
+    ///
+    /// **ST bug**, twice. `$d424` takes its start point from `d0`/`d1` the
+    /// wrong way round, so it flies the disc from (depth, x) rather than from
+    /// (x, depth). And the walk is accepted on `tst.w d5` -- the disc's speed,
+    /// never 0 here -- where `d4`, the route, was meant: an unreachable cell
+    /// goes into the plan as cell -1.
+    fn bank_stroke(&self, d: &DiscSlot, x: i16, z: i16) -> Option<Aim> {
+        if d.vel_x == 0 {
+            return None;
+        }
+        let (dx, stick) = [(0, 0, 0x82), (-2, 12, 0x8a), (2, -12, 0x86)]
+            .into_iter()
+            .find(|&(dv, _, _)| touches_wall(z, x, d.vel_x + dv, d.dir_kind))
+            .map(|(_, dx, stick)| (dx, stick))?;
+        let dest = floor_cell(x + dx, z);
+        Some(Aim {
+            via: self.route(dest).unwrap_or(-1),
+            dest,
+            stick,
+            ..Aim::default()
+        })
+    }
+
+    /// `$d6b4`: the sensed disc is player 2's own, coming back; get under it.
+    fn shadow(&self) -> Option<Aim> {
+        let d = self.disc().filter(|d| d.aim != RETURNABLE)?;
+        if self.p2().world_y - 0x0c <= d.world_z {
+            return None;
+        }
+        for z in self.rows() {
+            let x = self.disc_x_at(d, z)?;
+            let found = self.aim_at(x, z, 0);
+            if found.is_some() {
+                return found;
+            }
+        }
+        None
+    }
+
+    /// `$da0e`: roll until the low nibble, bit 1 cleared, is under 10. It is
+    /// the stick for the throw.
+    fn throw_blind(&mut self) -> Aim {
+        for tries in 1u32.. {
+            let stick = self.env.roll() & 0x0d;
+            if stick < 0x0a {
+                return Aim {
+                    stick,
+                    ..Aim::default()
+                };
+            }
+            if tries.is_multiple_of(256) {
+                // A stride of 0 (or a short cycle) spins here on the ST too,
+                // until the VBL handler moves $6ab5 on.
+                self.env.stride = self.env.stride.wrapping_add(1);
+            }
+        }
+        unreachable!()
+    }
+
+    /// `$da84`.
+    fn aim_by_row(&self) -> Option<Aim> {
+        let y = self.p1().world_y;
+        let from_the_back = || {
+            self.back_wall()
+                .or_else(|| self.direct_banked())
+                .or_else(|| self.direct())
+        };
+        match y {
+            21.. => from_the_back(),
+            15..=20 if self.tile_ahead_stands(-4) => self.any_way(),
+            15..=20 => self.direct(),
+            10..=14 if self.tile_ahead_stands(4) => self.any_way(),
+            10..=14 => from_the_back(),
+            _ => self.any_way(),
+        }
+    }
+
+    /// `$de12`.
+    fn tile_by_row(&self) -> Option<Aim> {
+        let y = self.p1().world_y;
+        let from_the_back = || self.back_wall_banked().or_else(|| self.back_wall());
+        match y {
+            21.. => from_the_back(),
+            15..=20 if self.tile_ahead_stands(-4) => self.at_tile(self.p1_tile_offset(-4)),
+            15..=20 => self.direct(),
+            10..=14 if self.tile_ahead_stands(4) => self.at_tile(self.p1_tile_offset(4)),
+            10..=14 => from_the_back(),
+            _ => self.at_tile_if_worth_it(self.p1_cell()),
+        }
+    }
+
+    /// `$d1ec`, then a step to the other row: the tile across from player 1's.
+    fn p1_tile_offset(&self, offset: i16) -> i16 {
+        let p1 = self.p1();
+        let row = if p1.world_y > P1_ROW_SPLIT { 4 } else { 0 };
+        i16::from(column(p1.world_x)) + row - 1 + offset
+    }
+
+    fn tile_ahead_stands(&self, offset: i16) -> bool {
+        self.target_hp(self.p1_tile_offset(offset)) & 0x7f != 0
+    }
+
+    // ---- running a plan --------------------------------------------------
+
+    /// `$e30a` / `$e37a`: one pass of walking to `(tx, ty)`. Returns the stick
+    /// and whether the step is over.
+    fn walk(&self, (tx, ty): (i16, i16), stop: bool) -> (u8, bool) {
+        let p2 = self.p2();
+        // $e2d0: give up on a target whose floor has gone since.
+        // It sign-extends the column byte where $d062 does not, and lets a
+        // negative cell through as good ground.
+        let cell = i16::from(column(tx) as i8) + if ty <= ROW_SPLIT { 4 } else { 0 } - 1;
+        let gone = cell >= 0 && !self.floor_stands(cell);
+        if gone || STEP_BUSY_STATES.contains(&p2.state_index) {
+            return (0, true);
+        }
+        let (x, y) = (p2.world_x, p2.world_y);
+        let stick = match tx.cmp(&x) {
+            Ordering::Greater => RIGHT,
+            Ordering::Less => LEFT,
+            Ordering::Equal => 0,
+        } | match ty.cmp(&y) {
+            Ordering::Greater => 0x01,
+            Ordering::Less => 0x02,
+            Ordering::Equal => 0,
+        };
+        // $e35a-$e370. Not symmetric in y: 2 short of the row will do, 1 past
+        // it will not.
+        let arrived = (tx - 4..=tx + 4).contains(&x) && (ty - 2..=ty).contains(&y);
+        (if arrived && stop { 0 } else { stick }, arrived)
+    }
+}
+
+/// `disc+$11` nonzero: player 1's disc, which player 2 has to send back.
+const RETURNABLE: PlayerId = PlayerId::One;
+
+/// `$cea6`: the disc nearest player 2 among those still in front of them and
+/// flying their way.
+fn sense(state: &GameState) -> Option<usize> {
+    let own_y = state.players[PlayerId::Two.index()].world_y;
+    let (mut best, mut found) = (-1, None);
+    for (i, d) in state.discs.iter().enumerate() {
+        if d.simulated() && d.world_z < own_y && d.dir_kind >= 0 && d.world_z > best {
+            best = d.world_z;
+            found = Some(i);
+        }
+    }
+    found
+}
+
+/// `$d424`: does a disc flown back from here meet a side wall before depth 0?
+fn touches_wall(mut x: i16, mut z: i16, vx: i16, dir_kind: i16) -> bool {
+    if dir_kind <= 0 {
+        return false; // $cea6 never picks one; the ST loop would not end
+    }
+    loop {
+        z = z.wrapping_sub(dir_kind);
+        x = x.wrapping_add(vx);
+        if !(0..=COURT_RIGHT).contains(&x) {
+            return true; // only "ever touched" is used, so stop here
+        }
+        if z < 0 {
+            return false;
+        }
+    }
+}
+
+impl Action {
+    /// Compile the plan. Each arm is one routine's `move.l #step,(a1)+` run.
+    fn plan(self, aim: Aim) -> [Step; PLAN_LEN] {
+        const E: Step = Step::End;
+        let (via, dest) = (centre(aim.via), centre(aim.dest));
+        let straight = aim.via == aim.dest;
+        let walk = |(x, y)| Step::Walk(x, y);
+        let through = |(x, y)| Step::Through(x, y);
+        // $df1a: let go of a stick with no direction for one pass first, so
+        // the fire press is an edge.
+        let throw = if aim.stick & 0x0f != 0 {
+            [Step::Hold(FIRE | (aim.stick & 0x0f), 0x19), E]
+        } else {
+            [Step::Hold(0x81, 1), Step::Hold(FIRE, 0x19)]
+        };
+        match self {
+            Action::WalkTo => [Step::Walk(aim.x, aim.y), E, E, E, E],
+            Action::StrikeNow => [Step::Stroke(aim.stick), E, E, E, E],
+            Action::WalkStrike if straight => [walk(via), Step::Stroke(aim.stick), E, E, E],
+            Action::WalkStrike => [walk(via), walk(dest), Step::Stroke(aim.stick), E, E],
+            Action::WalkWait if straight => [walk(via), Step::Wait, E, E, E],
+            Action::WalkWait => [through(via), walk(dest), Step::Wait, E, E],
+            Action::WalkThrow if straight => [walk(via), throw[0], throw[1], E, E],
+            Action::WalkThrow => [through(via), walk(dest), throw[0], throw[1], E],
+            Action::RunThrow if straight => [through(via), throw[0], throw[1], E, E],
+            Action::RunThrow => [through(via), through(dest), throw[0], throw[1], E],
+            Action::ThrowNow => [throw[0], throw[1], E, E, E],
+            Action::WalkVia if straight => [walk(via), E, E, E, E],
+            Action::WalkVia => [through(via), walk(dest), E, E, E],
+            Action::PauseWalk if straight => [Step::Hold(0, 0x32), walk(via), E, E, E],
+            Action::PauseWalk => [Step::Hold(0, 0x32), through(via), walk(dest), E, E],
+        }
+    }
+}
+
+/// Player 2's AI: one opponent's rule table and the maneuver in progress.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Ai {
-    motive: Option<(i16, i16)>,
+    /// ST `$6c60`, 1..=18: which table. See [`tables`].
+    pub opponent: u8,
+    /// `$6da6` / `$6daa`: the maneuver in progress and its priority.
+    pub latch: Option<(Latch, u8)>,
+    /// `$6dac`: the compiled plan.
+    pub plan: [Step; PLAN_LEN],
+    /// `$6dfc`: the step being run.
+    pub at: usize,
+    /// `$6e00`: the disc slot a [`Latch::Strike`] or [`Latch::Shadow`] plan is
+    /// about.
+    pub watched: Option<usize>,
 }
 
 impl Ai {
-    /// `$d2cc`, entries 0 and 1 only -- see the module docs and
-    /// `reports/part12-ai.md` for why the other 18 are out of reach.
-    ///
-    /// Returns the byte `$abb2` would read from `$6da1`: `DirBits` only
-    /// (`$01`/`$02`/`$04`/`$08`) -- neither row ever sets the fire bit
-    /// (`$80`), so this never does either.
+    /// `$ce7e`, run at every round start: nothing latched, and the opponent's
+    /// table selected. Out-of-range opponents have no rules, like 16.
     #[must_use]
-    pub fn p2_policy(&mut self, state: &GameState) -> u8 {
-        let p2 = &state.players[crate::PlayerId::Two.index()];
-        if self.motive.is_some() {
-            return self.step(p2, &state.tiles_far);
+    pub fn new(opponent: u8) -> Self {
+        Ai {
+            opponent,
+            latch: None,
+            plan: [Step::End; PLAN_LEN],
+            at: 0,
+            watched: None,
         }
-        if let Some(target) = test_escape(p2, &state.tiles_far) {
-            self.motive = Some(target);
-            return self.step(p2, &state.tiles_far);
-        }
-        if let Some(target) = test_avoid(p2, &state.discs, &state.tiles_far) {
-            self.motive = Some(target);
-            return self.step(p2, &state.tiles_far);
-        }
-        0
     }
 
-    /// `$e30a`: walk toward the latched motive, or end it. Called every
-    /// frame the motive is set, including the frame it was just latched
-    /// -- `$d332`'s post-loop identity call runs unconditionally once
-    /// `$6da6` is nonzero, same frame or not.
-    fn step(&mut self, p2: &Player, tiles_far: &[Tile; TILE_CELLS]) -> u8 {
-        let Some((tx, ty)) = self.motive else {
+    /// This opponent's rules.
+    #[must_use]
+    pub fn rows(&self) -> &'static [Row] {
+        usize::from(self.opponent)
+            .checked_sub(1)
+            .and_then(|i| tables::TABLES.get(i))
+            .copied()
+            .unwrap_or(&[])
+    }
+
+    /// `$d2cc`, one call. Returns the byte it leaves in `$6da1`: direction
+    /// bits, plus `$80` for fire.
+    #[must_use]
+    pub fn p2_policy(&mut self, state: &GameState, env: &mut Surroundings) -> u8 {
+        let mut call = Call::new(state, env);
+        for row in self.rows() {
+            // $d2ec / $d2f2: the latch may have moved earlier in this loop.
+            if let Some((latch, priority)) = self.latch
+                && (latch == row.latch || priority >= row.priority)
+            {
+                continue;
+            }
+            // $d2fa: the roll comes before the test, so it is spent either way.
+            if call.env.roll() > row.threshold {
+                continue;
+            }
+            let Some(aim) = call.test(row.test) else {
+                continue;
+            };
+            self.plan = row.action.plan(aim);
+            self.at = 0;
+            if matches!(row.latch, Latch::Strike | Latch::Shadow) {
+                self.watched = call.sensed;
+            }
+            self.latch = Some((row.latch, row.priority));
+        }
+        self.run(&call)
+    }
+
+    /// `$e222` / `$e244` / `$e274` / `$e290`: run the current step, or end the
+    /// maneuver -- which takes a pass of its own, with no output.
+    fn run(&mut self, call: &Call) -> u8 {
+        let Some((latch, _)) = self.latch else {
             return 0;
         };
-        // $e2d0: the target cell may have collapsed since the motive was
-        // set (an escape target that itself later hits zero HP) --
-        // re-validated every frame, not just when the motive is chosen.
-        if !floor_walkable(tiles_far, tx, ty) {
-            self.motive = None;
-            return 0;
-        }
-        if STEP_BUSY_STATES.contains(&p2.state_index) {
-            self.motive = None;
-            return 0;
-        }
-        let mut out = DirBits::NONE;
-        out = out.or(match tx.cmp(&p2.world_x) {
-            Ordering::Greater => DirBits::RIGHT,
-            Ordering::Less => DirBits::LEFT,
-            Ordering::Equal => DirBits::NONE,
-        });
-        out = out.or(match ty.cmp(&p2.world_y) {
-            Ordering::Greater => DirBits::UP,
-            Ordering::Less => DirBits::DOWN,
-            Ordering::Equal => DirBits::NONE,
-        });
-        // $e35a-$e370: within [-4,+4] x and [-2,+2] y of the target ->
-        // arrived; clear the output and end the maneuver ($e372).
-        let arrived =
-            (tx - 4..=tx + 4).contains(&p2.world_x) && (ty - 2..=ty + 2).contains(&p2.world_y);
-        if arrived {
-            self.motive = None;
-            return 0;
-        }
-        out.0
+        let on_course = match latch {
+            Latch::Throw | Latch::Move => true,
+            Latch::Strike => call.sensed == self.watched,
+            Latch::Shadow => {
+                call.sensed == self.watched
+                    && call
+                        .disc()
+                        .is_some_and(|d| call.p2().world_y - 0x0c > d.world_z)
+            }
+        };
+        let (out, done) = match self.plan.get_mut(self.at) {
+            Some(step) if on_course => match step {
+                Step::End => return self.end(),
+                Step::Walk(x, y) => call.walk((*x, *y), true),
+                Step::Through(x, y) => call.walk((*x, *y), false),
+                Step::Stroke(stick) => (*stick, false),
+                Step::Wait => (0, false),
+                Step::Hold(stick, left) => {
+                    *left = left.wrapping_sub(1);
+                    (*stick, *left == 0)
+                }
+            },
+            _ => return self.end(),
+        };
+        self.at += usize::from(done);
+        out
+    }
+
+    fn end(&mut self) -> u8 {
+        self.latch = None;
+        self.at = 0;
+        0
     }
 }
 
@@ -350,7 +1245,7 @@ pub mod rng {
         (10, 90, 0xe274),  // 14
         (10, 90, 0xe274),  // 15
         (10, 90, 0xe274),  // 16
-        (10, 90, 0xe274),  // 17
+        (10, 100, 0xe274), // 17 -- 90 until the generated tables disagreed
         (9, 60, 0xe274),   // 18
         (8, 50, 0xe290),   // 19
     ];
@@ -396,211 +1291,39 @@ pub mod rng {
     }
 }
 
-/// Measures [`Ai::p2_policy`] against `ai_6da1`/`pass_ai` in the three
-/// committed fixtures, reading them directly (a handful of field-scoped
-/// structs, not `disc-tools`'s `Frame`, which `discr-b6x` does not own).
-/// The numbers this measures are reported and pinned in
-/// `reports/part12-ai.md`; nothing here gates `mise run core-check` --
-/// that stays the five `tracecheck` invocations, which this module does
-/// not touch.
 #[cfg(test)]
-mod agreement {
-    use serde::Deserialize;
+mod tests {
+    use super::*;
 
-    use super::{Ai, DISC_SLOTS, DiscSlot, Player, TILE_CELLS, Tile};
-
-    #[derive(Deserialize)]
-    struct TPlayer {
-        x: i16,
-        y: i16,
-        state: u8,
-        cell: u16,
-        #[serde(default, rename = "box")]
-        hit_box: [i16; 4],
-    }
-
-    #[derive(Deserialize)]
-    struct TDisc {
-        wx: i16,
-        wy: i16,
-        wz: i16,
-        vx: i16,
-        #[serde(default)]
-        act: Option<u8>,
-    }
-
-    #[derive(Deserialize)]
-    struct TFrame {
-        /// How many `$96be` passes produced this sample (Part 11f). A
-        /// comparison only means one thing when this is exactly 1 -- see
-        /// `measure`.
-        #[serde(default = "one")]
-        updates: u16,
-        #[serde(default)]
-        ai_6da1: u8,
-        #[serde(default)]
-        pass_ai: Vec<u8>,
-        player: [TPlayer; 2],
-        #[serde(default)]
-        disc: Vec<TDisc>,
-        #[serde(default)]
-        banks: Vec<(u16, i16)>,
-    }
-
-    fn one() -> u16 {
-        1
-    }
-
-    impl TFrame {
-        /// `$6da1` as this frame's tick used it -- the schema's "one VBL"
-        /// note: a frame's own `ai_6da1` is what the PRIOR tick consumed,
-        /// sampled at this VBL, so the byte a policy call made from the
-        /// PREVIOUS frame's state is checked against THIS frame's first
-        /// pass (`docs/state-schema.md:183-200`).
-        fn sampled_ai(&self) -> u8 {
-            self.pass_ai.first().copied().unwrap_or(self.ai_6da1)
-        }
-
-        fn player2(&self) -> Player {
-            let p = &self.player[1];
-            Player {
-                world_x: p.x,
-                world_y: p.y,
-                state_index: p.state,
-                grid_cell: p.cell,
-                hit_box: p.hit_box,
-                ..Player::default()
-            }
-        }
-
-        fn discs(&self) -> [DiscSlot; DISC_SLOTS] {
-            let mut out: [DiscSlot; DISC_SLOTS] = Default::default();
-            for (d, t) in out.iter_mut().zip(&self.disc) {
-                *d = DiscSlot {
-                    active: t.act.unwrap_or(0),
-                    world_x: t.wx,
-                    world_y: t.wy,
-                    world_z: t.wz,
-                    vel_x: t.vx,
-                    ..DiscSlot::default()
-                };
-            }
-            out
-        }
-
-        /// `banks`' first 16 pairs are `$7596`, player 2's floor -- the
-        /// same slice `disc-tools`' `Frame::seed` takes (Part 10e).
-        fn tiles_far(&self) -> [Tile; TILE_CELLS] {
-            let mut out: [Tile; TILE_CELLS] = Default::default();
-            for (tile, &(tile_type, hp)) in out.iter_mut().zip(self.banks.iter().take(16)) {
-                *tile = Tile { tile_type, hp };
-            }
-            out
-        }
-    }
-
-    /// `predicted[k] == fixture[k+1].sampled_ai()` for every frame this
-    /// module's two rows can possibly have produced; returns
-    /// `(agreeing, total_compared)`.
-    ///
-    /// Only a transition with exactly one `$96be` pass (`next.updates ==
-    /// 1`) is comparable at all: `$d2cc` runs once per pass, not once per
-    /// sample (Part 11g), so a 0-pass tick ran no AI this crate could have
-    /// predicted and a 2-pass tick ran it against an intermediate disc
-    /// position no fixture records. Both are skipped -- not counted as
-    /// disagreements -- and neither advances [`Ai`]'s latched motive,
-    /// since the real `$d2cc` did not evaluate rows 0/1 against a state
-    /// this harness can reconstruct either.
-    fn measure(path: &str) -> (usize, usize) {
-        let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
-        let frames: Vec<TFrame> = text
-            .lines()
-            .filter(|l| !l.trim().is_empty())
-            .map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("{path}: {e}")))
+    /// Two transcriptions of `$efa8`: [`rng::ROWS`], made by hand in Part 12,
+    /// and [`tables::TABLES`], generated from RAM.
+    #[test]
+    fn the_hand_made_table_agrees_with_the_generated_one() {
+        let pointer = |l| match l {
+            Latch::Strike => 0xe222,
+            Latch::Shadow => 0xe244,
+            Latch::Throw => 0xe274,
+            Latch::Move => 0xe290,
+        };
+        let generated: Vec<_> = Ai::new(15)
+            .rows()
+            .iter()
+            .map(|r| (r.priority, r.threshold, pointer(r.latch)))
             .collect();
-        let mut ai = Ai::default();
-        let (mut agree, mut total) = (0, 0);
-        for (idx, w) in frames.windows(2).enumerate() {
-            let [cur, next] = w else { unreachable!() };
-            if next.updates != 1 {
-                continue;
-            }
-            let state = crate::GameState {
-                players: [Player::default(), cur.player2()],
-                discs: cur.discs(),
-                tiles_far: cur.tiles_far(),
-                ..crate::GameState::default()
+        assert_eq!(generated, rng::ROWS);
+    }
+
+    #[test]
+    fn opponents_without_rules_do_nothing() {
+        for opponent in [0, 16, 19, 255] {
+            let mut env = Surroundings {
+                stride: 1,
+                ..Surroundings::default()
             };
-            let predicted = ai.p2_policy(&state);
-            total += 1;
-            let actual = next.sampled_ai();
-            if predicted == actual {
-                agree += 1;
-            } else if std::env::var("AI_DIAG").is_ok() {
-                eprintln!(
-                    "frame {idx} tick {total}: predicted={predicted:#04x} actual={actual:#04x} p2=({},{}) state={} cell={}",
-                    cur.player2().world_x,
-                    cur.player2().world_y,
-                    cur.player2().state_index,
-                    cur.player2().grid_cell,
-                );
-            }
+            let mut ai = Ai::new(opponent);
+            assert_eq!(ai.p2_policy(&GameState::default(), &mut env), 0);
+            assert_eq!(env.rng, 0, "no rule, no roll");
         }
-        (agree, total)
-    }
-
-    /// `env!("CARGO_MANIFEST_DIR")` is `crates/disc-core`; the fixtures
-    /// live at the repo root.
-    fn fixture(name: &str) -> String {
-        format!("{}/../../tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))
-    }
-
-    /// Measured 2026-08-30, entries 0/1 only (`$e0d8` escape, `$e158`
-    /// avoid; the other 18 rows need `$6c5d`, undocumented -- see the
-    /// module docs). Never destroys player 2's own floor cell or puts a
-    /// disc in its avoid box in this fixture, so both rows stay silent
-    /// and every predicted byte is 0; the number below is exactly the
-    /// fraction of frames whose own sampled `ai_6da1` is already 0 (an
-    /// RNG-gated row of the other eighteen produced every nonzero byte
-    /// here). Pinned so a regression is visible; see
-    /// `reports/part12-ai.md` for the fixture-by-fixture count.
-    #[test]
-    fn golden_agreement() {
-        let (agree, total) = measure(&fixture("golden.ndjson"));
-        println!("golden: {agree}/{total}");
-        assert_eq!((agree, total), (18, 99));
-    }
-
-    /// Same as [`golden_agreement`] -- entry 1's box never catches a disc
-    /// in this fixture either.
-    #[test]
-    fn tile_damage_agreement() {
-        let (agree, total) = measure(&fixture("tile_damage.ndjson"));
-        println!("tile_damage: {agree}/{total}");
-        assert_eq!((agree, total), (61, 214));
-    }
-
-    /// Almost every one of the 178 disagreements below is the same shape
-    /// as the other two fixtures' -- an RNG-gated row of the other 18
-    /// produced a nonzero byte this module cannot predict, so it predicts
-    /// 0 and misses. **Four are different, and worth reading precisely
-    /// because they are NOT that**: at frame 256 player 2 enters state 11
-    /// (knocked down, mirroring `$ca12`), and with a disc still sitting in
-    /// its avoid box (`$e186`-`$e1c6`) this module latches entry 1 and
-    /// steers -- `predicted = $04`. The ST's own byte there is `$06`, not
-    /// `$00`: whatever it is doing, it is not silent either. Neither
-    /// `$e158`'s own exclusion list (states `$15`/`$16`/`$1d`/`$1e`) nor
-    /// the step executor `$e30a`'s (`$d`/`$e`/`$18`/`$19`) names state 11,
-    /// so nothing in the code this module transcribes says a knockdown
-    /// should suppress or change row 1's output -- and guessing a fourth
-    /// exclusion state to make the number match is exactly what the house
-    /// rules ask not to do. Left open: whatever governs `$6da1` during a
-    /// knockdown is a different bead's find.
-    #[test]
-    fn p1_walk_agreement() {
-        let (agree, total) = measure(&fixture("p1_walk.ndjson"));
-        println!("p1_walk: {agree}/{total}");
-        assert_eq!((agree, total), (22, 200));
     }
 }
 

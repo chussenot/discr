@@ -566,6 +566,8 @@ pub fn step(
                 // p1_walk.ndjson frame 220 exercises this live). The neg.w
                 // from $a5c0 stands. The ST gates the transfer on $6ca0.b !=
                 // 1 (training) -- not modelled, see the module docs.
+                // $a5ea: st ($11,a5) -- the disc is player 1's from here on.
+                disc.aim = PlayerId::One;
                 crate::round::transfer_at_far_wall(players);
                 disc.dir_kind = disc.dir_kind.wrapping_neg();
             }
@@ -590,6 +592,8 @@ pub fn step(
                 // The neg.w from $a602 stands. Also gated on $6ca0.b != 1 in
                 // the ST (training) -- not modelled, see the far wall's
                 // comment above and the module docs.
+                // $a62c: clr.b ($11,a5) -- and player 2's again.
+                disc.aim = PlayerId::Two;
                 crate::round::transfer_at_near_wall(players);
                 disc.dir_kind = disc.dir_kind.wrapping_neg();
             }

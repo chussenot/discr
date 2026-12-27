@@ -13,9 +13,8 @@
 //!   seeing a menu through to a match and a match through to game over
 //!   (discr-13v item 1) has to happen somewhere, and core is explicit that it
 //!   is not there.
-//! * [`ai_fallback`] -- what player 2 does on the eighteen AI rows
-//!   `disc_core::ai` does not implement (`bd discr-rxx.3`). Never consulted
-//!   while the two decoded rows have an opinion; see `p2_input` below.
+//! * Player 2 is driven by `disc_core::ai`, the original opponent AI; see
+//!   `p2_input` below. The app adds no behaviour of its own to it.
 //! * [`MatchState::serve_workaround`] -- `disc-core`'s own auto-serve is
 //!   gated on player 2's `anim_cursor`, a field nothing in the crate advances
 //!   outside a replayed ST trace (`discr-b6x`), so it can never fire in a
@@ -33,7 +32,6 @@
 
 #![forbid(unsafe_code)]
 
-mod ai_fallback;
 mod audio;
 mod gfx;
 mod hud;
@@ -41,7 +39,7 @@ mod round;
 
 use std::mem;
 
-use disc_core::ai::Ai;
+use disc_core::ai::{Ai, Surroundings};
 use disc_core::{DirBits, Event, GameState, Input, TILE_TYPE_DESTROYED, tile};
 use macroquad::prelude::*;
 
@@ -204,6 +202,10 @@ struct MatchState {
     clock: Clock,
     pad: Pad,
     ai: Ai,
+    /// What the AI reads that `GameState` does not carry: the PRNG.
+    env: Surroundings,
+    /// Player 2's previous joystick byte, for the fire edge.
+    p2_last: u8,
     m: Match,
     paused: bool,
     /// Ticks left before [`Self::serve_workaround`] will act again. See that
@@ -224,6 +226,10 @@ struct MatchState {
 /// ticks. Not a decoded value -- roughly 4/5 of a second at 50 Hz.
 const SERVE_COOLDOWN_TICKS: u16 = 40;
 
+/// ST `$6c60`: which of the 15 roster opponents' rule tables player 2 plays
+/// by. 15 is the table the committed traces were captured against.
+const OPPONENT: u8 = 15;
+
 impl MatchState {
     fn new(mode: Mode) -> Self {
         let gs = Match::fresh_round_state();
@@ -232,7 +238,9 @@ impl MatchState {
             prev: gs,
             clock: Clock::default(),
             pad: Pad::default(),
-            ai: Ai::default(),
+            ai: Ai::new(OPPONENT),
+            env: Surroundings::default(),
+            p2_last: 0,
             m: Match::new(mode),
             paused: false,
             p2_serve_cooldown: 0,
@@ -295,10 +303,8 @@ impl MatchState {
     /// Deliberately independent of the `Input` fed to `GameState::tick`:
     /// `movement` supplies only the sideways step / pop-up `disc::serve`
     /// itself reads off `Input::dir`, and `want_serve` is
-    /// [`ai_fallback::should_serve`] read directly, never a fire bit run
-    /// through core's own dispatch -- see `ai_fallback::fallback_input`'s doc
-    /// for why threading a held fire through there instead breaks player 2's
-    /// ordinary movement.
+    /// [`Self::p2_wants_to_throw`]: the AI's own fire press, seen once core
+    /// has put player 2 in a standing-throw state.
     fn serve_workaround(&mut self, movement: Input, want_serve: bool) {
         if self.p2_serve_cooldown > 0 {
             self.p2_serve_cooldown -= 1;
@@ -334,21 +340,28 @@ impl MatchState {
         }
     }
 
-    /// Player 2's full input for one tick: the two decoded AI rows first,
-    /// falling back to [`ai_fallback`] only when they are silent -- see that
-    /// module's docs for why 0 is ambiguous and why that is an acceptable
-    /// place to fall back rather than guess further inside `disc-core`.
+    /// Player 2's input for one tick: `$d2cc`, the original opponent AI,
+    /// turned into an [`Input`] the way `$abb2` reads `$6da1`.
     fn p2_input(&mut self) -> Input {
-        let bits = self.ai.p2_policy(&self.cur);
-        if bits != 0 {
-            Input {
-                dir: DirBits(bits),
-                fire_edge: false,
-                fire_held: false,
-            }
-        } else {
-            ai_fallback::fallback_input(&self.cur.players[1], &self.cur.discs)
-        }
+        // $6ab5, the PRNG's stride, is the VBL counter's low byte.
+        self.env.stride = self.cur.frame as u8;
+        let bits = self.ai.p2_policy(&self.cur, &mut self.env);
+        let fire = bits & 0x80 != 0;
+        let input = Input {
+            dir: DirBits(bits & 0x0f),
+            fire_edge: fire && self.p2_last & 0x80 == 0,
+            fire_held: fire,
+        };
+        self.p2_last = bits;
+        input
+    }
+
+    /// The opponent is holding fire in one of its standing-throw states: the
+    /// point at which the ST releases a disc once the wind-up animation reaches
+    /// its release frame. `disc-core` cannot run that animation live yet, so
+    /// [`Self::serve_workaround`] stands in for the release.
+    fn p2_wants_to_throw(&self, input: Input) -> bool {
+        input.fire_held && matches!(self.cur.players[1].state_index, 15 | 16)
     }
 
     /// Advance exactly one 50 Hz tick.
@@ -361,8 +374,7 @@ impl MatchState {
                 let events = self.cur.tick([p1, p2]);
                 self.cue_core_events(&events);
                 self.cue_state_edges();
-                let want_serve = ai_fallback::should_serve(&self.cur.players[1]);
-                self.serve_workaround(p2, want_serve);
+                self.serve_workaround(p2, self.p2_wants_to_throw(p2));
                 let was_game_over = matches!(self.m.phase, Phase::GameOver { .. });
                 self.m.observe(&mut self.cur.players);
                 if !was_game_over && matches!(self.m.phase, Phase::GameOver { .. }) {
@@ -374,7 +386,8 @@ impl MatchState {
                     let fresh = Match::fresh_round_state();
                     self.prev = fresh.clone();
                     self.cur = fresh;
-                    self.ai = Ai::default();
+                    self.ai = Ai::new(OPPONENT);
+                    self.p2_last = 0;
                     self.p2_serve_cooldown = 0;
                     self.m.start_round();
                     self.sfx.play(Cue::Round);
@@ -1037,31 +1050,52 @@ mod tests {
         assert!(ms.cur.discs.iter().all(|d| !d.simulated()));
     }
 
-    /// `p2_input` must never touch the fallback while a decoded row (0/1)
-    /// has an opinion -- that is the whole reason the fallback is safe to be
-    /// undecoded: it never overrides real behaviour, only fills silence.
+    /// Standing on a destroyed cell, player 2's first rule (the escape) fires
+    /// whatever the PRNG says, and the app passes its stick on untouched.
     #[test]
-    fn decoded_ai_rows_take_priority_over_the_fallback() {
+    fn p2_input_is_the_decoded_policy() {
         let mut ms = MatchState::new(Mode::Training);
-        // Force player 2 onto a destroyed floor cell in `tiles_far` so
-        // `disc_core::ai`'s row 0 (escape) fires: grid_cell 9 maps to
-        // tiles_far[0] (see `disc_core::ai::test_escape`).
         ms.cur.players[1].grid_cell = 9;
-        ms.cur.tiles_far[0].tile_type = TILE_TYPE_DESTROYED;
+        ms.cur.tiles_far[1].hp = 0;
 
-        // What the decoded row alone produces, from a fresh `Ai` against the
-        // same state -- this is the ground truth `p2_input` must not deviate
-        // from by consulting the fallback instead.
-        let mut probe = Ai::default();
-        let expected = probe.p2_policy(&ms.cur);
-        assert_ne!(expected, 0, "row 0 should fire on a destroyed own cell");
+        let mut probe = Ai::new(OPPONENT);
+        let mut env = Surroundings {
+            stride: ms.cur.frame as u8,
+            ..Surroundings::default()
+        };
+        let expected = probe.p2_policy(&ms.cur, &mut env);
+        assert_ne!(
+            expected, 0,
+            "the escape should fire on a destroyed own cell"
+        );
 
         let input = ms.p2_input();
-        assert_eq!(
-            input.dir.0, expected,
-            "the decoded row's own bits, verbatim"
+        assert_eq!(input.dir.0, expected & 0x0f);
+        assert!(!input.fire_held, "the escape never presses fire");
+    }
+
+    /// A whole headless round against an idle player 1: the opponent has to
+    /// move and throw by its own decisions, and the round has to end.
+    #[test]
+    fn the_decoded_opponent_plays_a_round_on_its_own() {
+        let mut ms = MatchState::new(Mode::Challenge);
+        let start_x = ms.cur.players[1].world_x;
+        let (mut moved, mut thrown) = (false, 0);
+        for _ in 0..3000 {
+            if !matches!(ms.m.phase, Phase::Playing) {
+                break;
+            }
+            let before = ms.cur.players[1].discs_out;
+            ms.step_tick();
+            moved |= ms.cur.players[1].world_x != start_x;
+            thrown += usize::from(ms.cur.players[1].discs_out > before);
+        }
+        assert!(moved, "the opponent never walked");
+        assert!(thrown >= 2, "the opponent threw {thrown} disc(s)");
+        assert!(
+            !matches!(ms.m.phase, Phase::Playing),
+            "an idle player 1 should have lost the round"
         );
-        assert!(!input.fire_held, "row 0 never sets fire");
     }
 
     #[test]
@@ -1115,7 +1149,7 @@ mod tests {
     fn an_unattended_challenge_match_reaches_game_over() {
         let mut ms = MatchState::new(Mode::Challenge);
         let ticks_per_second = 50;
-        let generous_budget = ticks_per_second * 60; // a full minute at 50 Hz
+        let generous_budget = ticks_per_second * 120; // two minutes at 50 Hz
         for _ in 0..generous_budget {
             ms.step_tick();
             if matches!(ms.m.phase, Phase::GameOver { .. }) {

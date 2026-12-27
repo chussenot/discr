@@ -91,3 +91,26 @@ the writer bd discr-b4q had been open on since Part 8. Reports go to stderr, so
 without simulating. It is for addresses `scripts/ghidra/` has not reached --
 a raw 1 MB image is mostly unreachable from any set of seeded entry points, and
 re-importing to read twenty instructions costs ninety seconds.
+
+## Recording one routine (Part 15)
+
+Per-frame traces cannot check a routine that runs zero, one or two times a
+frame and reads a PRNG. Two flags record a routine call by call instead.
+
+    --probe PC LO HI     each time execution reaches PC, write one NDJSON line
+                         {pc, frame, regs[16], lo, mem} with the bytes of
+                         [LO, HI). Repeatable, up to 8.
+    --probe-out FILE     where those lines go
+
+Probing a routine's entry and its caller's return address gives the state
+before and after every call in ordinary play.
+
+    --call ADDR IN OUT   run the routine at ADDR once per record of IN, each
+                         from the pristine seed, and write the results to OUT
+    --call-window LO HI  the memory a record replaces on the way in and
+                         returns on the way out. Up to four.
+
+A record of IN is the windows' bytes back to back. Interrupts stay masked and
+the routine returns to a sentinel at `$ffff0`. A record of OUT is the same
+windows after the call, then a status byte: 1 means it did not return within
+2,000,000 cycles. `scripts/ai_calls.py` drives both flags.

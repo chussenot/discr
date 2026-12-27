@@ -3746,3 +3746,27 @@ and put the leftover accounting disagreement down to that.
   or the deltas are against frame k-2 is not settled statically. Next
   measurement: Hatari breakpoint at `$1048`, log `a2` and a hash of the 32000
   bytes at `a2` on entry for the first six calls.
+
+## Player 2's AI is whole: 18 tables, checked call by call (Part 15, discr-rxx.3)
+
+Full account: `reports/part15-ai.md`. In short:
+
+* `$d2cc` runs once per main-loop pass and writes `$6da1`. Its only caller is
+  `$10ec6`.
+* The rule table is chosen per opponent: `$ce7e` sets
+  `$6da2 = ($e3f2)[$6c60 - 1]` at round start. 1..=15 are the roster, 16 is
+  empty (training), 17 and 18 are short lists of unknown purpose. `$efa8` is
+  opponent 15 only.
+* 23 tests, 9 actions, 4 identities, 5 plan steps. All implemented in
+  `disc-core::ai`; all 264,250 recorded calls across two sets reproduce.
+* `$1556`, the reachability masks, change during a round (`$a07a` clears,
+  `$9eca` restores).
+* Floor hp for cell `c` is bank index `1 + c`.
+* The wall transfer flips the disc's owner byte: `$a5ea` sets it, `$a62c`
+  clears it. Both are skipped in training (`$6ca0 == 1`), which is still not
+  modelled.
+
+**Retracted from Part 12 (AI):** the y arrival window `[ty-2, ty+2]` (it is
+`[ty-2, ty]`); row 17's threshold of 90 (it is 100); the claim that the region
+could not be disassembled.
+
