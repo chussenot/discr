@@ -53,13 +53,17 @@ Evidence: measured - oracle run, adding up with fire held restores the signal; c
 - **THEN** fire is present again
 
 ### Requirement: Menu control
-In menus, a controller report SHALL move the cursor at most one step per direction or button held, one at a time; game types and characters SHALL follow joystick port 1, the second player's selection port 0. Screens after a match SHALL continue on either fire, new or still down, and leave it set for what follows.
+In menus, a controller report SHALL move the cursor at most one step per direction or button held, one at a time; game types and characters SHALL follow joystick port 1, the second player's selection port 0. Screens after a match SHALL continue on either fire, new or still down, and leave it set for what follows, as the versus screen does for its match.
 
-Evidence: measured - menu_reports, menu_reports_port0, result_fire (Hatari); code-read - $8e12-$8e36, $922c-$928a, $8fde, $9016
+Evidence: measured - menu_reports, menu_reports_port0, result_fire, versus_fire (Hatari); code-read - $8e12-$8e36, $922c-$928a, $8fde, $9016
 
 #### Scenario: A fire held from a one player result
 - **WHEN** joystick 1's fire is still down from the result screen as the game types are read
 - **THEN** TRAINING is chosen with no new press
+
+#### Scenario: A fire held from a versus screen
+- **WHEN** the fire that leaves a versus screen stays down
+- **THEN** the match's first passes read it in that joystick's byte
 
 #### Scenario: Holding a direction
 - **WHEN** right is pushed and held on a menu

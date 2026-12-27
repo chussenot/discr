@@ -129,8 +129,6 @@ What is true only against the oracle, or never compared.
   (`result_fire.ndjson`), but sooner: the original reads the floppy for about
   two seconds first, and a button let go then is not taken. The app has no such
   pause, so holding fire past its half second fade out is enough.
-* **Versus screen reached from the menus**: the app does not pass the fire
-  that leaves it to the match; the original leaves the bit set (code-read).
 * **Not measured**: a report in the frame a wipe step is swapped is
   counted for the next step (the length is the same).
 * **Code-read only**: the cap of 16383 points; that two-player and abandoned

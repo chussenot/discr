@@ -303,3 +303,14 @@ match and the menu clears it.
   down when its fade out ends (about half a second) starts TRAINING, where the
   original needs about two and a half. Reproducing the pauses is the decision
   already open for the logo hold.
+
+## Findings (menus10, bd discr-1e1.4.1.29): the versus screen from the menus
+
+Hatari (`versus_fire.ndjson`, one and two players, 8 cases). `$93fa` leaves the
+fire bit set: held into the match, `$6c58` (or `$6c59`) still reads it on every
+one of the first 120 iterations; let go before the screen is black, the byte is
+0. Player one does nothing with it on entering or standing (with left held
+too, no walk); what it does once a disc arrives was not recorded. The app
+took the held keys as read when the screen was left, so the match began with an
+empty byte. It now leaves the controllers alone there and follows them while
+the screen is up (`MatchState::card_frame`).

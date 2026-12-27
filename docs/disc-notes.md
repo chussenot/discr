@@ -4835,6 +4835,10 @@ a fire still down at their first look: TRAINING begins with no new press. A
 direction held with it is taken first. Abandoned matches and the end of
 training, which show no screen, do the same.
 
+The versus screen reached from the menus leaves the bit set too: held, the
+match reads it from its first iteration on (`versus_fire.ndjson`, Hatari, one
+and two players; bd discr-1e1.4.1.29).
+
 ### Escape while paused
 
 Ignored: the loop `$1208a` holds, and after P the match goes on; the key is not

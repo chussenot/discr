@@ -361,27 +361,37 @@ impl MatchState {
         }
     }
 
-    /// This render frame's fire for the screen between matches. A press
+    /// This render frame's controls for the screen between matches. A press
     /// leaves it, and after a match so does a fire still down that the match
     /// did not take: these screens test the bit (`$93fa`, `$9514`, `$9606`,
-    /// `result_fire.ndjson`). One held from the menus was taken by them.
+    /// `result_fire.ndjson`). One held from the menus was taken by them. The
+    /// screens take nothing themselves, so the byte follows the controller
+    /// into the match (`versus_fire.ndjson`).
     fn poll_card(
         &mut self,
         down: impl Fn(controls::Key) -> bool,
         pressed: impl Fn(controls::Key) -> bool,
     ) {
-        let held = self.played && self.pads.fire_still_set(down);
+        let set = self.pads.fire_still_set(down);
+        let held = self.played && set;
         if let Some(card) = &mut self.card {
             card.fired |= held || Controllers::either_fire(pressed);
         }
     }
 
-    /// A versus screen has been left for its match, with the keys of `down`
-    /// held. From the menus they are not the match's first report; after a
-    /// match the byte is as the screen left it, fire and all.
-    fn versus_left(&mut self, down: impl Fn(controls::Key) -> bool) {
-        if !self.played {
-            self.pads.settle(down);
+    /// One render frame of the screen between matches, worth `vbls`. Nothing
+    /// is done to the controllers as it goes: the match or the menus that
+    /// follow find the byte as the screen left it.
+    fn card_frame(
+        &mut self,
+        down: impl Fn(controls::Key) -> bool,
+        pressed: impl Fn(controls::Key) -> bool,
+        vbls: u32,
+        colours: &LineColours,
+    ) {
+        self.poll_card(down, pressed);
+        for _ in 0..vbls {
+            self.card_vbl(false, colours);
         }
     }
 
@@ -797,18 +807,19 @@ async fn run(assets: Assets) {
             }
             Screen::Match(ms) if ms.card.is_some() => {
                 // Either fire, as these screens wait for it.
-                ms.poll_card(|k| is_key_down(k.code()), |k| is_key_pressed(k.code()));
-                for _ in 0..ms.clock.feed(f64::from(get_frame_time())) {
-                    ms.card_vbl(false, &assets.front.colours);
-                }
+                let vbls = ms.clock.feed(f64::from(get_frame_time()));
+                ms.card_frame(
+                    |k| is_key_down(k.code()),
+                    |k| is_key_pressed(k.code()),
+                    vbls,
+                    &assets.front.colours,
+                );
                 if let Some(card) = &ms.card {
                     let picture = assets.front.draw(&card.show.view());
                     canvas.show(&card.show.faded(picture));
                 } else if ms.phase == Phase::Menu {
                     let menus = ms.menus_after(|k| is_key_down(k.code()));
                     next_screen = Some(Screen::Menu(Box::new(menus)));
-                } else {
-                    ms.versus_left(|k| is_key_down(k.code()));
                 }
             }
             Screen::Match(ms) => {
@@ -2078,7 +2089,6 @@ mod tests {
                 // original's byte still holds the fire there.
                 assert_eq!(ms.phase, Phase::Playing, "{case}");
                 if seen("match") {
-                    ms.versus_left(|k| down.contains(&k));
                     assert!(ms.pads.fire_still_set(|k| down.contains(&k)), "{case}");
                 }
                 checked += 1;
@@ -2122,6 +2132,122 @@ mod tests {
             checked += 1;
         }
         assert_eq!(checked, 16);
+    }
+
+    /// `tests/fixtures/versus_fire.ndjson` (Hatari): the fire that leaves a
+    /// versus screen reached from the menus, in the match's first iterations.
+    /// The screen leaves it set, so the match reads it unless it has gone up.
+    #[test]
+    fn the_fire_that_leaves_a_versus_screen_is_the_match_s_as_the_original_s_is() {
+        const CASES: &str = include_str!("../../../tests/fixtures/versus_fire.ndjson");
+        let colours = [0x777; 16];
+        let mut checked = 0;
+        for line in CASES.lines() {
+            let record: serde_json::Value = serde_json::from_str(line).expect("json");
+            let case = record["case"].as_str().expect("a case");
+            let two = record["two"] == true;
+            // A lone player has the manual's second map, the first of two
+            // players the first; the other map is joystick 2.
+            let keys: Vec<Key> = record["keys"]
+                .as_array()
+                .expect("keys")
+                .iter()
+                .map(|k| match (k.as_str(), two) {
+                    (Some("Fire"), false) | (Some("Fire0"), true) => Key::Enter,
+                    (Some("Fire"), true) | (Some("Fire0"), false) => Key::S,
+                    (Some("Left"), false) => Key::Left,
+                    other => panic!("{other:?}"),
+                })
+                .collect();
+            let released = record["released"] == true;
+
+            let mut ms = if two {
+                let mut chosen = setup(GameType::TwoPlayers);
+                chosen.seats = [0, 1];
+                MatchState::new(Session::default(), chosen)
+            } else {
+                game(GameType::Challenge)
+            };
+            // As the menus hand over, their fire still down and then up; the
+            // screen is pressed anew.
+            ms.begin();
+            let menus = [if two { Key::S } else { Key::Enter }];
+            ms.pads.settle(|k| menus.contains(&k));
+            let mut down: Vec<Key> = Vec::new();
+            let mut vbl = 0;
+            while ms.card.is_some() {
+                let new = vbl == 60;
+                if new {
+                    down = keys.clone();
+                } else if released && vbl == 68 {
+                    down.clear();
+                }
+                ms.card_frame(
+                    |k| down.contains(&k),
+                    |k| new && keys.contains(&k),
+                    1,
+                    &colours,
+                );
+                vbl += 1;
+                assert!(vbl < 1000, "{case}: the screen stays");
+            }
+            while ms.opening.is_some() {
+                ms.pads.poll(|k| down.contains(&k), |_| false);
+                ms.vbl(&colours);
+            }
+
+            // The first iterations: port 1's byte, port 0's where a player
+            // has it, and player one.
+            let mut seen: Vec<(u64, u64, i64, i64, i64)> = Vec::new();
+            let mut changed = Vec::new();
+            for tick in 1..=120 {
+                ms.pads.poll(|k| down.contains(&k), |_| false);
+                ms.step_tick();
+                let [one, other] = ms.pads.ports();
+                let p1 = &ms.cur.players[0];
+                let row = (
+                    byte(one),
+                    byte(other),
+                    i64::from(p1.world_x),
+                    i64::from(p1.world_y),
+                    i64::from(p1.state_index),
+                );
+                if seen.last() != Some(&row) {
+                    seen.push(row);
+                    changed.push(tick);
+                }
+            }
+            let number = |v: &serde_json::Value| v.as_i64().expect("a number");
+            let original: Vec<_> = record["events"]
+                .as_array()
+                .expect("events")
+                .iter()
+                .filter(|e| e[0] == "pass")
+                .map(|e| {
+                    (
+                        e[1].as_u64().expect("a byte"),
+                        if two {
+                            e[2].as_u64().expect("a byte")
+                        } else {
+                            0
+                        },
+                        number(&e[3][0]),
+                        number(&e[3][1]),
+                        number(&e[3][2]),
+                    )
+                })
+                .collect();
+            assert_eq!(seen, original, "{case}");
+            // Player one's entrance ends when the original's does.
+            for (tick, at) in changed
+                .iter()
+                .zip(record["iterations"][0].as_array().expect("n"))
+            {
+                assert!((tick - number(at)).abs() <= 2, "{case}: {tick}, {at}");
+            }
+            checked += 1;
+        }
+        assert_eq!(checked, 8);
     }
 
     /// A fire the match used up is no longer in the byte, however long the
