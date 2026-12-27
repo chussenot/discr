@@ -275,6 +275,77 @@ mod training_stages {
     use disc_core::career::{Career, MatchResult};
     use disc_core::{GameState, MatchConfig, Mode};
 
+    /// Under ST timing a match's first row can fall after `$96b6` and before
+    /// that iteration's pass: it counts the pass in `updates` and records no
+    /// byte for it. The replay has run the pass, so the row is not comparable;
+    /// the next one shows what the pass left.
+    fn sampled_before_the_first_pass(row: &serde_json::Value) -> bool {
+        row["updates"] != 0 && row["pass_joy"].as_array().is_some_and(Vec::is_empty)
+    }
+
+    /// [`drive`] of row `n`, for a set-up match. Where row 0 precedes the
+    /// first pass, the pass still runs under row 0's `$6ab4`, with the byte
+    /// row 1 records for it.
+    fn drive_set_up(
+        state: &mut GameState,
+        frames: &[Frame],
+        mid: bool,
+        n: usize,
+    ) -> Vec<[disc_core::Input; 2]> {
+        match n {
+            0 if mid => {
+                let passes = frames[1].passes(1);
+                state.tick_frame(&passes, 1);
+                passes
+            }
+            1 if mid => {
+                state.tick_frame(&[], 0);
+                state.loop_frames += 1;
+                frames[1].passes(1)
+            }
+            _ => drive(state, &frames[n], false).expect("pacing").0,
+        }
+    }
+
+    /// A row that opens a two-frame iteration can be sampled part way through
+    /// its pass (ST timing only). A value that differs there is accepted when
+    /// the next row, of the same iteration, shows the replay's.
+    fn torn(timing: &str, frames: &[Frame], n: usize, state: &GameState, field: &str) -> bool {
+        !timing.is_empty()
+            && frames[n].outer != 0
+            && frames.get(n + 1).is_some_and(|next| {
+                next.outer == 0
+                    && checks(next, state)
+                        .iter()
+                        .any(|c| c.field == field && c.expected == c.got)
+            })
+    }
+
+    /// [`torn`] for the generator, which has no `Frame` column: true when the
+    /// replay's `rng` is the row's, or the torn row's next.
+    fn rng_agrees(timing: &str, frames: &[Frame], rows: &[&str], n: usize, rng: u8) -> bool {
+        let at = |n: usize| {
+            serde_json::from_str::<serde_json::Value>(rows[n]).expect("json")["rng_6c5d"]
+                .as_u64()
+                .expect("rng")
+        };
+        u64::from(rng) == at(n)
+            || (!timing.is_empty()
+                && frames[n].outer != 0
+                && frames.get(n + 1).is_some_and(|next| next.outer == 0)
+                && u64::from(rng) == at(n + 1))
+    }
+
+    /// The training recordings made again under the oracle's ST timing
+    /// (`training_st.provenance.md`), through the same checks.
+    #[test]
+    fn the_training_recordings_under_st_timing_replay() {
+        stages_set_up_here("_st");
+        stages_inherit("_st");
+        stage_inherits_the_side("_st");
+        target_practice("_st");
+    }
+
     /// game-modes / "Training stages": stages 2 and 3 as `new_match` sets them
     /// up, driven with the recording's joystick from the first pass, against
     /// every compared value and the generator of every row of the original.
@@ -284,9 +355,13 @@ mod training_stages {
     /// only `tracecheck` can follow it.
     #[test]
     fn a_stage_set_up_here_plays_as_the_originals() {
+        stages_set_up_here("");
+    }
+
+    fn stages_set_up_here(timing: &str) {
         for stage in [2u8, 3] {
             let path = format!(
-                "{}/../../tests/fixtures/training_stage{stage}.ndjson",
+                "{}/../../tests/fixtures/training_stage{stage}{timing}.ndjson",
                 env!("CARGO_MANIFEST_DIR")
             );
             let text = std::fs::read_to_string(path).expect("fixture");
@@ -306,18 +381,45 @@ mod training_stages {
             state.bonus.pos = frames[0].seed().bonus.pos;
             state.discs = frames[0].seed().discs;
             assert!(state.discs.iter().all(|d| d.active == 0));
+            let lines: Vec<&str> = text.lines().collect();
+            let mid = sampled_before_the_first_pass(&rows[0]);
             for (n, (row, frame)) in rows.iter().zip(&frames).enumerate() {
                 if n > 0 {
                     feed_disc_inputs(&mut state, &frames[n - 1].seed());
                 }
-                drive(&mut state, frame, false).expect("pacing");
+                drive_set_up(&mut state, &frames, mid, n);
+                // `training_stage3_st`, two passes a VBL falls inside, while
+                // the opponent's dispatch is drawing from the generator. Each
+                // draw adds `$6ab5`, the counter's low byte, and a replay runs
+                // a pass under one value of it, so the generator is taken from
+                // the recording, these two times. Row 1: the first draw is
+                // made with one value and three with the next. Row 489: the
+                // blind throw's roll (`$da0e`) spins on a stride of `$20` until
+                // the VBL makes it `$21`, the deviation KNOWN_ISSUES.md records
+                // (bd discr-1e1.1.2.5), here in play.
+                if !timing.is_empty() && stage == 3 {
+                    if n == 1 {
+                        assert_eq!(state.rng, 19, "the straddled first pass");
+                        state.rng = 22;
+                    }
+                    if n == 489 {
+                        assert_eq!(state.rng, 96, "the spinning roll");
+                        state.rng = 160;
+                    }
+                }
+                if n == 0 && sampled_before_the_first_pass(row) {
+                    continue;
+                }
                 for c in checks(frame, &state) {
+                    if torn(timing, &frames, n, &state, &c.field) {
+                        continue;
+                    }
                     assert_eq!(c.got, c.expected, "stage {stage} row {n}: {}", c.field);
                 }
-                assert_eq!(
-                    u64::from(state.rng),
-                    row["rng_6c5d"].as_u64().expect("rng"),
-                    "stage {stage} row {n}: rng"
+                assert!(
+                    rng_agrees(timing, &frames, &lines, n, state.rng),
+                    "stage {stage} row {n}: rng {}",
+                    state.rng
                 );
             }
             // Training's one end sequence has ended the match.
@@ -345,12 +447,29 @@ mod training_stages {
         let vbl = u32::from(frames[0].vbl_6ab4);
         let mut state = GameState::new_match(MatchConfig::new(Mode::Challenge, 15), vbl);
         state.discs = frames[0].seed().discs;
+        // `$6cb0` / `$6d30`, which set-up leaves (`Carried::cells`).
+        for (player, before) in state.players.iter_mut().zip(frames[0].seed().players) {
+            player.grid_cell = before.grid_cell;
+        }
         for (n, (line, frame)) in rows.iter().zip(&frames).enumerate() {
             let row: serde_json::Value = serde_json::from_str(line).expect("json");
             if n > 0 {
                 feed_disc_inputs(&mut state, &frames[n - 1].seed());
             }
+            // Under ST timing set-up is longer: the first VBL falls inside the
+            // first iteration, before its pass, so the recording opens on a
+            // row with no iteration. The simulation's set-up frame stands for
+            // it (nothing to compare: the record is half set up), and the
+            // second iteration still finds two frames gone.
+            let mid_setup = rows[0].contains("\"outer\":0");
+            if n == 0 && mid_setup {
+                state.tick_frame(&[], 0);
+                continue;
+            }
             let (passes, _) = drive(&mut state, frame, own_pacing).expect("pacing");
+            if n == 1 && mid_setup {
+                state.loop_frames += 1;
+            }
             for c in checks(frame, &state) {
                 assert_eq!(c.got, c.expected, "row {n}: {}", c.field);
             }
@@ -384,6 +503,19 @@ mod training_stages {
         replay_from_set_up(&rows);
     }
 
+    /// The same under ST timing (`match_st.provenance.md`): set-up's frame is
+    /// row 41, sampled before its first iteration.
+    #[test]
+    fn a_match_set_up_here_enters_as_the_originals_under_st_timing() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/match_entrance_st.ndjson"
+        );
+        let text = std::fs::read_to_string(path).expect("fixture");
+        let rows: Vec<&str> = text.lines().skip(41).collect();
+        replay_from_set_up(&rows);
+    }
+
     /// A whole match, set-up to exit: the generator as the match leaves it and
     /// the stride twenty frames later are what `$11782` finds, and what
     /// `Career::finish` is given.
@@ -408,6 +540,53 @@ mod training_stages {
         // wipe then takes twenty frames (`$97ee`-`$980e`).
         let exit = state.frame - 3;
         assert_eq!(Some(u64::from(exit) + 20), at["vbl_6ab4"].as_u64());
+    }
+
+    /// Whole matches recorded under ST timing (`match_whole_st*.provenance.md`):
+    /// three input seeds, set-up to exit, as
+    /// [`a_whole_match_set_up_here_leaves_the_originals_generator`].
+    #[test]
+    fn whole_matches_under_st_timing_replay_from_set_up() {
+        // Each with the VBLs from the loop's exit to `$11782` it recorded.
+        // Under ST timing the screen wipe (`$97ee`-`$980e`) is longer than the
+        // 20 VBLs of the legacy recording: a front-end timing, not the match's.
+        for (name, wipe) in [
+            ("match_whole_st", 27),
+            ("match_whole_st_11", 26),
+            ("match_whole_st_5", 27),
+        ] {
+            let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures");
+            let text = std::fs::read_to_string(format!("{dir}/{name}.ndjson")).expect("fixture");
+            let at: serde_json::Value = serde_json::from_str(
+                &std::fs::read_to_string(format!("{dir}/{name}.progression.json"))
+                    .expect("fixture"),
+            )
+            .expect("json");
+            let state = replay_from_set_up(&text.lines().collect::<Vec<_>>());
+            assert!(state.result().is_some(), "{name}");
+            assert_eq!(
+                Some(u64::from(state.rng)),
+                at["rng_6c5d"].as_u64(),
+                "{name}"
+            );
+            let exit = state.frame - 3;
+            assert_eq!(
+                Some(u64::from(exit) + wipe),
+                at["vbl_6ab4"].as_u64(),
+                "{name}"
+            );
+        }
+    }
+
+    /// `match_walk`'s recipe under ST timing (`match_walk_st.provenance.md`).
+    #[test]
+    fn another_match_under_st_timing_replays_from_set_up() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/match_walk_st.ndjson"
+        );
+        let text = std::fs::read_to_string(path).expect("fixture");
+        replay_from_set_up(&text.lines().collect::<Vec<_>>());
     }
 
     /// The first iteration's two frames are the simulation's own: with no
@@ -482,9 +661,13 @@ mod training_stages {
     /// nothing from the recording but the frame counter.
     #[test]
     fn each_stage_inherits_what_the_one_before_left() {
+        stages_inherit("");
+    }
+
+    fn stages_inherit(timing: &str) {
         let read = |stage: u8| {
             let path = format!(
-                "{}/../../tests/fixtures/training_chain{stage}.ndjson",
+                "{}/../../tests/fixtures/training_chain{stage}{timing}.ndjson",
                 env!("CARGO_MANIFEST_DIR")
             );
             let text = std::fs::read_to_string(&path).expect("fixture");
@@ -508,6 +691,11 @@ mod training_stages {
                     .set_up(u32::from(frames[0].vbl_6ab4))
                     .expect("a game in progress")
             };
+            let mid = stage > 1
+                && sampled_before_the_first_pass(
+                    &serde_json::from_str(text.lines().next().expect("a row")).expect("json"),
+                );
+            let lines: Vec<&str> = text.lines().collect();
             for (n, (line, frame)) in text.lines().zip(&frames).enumerate() {
                 if stage == 1 && n == 0 {
                     continue;
@@ -516,17 +704,42 @@ mod training_stages {
                     feed_disc_inputs(&mut state, &frames[n - 1].seed());
                 }
                 let before = state.clone();
-                let (passes, _) = drive(&mut state, frame, false).expect("pacing");
+                let passes = drive_set_up(&mut state, &frames, mid, n);
                 let mut all = checks(frame, &state);
-                all.extend(computed.checks(n, &before, &passes, &state));
-                for c in all {
-                    assert_eq!(c.got, c.expected, "stage {stage} row {n}: {}", c.field);
+                // Where the first pass ran at row 0, the state before row 1
+                // is not the one the opponent decided from.
+                if !(mid && n == 1) {
+                    all.extend(computed.checks(n, &before, &passes, &state));
                 }
                 let row: serde_json::Value = serde_json::from_str(line).expect("json");
-                assert_eq!(
-                    u64::from(state.rng),
-                    row["rng_6c5d"].as_u64().expect("rng"),
-                    "stage {stage} row {n}: rng"
+                if n == 0 && sampled_before_the_first_pass(&row) {
+                    continue;
+                }
+                for c in all {
+                    if torn(timing, &frames, n, &state, &c.field) {
+                        continue;
+                    }
+                    assert_eq!(c.got, c.expected, "stage {stage} row {n}: {}", c.field);
+                }
+                // The first pass of `training_chain3_st` draws across a VBL,
+                // as `training_stage3_st`'s does (`stages_set_up_here`).
+                if mid && n == 1 && stage == 3 {
+                    assert_eq!(state.rng, 245, "the straddled first pass");
+                    state.rng = 248;
+                    // and its blind throw's stick comes of those draws.
+                    let opponent = state.opponent.as_mut().expect("computed");
+                    assert_eq!(opponent.stick, 133, "the straddled roll");
+                    opponent.stick = 136;
+                    let held = &mut opponent.ai.plan[0];
+                    assert!(matches!(held, disc_core::ai::Step::Hold(133, _)));
+                    if let disc_core::ai::Step::Hold(stick, _) = held {
+                        *stick = 136;
+                    }
+                }
+                assert!(
+                    rng_agrees(timing, &frames, &lines, n, state.rng),
+                    "stage {stage} row {n}: rng {}",
+                    state.rng
                 );
             }
             // The third stage's rows stop after the serves.
@@ -544,9 +757,13 @@ mod training_stages {
     /// fire before any walk. Set up from the simulation's own stage 1.
     #[test]
     fn a_stage_inherits_player_ones_last_side() {
+        stage_inherits_the_side("");
+    }
+
+    fn stage_inherits_the_side(timing: &str) {
         let read = |stage: u8| {
             let path = format!(
-                "{}/../../tests/fixtures/training_side{stage}.ndjson",
+                "{}/../../tests/fixtures/training_side{stage}{timing}.ndjson",
                 env!("CARGO_MANIFEST_DIR")
             );
             let text = std::fs::read_to_string(&path).expect("fixture");
@@ -571,6 +788,7 @@ mod training_stages {
                     .set_up(u32::from(frames[0].vbl_6ab4))
                     .expect("a game in progress")
             };
+            let lines: Vec<&str> = text.lines().collect();
             for (n, (line, frame)) in text.lines().zip(&frames).enumerate() {
                 if stage == 1 && n == 0 {
                     continue;
@@ -582,14 +800,20 @@ mod training_stages {
                 let (passes, _) = drive(&mut state, frame, false).expect("pacing");
                 let mut all = checks(frame, &state);
                 all.extend(computed.checks(n, &before, &passes, &state));
+                let row: serde_json::Value = serde_json::from_str(line).expect("json");
+                if n == 0 && sampled_before_the_first_pass(&row) {
+                    continue;
+                }
                 for c in all {
+                    if torn(timing, &frames, n, &state, &c.field) {
+                        continue;
+                    }
                     assert_eq!(c.got, c.expected, "stage {stage} row {n}: {}", c.field);
                 }
-                let row: serde_json::Value = serde_json::from_str(line).expect("json");
-                assert_eq!(
-                    u64::from(state.rng),
-                    row["rng_6c5d"].as_u64().expect("rng"),
-                    "stage {stage} row {n}: rng"
+                assert!(
+                    rng_agrees(timing, &frames, &lines, n, state.rng),
+                    "stage {stage} row {n}: rng {}",
+                    state.rng
                 );
             }
             if stage == 1 {
@@ -606,16 +830,20 @@ mod training_stages {
     /// A mark goes out, is claimed for a point and the player falls.
     #[test]
     fn the_target_practice_stage_replays() {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../tests/fixtures/training_stage1.ndjson"
+        target_practice("");
+    }
+
+    fn target_practice(timing: &str) {
+        let path = format!(
+            "{}/../../tests/fixtures/training_stage1{timing}.ndjson",
+            env!("CARGO_MANIFEST_DIR")
         );
-        let text = std::fs::read_to_string(path).expect("fixture");
+        let text = std::fs::read_to_string(&path).expect("fixture");
         let frames: Vec<Frame> = text
             .lines()
             .map(|l| serde_json::from_str(l).expect("fixture line"))
             .collect();
-        let computed = Computed::load(std::path::Path::new(path), &text).expect("mode loads");
+        let computed = Computed::load(std::path::Path::new(&path), &text).expect("mode loads");
         let mut state = seed_from(&frames);
         computed.seed(&mut state);
         for (n, w) in frames.windows(2).enumerate() {
@@ -625,6 +853,9 @@ mod training_stages {
             let mut all = checks(&w[1], &state);
             all.extend(computed.checks(n + 1, &before, &passes, &state));
             for c in all {
+                if torn(timing, &frames, n + 1, &state, &c.field) {
+                    continue;
+                }
                 assert_eq!(c.got, c.expected, "row {}: {}", n + 1, c.field);
             }
         }

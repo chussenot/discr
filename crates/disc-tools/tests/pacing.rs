@@ -67,8 +67,19 @@ fn passes_equal_the_previous_iterations_span() {
         // A thinned trace is checked run by run.
         let next = |v: u64| (v + 1) & 0xffff;
         for run in rows.chunk_by(|a, b| next(num(a, "vbl_6ab4")) == num(b, "vbl_6ab4")) {
+            // A match recorded from its set-up under ST timing: the first VBL
+            // falls inside the first iteration before it has opened, so the
+            // row before it, set-up's, is part of its span.
+            let entering = |r: &Value| r["player"][0]["state"] == 0x1c;
+            let set_up = (0..run.len().saturating_sub(1)).find(|&i| {
+                entering(&run[i])
+                    && (i == 0 || !entering(&run[i - 1]))
+                    && num(&run[i], "outer") == 0
+                    && num(&run[i + 1], "outer") == 1
+            });
+            let opening = set_up.map(|i| run[..=i].iter().filter(|r| num(r, "outer") != 0).count());
             for (k, w) in iterations(run).windows(2).enumerate() {
-                let (span, passes) = (w[0].0, w[1].1);
+                let (span, passes) = (w[0].0 + usize::from(opening == Some(k)), w[1].1);
                 let want = if span > LOOP_LEFT { 1 } else { span as u64 };
                 assert_eq!(passes, want, "{}: iteration {}", path.display(), k + 1);
                 catch_ups += usize::from(span > 1);

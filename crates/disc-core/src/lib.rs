@@ -286,7 +286,11 @@ impl GameState {
         // having run its handler, which is what sets `down` and the flag; a
         // player out of energy is `down` before it runs.
         let fell = was == player::STATE_FALLING && p.state_index == player::STATE_FALLING;
-        if p.state_index == player::STATE_DEAD || (fell && p.down) {
+        // A player whose end sequence has finished is not dispatched ($10eb2),
+        // so neither handler runs for it: a winner that then stumbles off the
+        // floor and is struck there costs the other side nothing
+        // (tests/fixtures/window_p1_wins_st.ndjson, the run's row 385).
+        if !was_done && (p.state_index == player::STATE_DEAD || (fell && p.down)) {
             self.players[1 - i].round_over = true;
         }
         // $10abe / $c3b6: one more end sequence finished.

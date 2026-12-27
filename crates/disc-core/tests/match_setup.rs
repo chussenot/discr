@@ -164,10 +164,27 @@ fn every_entrance_ends_where_the_original_does() {
 /// its `updates` column says.
 #[test]
 fn the_recorded_entrance() {
-    let rows = fixture("match_entrance.ndjson");
-    let start = 39;
+    entrance("match_entrance.ndjson", 39);
+}
+
+/// The same under ST timing (`match_st.provenance.md`), where set-up runs two
+/// frames later.
+#[test]
+fn the_recorded_entrance_under_st_timing() {
+    entrance("match_entrance_st.ndjson", 41);
+}
+
+fn entrance(name: &str, start: usize) {
+    let rows = fixture(name);
     let mut st = GameState::new_match(MatchConfig::new(Mode::Challenge, 15), 0);
     let mut held = Input::default();
+    // A set-up row sampled before the first iteration still holds the cells of
+    // the match before: set-up does not write `$6cb0`, `$6d30`.
+    if int(&rows[start]["outer"]) == 0 {
+        for (p, row) in st.players.iter_mut().zip([0, 1]) {
+            p.grid_cell = int(&rows[start]["player"][row]["cell"]) as u16;
+        }
+    }
     // Player 1 then walks to the wall and into state 14, which is not
     // modelled; the last row before it is 127.
     for row in &rows[start..=127] {

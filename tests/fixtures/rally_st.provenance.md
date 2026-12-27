@@ -1,0 +1,25 @@
+# rally_st, double_damage_st, barrier_match_st -- provenance
+
+bd discr-1e1.1.2.13.
+
+    python3 scripts/st_record.py --seed seeds/match_challenge.seed \
+        --oracle oracle/disc-oracle --out DIR rally double_damage barrier_match
+
+* **Seed**: `seeds/match_challenge.seed` (gitignored), sha256
+  `e0132ceb5b8d9273f21ce7f1cf00867c01ba3885f3a46206323cfb045633cbdf`.
+* **Oracle** at commit `10d0834`, `--timing st` (`timing.provenance.md`).
+  Not compared with Hatari.
+
+The recipes of `rally.provenance.md`, `double_damage.provenance.md` and
+`barrier_match.provenance.md`, unchanged; the `.ai.json` files are the legacy
+ones (the same seeds, the same plan at row 0). Every row replays with
+`--computed-opponent`.
+
+`double_damage_st` shows **no** double damage: under the real schedule the
+autopilot does not collect the power. It is `rally_st` five rows longer.
+
+| file | rows | sha256 |
+|---|---|---|
+| `barrier_match_st.ndjson` | 200 | `837f8a95324a80720bf1430dc479f808b8a50265cfa259edf6970e52b6a078a1` |
+| `double_damage_st.ndjson` | 245 | `83988e0fdd798a134c99033bd9591ff012b3caad735075b6d46d3d68fb0a4022` |
+| `rally_st.ndjson` | 240 | `0d716b81cd06c81bff50103305e368c98601cefbd4b7c1642d1c688ce143e5a1` |

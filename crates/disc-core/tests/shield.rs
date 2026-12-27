@@ -346,3 +346,20 @@ fn player_one_shields_as_in_the_recorded_matches() {
     .map(replay_player_one);
     assert_eq!(compared, [201, 263, 130]);
 }
+
+/// Both probe files and the three matches recorded under the oracle's ST
+/// timing (`shield_st.provenance.md`, `match_p2_st.provenance.md`).
+#[test]
+fn the_st_timing_recordings_replay() {
+    let stances = include_str!("../../../tests/fixtures/shield_stance_st.ndjson");
+    assert_eq!(replay_all(stances).len(), 28);
+    let deflections = include_str!("../../../tests/fixtures/shield_deflect_st.ndjson");
+    assert_eq!(replay_all(deflections).len(), 55);
+    let compared = [
+        include_str!("../../../tests/fixtures/match_p2_st.ndjson"),
+        include_str!("../../../tests/fixtures/match_p2_ko_st.ndjson"),
+        include_str!("../../../tests/fixtures/match_p2_exits_st.ndjson"),
+    ]
+    .map(replay_player_one);
+    assert_eq!(compared, [83, 359, 122]);
+}

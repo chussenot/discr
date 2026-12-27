@@ -194,3 +194,35 @@ Detail and method: `reports/main-loop-pacing.md`.
 - "At best the oracle's schedule, which is not Hatari's" above was true of the
   earlier oracle. A cost model would still need the drawing's cycles to within
   a few hundred to place a VBL inside an iteration.
+
+## Findings (st1: recordings under ST timing, bd discr-1e1.1.2.13)
+
+Recipes recorded again under `--timing st` are `*_st` fixtures beside the
+legacy ones, each with its provenance file; `scripts/st_record.py` runs them.
+
+The causes of the early failures:
+
+- **Two rules disc-core had wrong** and the legacy schedule never showed: a new
+  match keeps the grid cell of the match before (set-up does not write `$6cb0`,
+  `$6d30`, and the opponent's first decision reads it), and a player whose end
+  sequence has finished runs no fall handler, so writes no won flag.
+- **Replay seeding**: a cursor that moved in a two-pass frame seeded the
+  animation hold one too long.
+- **Columns the slimmed traces dropped**: `gate_6e3c` (the fall probes), the
+  players' end flags (the player-2 recordings).
+- **The sample falls inside an iteration.** A two-frame iteration can be
+  sampled part way: set-up's first, a retired disc's count before the draw
+  takes it down (`$012582`), a player's box, the generator.
+- **A VBL between two draws of one pass** changes `$6ab5` under it. No replay
+  from recorded columns can express that. It happens in natural play: the
+  first pass of two training stages, and a blind throw spinning on a stride of
+  `$20` (`$da0e`, KNOWN_ISSUES.md, discr-1e1.1.2.5), which under this schedule
+  is no longer 2 calls in 34,516 of a probe but something a player can meet.
+- **Recipes timed in frames drift.** Poked generator values give other powers,
+  scripts claim nothing; those `_st` files replay but do not all show what the
+  legacy file shows.
+- The screen wipe after a match takes 26 or 27 VBLs under this timing
+  (`match_whole_st*`); `disc-app`'s `WIPE_VBLS` is 20, measured under legacy.
+
+Own pacing under this schedule stays the owner decision above
+(`MATCH_IDLE_ST_OWN_MIN_AGREE` is 39).

@@ -278,6 +278,24 @@ RALLY_DRAWS_MIN_AGREE = "239"
 DOUBLE_DAMAGE = "tests/fixtures/double_damage.ndjson"
 DOUBLE_DAMAGE_COMPUTED_MIN_AGREE = "244"
 
+# Recordings under the oracle's ST timing (tests/fixtures/timing.provenance.md),
+# beside the legacy ones. The idle match is whole in 633 rows. Own pacing stops
+# where the ST's loop first takes two frames (reports/main-loop-pacing.md §7).
+MATCH_IDLE_ST = "tests/fixtures/match_idle_st.ndjson"
+MATCH_IDLE_ST_MIN_AGREE = "632"
+MATCH_IDLE_ST_OWN_MIN_AGREE = "39"
+# Poked probes and short recordings, every row (their provenance files).
+FARHIT_ST = "tests/fixtures/farhit_st.ndjson"
+FARHIT_ST_MIN_AGREE = "129"
+FALL_P1_ST = "tests/fixtures/fall_p1_st.ndjson"
+FALL_P1_ST_MIN_AGREE = "321"
+FALL_P2_ST = "tests/fixtures/fall_p2_st.ndjson"
+FALL_P2_ST_MIN_AGREE = "310"
+HANDOVER_ST = "tests/fixtures/handover_st.ndjson"
+HANDOVER_ST_MIN_AGREE = "449"
+FARBANK_ST = "tests/fixtures/farbank_st.ndjson"
+FARBANK_ST_MIN_AGREE = "294"
+
 # The repository's first three commits predate conventional commits (`bd init`
 # is not one of them), so cog is pointed at the range after them rather than
 # being told to ignore a rule. Everything since is compliant.
@@ -409,6 +427,17 @@ run = [
   "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_IDLE --computed-opponent --min-agree $MATCH_IDLE_COMPUTED_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_IDLE --computed-opponent --resync rng --min-agree $MATCH_IDLE_DRAWS_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_IDLE --computed-opponent --own-pacing --resync rng --min-agree $MATCH_IDLE_OWN_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_IDLE_ST --computed-opponent --min-agree $MATCH_IDLE_ST_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_IDLE_ST --computed-opponent --resync rng --min-agree $MATCH_IDLE_ST_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_IDLE_ST --computed-opponent --own-pacing --resync rng --min-agree $MATCH_IDLE_ST_OWN_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $FARHIT_ST --skip-waived --min-agree $FARHIT_ST_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $FARHIT_ST --min-agree $FARHIT_ST_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $FALL_P1_ST --skip-waived --min-agree $FALL_P1_ST_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $FALL_P1_ST --min-agree $FALL_P1_ST_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $FALL_P2_ST --skip-waived --min-agree $FALL_P2_ST_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $FALL_P2_ST --min-agree $FALL_P2_ST_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $HANDOVER_ST --computed-opponent --min-agree $HANDOVER_ST_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $FARBANK_ST --computed-opponent --min-agree $FARBANK_ST_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $BONUS_CODE1 --computed-opponent --min-agree $BONUS_CODE1_COMPUTED_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $BONUS_CODE1 --computed-opponent --resync rng --min-agree $BONUS_CODE1_DRAWS_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $RALLY --computed-opponent --min-agree $RALLY_COMPUTED_MIN_AGREE",
@@ -426,6 +455,65 @@ run = [
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/power_p1_breaker.ndjson --computed-opponent --min-agree 559",
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/power_p1_shield.ndjson --computed-opponent --min-agree 429",
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/power_p1_reach.ndjson --computed-opponent --min-agree 449",
+  # The same recipes under ST timing (their `_st` provenance files).
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/window_holds37_st.ndjson --computed-opponent --min-agree 449",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/window_p1_wins_st.ndjson --computed-opponent --min-agree 599",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/match_score_st.ndjson --min-agree 232",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/match_timeup_p1_st.ndjson --min-agree 247",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/match_timeup_p2_st.ndjson --min-agree 263",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/match_timeup_tie_st.ndjson --min-agree 199",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/match_timeup_training_st.ndjson --min-agree 95",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/match_keys_st.ndjson --min-agree 125",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/match_score_st.ndjson --skip-waived --min-agree 232",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/barrier_match_st.ndjson --computed-opponent --min-agree 199",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/double_damage_st.ndjson --computed-opponent --min-agree 244",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_back_p1_st.ndjson --min-agree 89",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_block_row_st.ndjson --min-agree 59",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_block_side_left_st.ndjson --min-agree 59",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_block_side_st.ndjson --min-agree 59",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_bug_down_left_p2_st.ndjson --min-agree 99",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_bug_down_right_p2_st.ndjson --min-agree 99",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_bug_up_left_blocked_st.ndjson --min-agree 39",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_bug_up_left_p2_st.ndjson --min-agree 99",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_column_four_st.ndjson --min-agree 59",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_front_p2_st.ndjson --min-agree 89",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_hole_back_released_st.ndjson --min-agree 69",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_hole_down_p1_st.ndjson --min-agree 89",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_hole_down_p2_st.ndjson --min-agree 89",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_hole_released_st.ndjson --min-agree 69",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_hole_up_p1_st.ndjson --min-agree 89",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_hole_up_p2_st.ndjson --min-agree 89",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_jump_down_left_st.ndjson --min-agree 59",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_jump_down_right_st.ndjson --min-agree 59",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_jump_up_left_st.ndjson --min-agree 59",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_jump_up_right_st.ndjson --min-agree 59",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_limit_released_st.ndjson --min-agree 69",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_limit_safe_st.ndjson --min-agree 139",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/drop_side_limit_st.ndjson --min-agree 69",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_fall_left_p1_st.ndjson --min-agree 99",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_fall_left_p2_st.ndjson --min-agree 99",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_fall_right_p1_st.ndjson --min-agree 99",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_fall_right_p2_st.ndjson --min-agree 99",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_jump_left_b_st.ndjson --min-agree 74",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_jump_left_st.ndjson --min-agree 74",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_jump_released_st.ndjson --min-agree 59",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_jump_right_b_st.ndjson --min-agree 74",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_jump_right_st.ndjson --min-agree 74",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_side_st.ndjson --min-agree 59",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_stumble_left_st.ndjson --min-agree 74",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_stumble_right_st.ndjson --min-agree 59",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_wall_st.ndjson --min-agree 239",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/hit_jump_left_st.ndjson --min-agree 69",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/hit_jump_right_st.ndjson --min-agree 69",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/hit_stumble_left_st.ndjson --min-agree 69",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/hit_stumble_right_st.ndjson --min-agree 69",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/power_breaker_st.ndjson --computed-opponent --min-agree 200",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/power_p1_breaker_st.ndjson --computed-opponent --min-agree 559",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/power_p1_reach_st.ndjson --computed-opponent --min-agree 449",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/power_p1_shield_st.ndjson --computed-opponent --min-agree 429",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/power_reach_st.ndjson --computed-opponent --min-agree 200",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/power_shield_st.ndjson --computed-opponent --min-agree 400",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/rally_st.ndjson --computed-opponent --min-agree 239",
 ]
 
 [tasks.tracecheck]

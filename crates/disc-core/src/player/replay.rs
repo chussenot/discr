@@ -26,6 +26,11 @@ struct Row {
     /// `$6d9a`, the opponent's held power, absent when zero.
     #[serde(default)]
     h: u16,
+    /// Each player's `+$0b`, `+$0c`, `+$0d`, only on rows where one is set.
+    /// Only the ST-timing recordings carry it: there a disc is still out when
+    /// a match ends, and `$a55e` retires it.
+    #[serde(default)]
+    e: Option<[[u8; 3]; 2]>,
 }
 
 /// One player's recorded columns, in the order `scripts/thin_p2_trace.py`
@@ -170,6 +175,13 @@ fn replay(text: &str) -> Result<Seen, String> {
             throw_damage: truth.throw_damage,
             ..p2
         };
+        // Where no row says otherwise, the simulation's own.
+        if let Some(flags) = prev.e {
+            for (player, flags) in st.players.iter_mut().zip(flags) {
+                player.down = flags[1] != 0;
+                player.round_over = flags[2] != 0;
+            }
+        }
         st.bonus.held[PlayerId::Two.index()].code = prev.h;
         for d in &prev.d {
             st.discs[d[0] as usize] = disc(d);
@@ -297,4 +309,36 @@ fn player_two_matches_the_recorded_exits() {
     ];
     let seen = replay_runs(text).unwrap();
     assert_eq!(seen.states, states);
+}
+
+/// The same three scripts recorded under the oracle's ST timing
+/// (`match_p2_st.provenance.md`). The states and throws are those of the
+/// recordings: under the real schedule the scripts play other matches.
+#[test]
+fn player_two_matches_the_st_timing_recordings() {
+    let cases: [(&str, &str, &[u8], [usize; 4]); 3] = [
+        (
+            "match",
+            include_str!("../../../../tests/fixtures/match_p2_st.ndjson"),
+            &[0, 1, 2, 3, 6, 11, 16, 17, 18, 19, 20, 26, 27],
+            [2, 0, 0, 8],
+        ),
+        (
+            "knockout",
+            include_str!("../../../../tests/fixtures/match_p2_ko_st.ndjson"),
+            &[0, 1, 2, 3, 5, 6, 11, 12, 15, 16, 17, 18, 20, 26, 27],
+            [1, 0, 8, 2],
+        ),
+        (
+            "exits",
+            include_str!("../../../../tests/fixtures/match_p2_exits_st.ndjson"),
+            &[0, 1, 2, 3, 4, 6, 11, 15, 16, 17, 18, 20, 26, 27],
+            [6, 1, 2, 14],
+        ),
+    ];
+    for (name, text, states, throws) in cases {
+        let seen = replay_runs(text).unwrap();
+        assert_eq!(seen.states, states, "{name}");
+        assert_eq!(per_throw(&seen), throws, "{name}");
+    }
 }

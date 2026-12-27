@@ -16,7 +16,7 @@ match to `X.ndjson`, with no progression file (`match_walk`: 10, 230;
 import argparse, hashlib, json, os, random, subprocess, tempfile
 
 from match_probes import from_setup
-from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
+import oracle_timing  # reports/main-loop-pacing.md section 7
 
 OPPONENT = 15
 SCRIPT_SEED = 19                # the shortest of seeds 1..24
@@ -42,6 +42,7 @@ def main():
     ap.add_argument("--input-seed", type=int, default=SCRIPT_SEED)
     ap.add_argument("--rows", type=int, help="keep the first ROWS rows only")
     ap.add_argument("--name", default="match_whole")
+    oracle_timing.add_argument(ap)
     a = ap.parse_args()
     meta = json.load(open(a.seed + ".json"))
     ram = from_setup(open(a.seed, "rb").read(), meta, OPPONENT)
@@ -51,7 +52,7 @@ def main():
         json.dump(dict(meta, sha256=hashlib.sha256(ram).hexdigest()),
                   open(seed + ".json", "w"))
         open(sc, "w").write(script(a.input_seed))
-        subprocess.run([a.oracle, *LEGACY, "--seed", seed, "--script", sc, "--permissive",
+        subprocess.run([a.oracle, *oracle_timing.flags(a.timing), "--seed", seed, "--script", sc, "--permissive",
                         "--frames", str(FRAMES), "--trace", tr,
                         "--probe", hex(PROGRESSION), "0x6ab4", "0x6c5e",
                         "--probe-out", pr], check=True,
@@ -76,7 +77,7 @@ def main():
     if a.rows:
         return
     # A file of its own: the pacing test reads every line of a trace as a frame.
-    with open(os.path.join(a.out, "match_whole.progression.json"), "w") as f:
+    with open(os.path.join(a.out, a.name + ".progression.json"), "w") as f:
         json.dump({"rng_6c5d": m[0x6C5D - 0x6AB4],
                    "vbl_6ab4": int.from_bytes(m[:2], "big")}, f)
         f.write("\n")

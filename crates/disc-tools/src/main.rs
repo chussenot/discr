@@ -851,10 +851,22 @@ fn seed_from(frames: &[Frame]) -> GameState {
                 .iter()
                 .position(|f| f.player[i].anim != cursor)
                 .unwrap_or(frames.len() - 1);
-            let run: usize = frames[1..=change]
+            let mut run: usize = frames[1..=change]
                 .iter()
                 .map(|f| usize::from(f.updates))
                 .sum();
+            // A change row of two passes does not say in which the cursor
+            // moved. The row's frame block does: it is the next cell's only if
+            // a second pass copied it, so the first one moved.
+            let last = &frames[change];
+            if let Some(next) = anim.frames.get(usize::from(cell) + 1)
+                && last.updates == 2
+                && last.player[i].anim != cursor
+                && last.player[i].hit_box == next.hit_box
+                && anim.frames.get(usize::from(cell)).map(|f| f.hit_box) != Some(next.hit_box)
+            {
+                run -= 1;
+            }
             p.anim_base = anim.start;
             p.anim_cell = cell;
             p.anim_shown = disc_core::player::NO_CELL;
@@ -1658,6 +1670,7 @@ fn run(cli: &Cli) -> Result<bool, String> {
         }
         cs.extend(checks(expected, &state));
         cs.extend(latched);
+        sampled_before_draw(&mut cs, expected, rest.get(tick + 1));
 
         if let Some(r) = report(prev, expected, input, &cs) {
             let matched = expected.frame.saturating_sub(first.frame + 1) as usize;
@@ -1680,6 +1693,25 @@ fn run(cli: &Cli) -> Result<bool, String> {
 
     println!("\nOK: {ticks} tick(s) matched, no divergence.");
     heard(&sounds)
+}
+
+/// A retired disc's count is taken down by the draw (`$012582`), late in an
+/// iteration, after `$96b6` and the passes. When the iteration spans two
+/// frames the VBL can fall between them: the row that opens it still holds the
+/// count the simulation has already taken down. It is accepted only when the
+/// next row, in the same iteration, shows the simulation's value
+/// (`tests/fixtures/farhit_st.ndjson`, row 119).
+fn sampled_before_draw(cs: &mut [Check], row: &Frame, next: Option<&Frame>) {
+    let Some(next) = next.filter(|next| row.outer != 0 && next.outer == 0) else {
+        return;
+    };
+    for c in cs.iter_mut().filter(|c| c.expected == c.got + 1) {
+        for (n, disc) in next.disc.iter().enumerate() {
+            if c.field == format!("discs[{n}].active") && disc.act.map(i64::from) == Some(c.got) {
+                c.expected = c.got;
+            }
+        }
+    }
 }
 
 /// Whether a divergence after `matched` ticks still counts as a pass.
