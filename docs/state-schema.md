@@ -380,3 +380,26 @@ question, and the player state machine (discr-75o) is the next phase's subject. 
 `Player::facing` keeps its name: if `+$09` is the previous state, then
 `disc-core` currently has no field for facing and an extra one for state, and
 the row above is passing for the wrong reason.
+
+## Match record columns (oracle trace only)
+
+Added by `round-rules` 1.1. `disc-core` has no match record yet, so tracecheck
+reads none of these; `round-rules` 2-4 move them into the tables above as the
+fields appear. Traces recorded earlier do not have them.
+
+| column | ST address | meaning |
+| --- | --- | --- |
+| `mode_6ca0` | `$6ca0` | game mode: 0 two players, 1 training, 2 challenge, 3 tournament (`mode_6da0` is a different byte) |
+| `opp_6c60` | `$6c60` (word) | opponent number |
+| `score` | `$6d12`, `$6d92` | each player's score: a tens byte and a ones byte, raw word |
+| `points_6d14` | `$6d14` | player 1's points again, in binary |
+| `clock` | `$6c7c`-`$6c7f` | digits of mm:ss |
+| `clock_sub` | `$6c81` | VBLs left in this second, 49 down to 0 |
+| `clock_run` | `$6c80` | non-zero while the clock counts |
+| `time_up` | `$6c82` | set at the first second boundary after 0:00 |
+| `finished` | `$6c83` | end sequences finished |
+| `end_flags` | `$6cab`-`$6cad`, `$6d2b`-`$6d2d` | per player `[+$0b, +$0c lost, +$0d won]` |
+| `in_match` | `$6c4a` | non-zero while the match loop owns the game |
+| `key_6c56` | `$6c56` | last key scancode, 0 after release; 1 abandons |
+| `pause_6c57` | `$6c57` | toggled by scancode `$19` (P) |
+

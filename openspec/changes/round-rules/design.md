@@ -12,7 +12,7 @@ Confirmed for this change with `disc-oracle --disasm` and RAM reads of
 | Setup chain; discs; arena | `$9628`-`$96b6`; `$aa50`; `$9e92` (64 bytes per opponent at `$6296`) |
 | Caps and clock | `$11684`, 8 bytes per opponent at `$6716`: two cap words, four clock digits |
 | Strength table | `$11542`, 10-byte rows: threshold, energy, reach, speed, damage |
-| Start positions | x `$9f`, row 18 / 54, pending state `$13` (`$1147e`, `$ccba`) |
+| Start positions | x `$9f`, row 18 / 54, state `$1c` (`$1147e`, `$ccba`) |
 | Clock | VBL `$81e2`-`$822e`; digits `$6c7c`-`$6c7f`; run flag `$6c80`; up `$6c82` |
 | End block | `$9746`-`$97e2`; exit `$97ea` |
 | Score | `$9938` (P1, `$6d12`), `$9956` (P2, `$6d92`): two decimal digits |
@@ -28,6 +28,34 @@ floppy access at 928. Player 2 ends in state 26, player 1 in 23.
 
 The manual disagrees with the tables (it gives 2.5 minutes, 2 in championship).
 The specs follow the program.
+
+## Findings (task group 1)
+
+Fixtures `tests/fixtures/match_{idle,setup,clock,end,entrance}.*`; script
+`scripts/match_probes.py`. Oracle unless Hatari is named.
+
+- **Tables confirmed** for opponents 1..18. Arena hp, both caps and the clock
+  differ by opponent (player 1's cap is 0 or 1 for opponents 1..15). Clock:
+  2:00 to 5:00 for opponents 1..15, 1:00 for 16..18. Opponents 16 and up get
+  fixed values (energy 12, reach 60, speed 1, damage 1); 16 does not enter.
+- **Strength thresholds** of `$11542` confirmed at and below each step.
+- **Two players** (mode 0) use opponent 1 (`$1170e`): arena, caps, clock and
+  player 2's strength record. Training forces 16.
+- **Entrance / time to control**: setup leaves both fighters in state `$1c` at
+  x 159. Control comes 76 video frames later, at x 117, for every opponent;
+  the clock runs meanwhile. No pending state `$13` is written: retracted.
+- **`$9e92` writes** 16 cells from `$759e` and 16 from `$761e`, which is one
+  cell past the `$7596`/`$7616` bases of `GameState::tiles_far`/`tiles`.
+- **`$6c83`** counts finished end sequences: the loser's first, then the
+  winner's. The end test leaves at the next loop pass; `$6c4a` is cleared 20
+  VBLs later, after the screen wipe (Hatari: the same 20).
+- **Training time-up**: player 1 wins whatever the scores.
+- **Discs** are not cleared by the end block. The disc update (`$a55e`)
+  collapses a side's discs while that side's lost or won flag is set, including
+  one thrown afterwards.
+- **Escape** also clears the mode byte `$6ca0` and sets `$6c5a`.
+- **Clock**: from a fresh `$6c81` of 49, time is up after `50 * (seconds + 1)`
+  VBLs.
 
 ## Goals / Non-Goals
 
@@ -63,10 +91,11 @@ The specs follow the program.
 
 ## Open Questions
 
-- Manual versus program on match length: the program is assumed right. Confirm on
-  Hatari for one opponent.
-- Two-player matches: which `$6c60` value indexes the arena, cap and clock tables?
-- Entrance: how long, where it ends, and whether the clock already runs (setup
-  order says it does).
+- Match length: the program's 5:00 is confirmed on Hatari for opponent 15 (a
+  savestate at 4:58). The manual's figure stays unexplained; other opponents
+  are oracle-only.
+- Entrance on hardware: the oracle runs one loop pass per VBL. Whether the 76
+  frames stretch when the ST drops a pass is not measured.
 - What the result screen waits for after `$97ea` (floppy; owned by
-  `match-hud-and-screens`).
+  `match-hud-and-screens`). The Hatari run passed the exit but what it showed
+  was not analysed.

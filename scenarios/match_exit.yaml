@@ -1,0 +1,17 @@
+# round-rules 1: an idle challenge match on real Hatari, through its end and the
+# exit at $97ea.  Confirms the oracle's idle run (tests/fixtures/match_idle):
+# the two writers of $6c83 ($10abe, $c3b6) and the clear of $6c4a ($97f4).
+#
+#   python3 scripts/collect.py --scenario scenarios/match_exit.yaml
+#
+# The word watched at $6c82 covers $6c82 (time-up) and $6c83 (finished count).
+name: match_exit
+mode: challenge
+settle: 0
+steps:
+  - {dump: pre}
+  - {watch: "$6c82", width: w}
+  - {watch: "$6c4a", width: w}
+  - {wait: 1500}
+  - {dump: post}
+  - {unwatch: true}

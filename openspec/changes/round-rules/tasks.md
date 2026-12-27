@@ -4,10 +4,10 @@ Implements: match-flow / "Fighters enter the arena"; match-flow / "End sequences
 Depends on: none
 Validation: `mise run core-check`
 
-- [ ] 1.1 Add score, clock, end-flag and finished-count columns to the oracle trace and `docs/state-schema.md`; existing fixtures still pass.
-- [ ] 1.2 Commit the idle full-match fixture (`git add -f`) with a provenance file; verify frames 157..925 as listed in design.md.
-- [ ] 1.3 Probe setup routines for all opponents and strength classes, and the clock and end block with synthetic states; commit outputs with provenance.
-- [ ] 1.4 Record the entrance (oracle `--call` on the setup chain, or Hatari) and revise the entrance requirement; record time-to-control in design.md.
+- [x] 1.1 Add score, clock, end-flag and finished-count columns to the oracle trace and `docs/state-schema.md`; existing fixtures still pass.
+- [x] 1.2 Commit the idle full-match fixture (`git add -f`) with a provenance file; verify frames 157..925 as listed in design.md.
+- [x] 1.3 Probe setup routines for all opponents and strength classes, and the clock and end block with synthetic states; commit outputs with provenance.
+- [x] 1.4 Record the entrance (oracle `--call` on the setup chain, or Hatari) and revise the entrance requirement; record time-to-control in design.md.
 
 ## 2. Set up a match
 

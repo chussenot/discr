@@ -1,0 +1,30 @@
+# match_idle.ndjson -- provenance
+
+round-rules 1.2 (bd discr-1e1.2.3.1). One whole match with no input, from the
+seed to the last frame before the first floppy access.
+
+    ./oracle/disc-oracle --seed seeds/match_challenge.seed \
+        --frames 929 --trace tests/fixtures/match_idle.ndjson
+
+sha256 `ec0d69a35801e1136010b7528d0e0cb0c1af6497dbbab6537b7a8cf401676eb9`.
+
+* **Seed**: `seeds/match_challenge.seed` (gitignored), sha256
+  `e0132ceb5b8d9273f21ce7f1cf00867c01ba3885f3a46206323cfb045633cbdf`.
+  Challenge mode, opponent 15, clock 4:58, both scores 0.
+* **Not compared with Hatari frame by frame.** The oracle is the only source of
+  these rows. `scenarios/match_exit.yaml` reaches the same end writers on
+  Hatari (see `match_end.provenance.md`).
+
+What it shows (frame = the trace row; a write on frame N shows in row N+1):
+
+| row | event |
+| --- | --- |
+| 158, 248, 281, 346, 530, 646 | player 2's score goes 1..6 |
+| 530, 646 | player 1's energy goes 5 -> 2 -> 0; row 646 also sets `$6cac` (lost) |
+| 654 | `$6d2d` (player 2 won) |
+| 718 | `finished` 1: player 1's defeat sequence ended (`$10abe`) |
+| 906 | `finished` 2: player 2's victory sequence ended (`$c3b6`) |
+| 907 | clock run flag cleared (`$97ea`) |
+| 926 | `in_match` (`$6c4a`) cleared (`$97f4`) |
+
+The file is 1.9 MB: every row is needed to replay it, so it is not thinned.

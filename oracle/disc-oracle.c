@@ -629,6 +629,21 @@ static void emit_frame(FILE *out, long frame)
         for (k = 0; k < pass_n; k++) fprintf(out, "%s%u", k ? "," : "", pass_ai[k]);
         fprintf(out, "]");
     }
+    /* Match record.  $6ca0 is the mode byte and $6c60 the opponent; the two
+     * scores are each a tens byte and a ones byte ($9938/$9956), kept here as
+     * the raw word; $6d14 counts player 1's points in binary.  The clock is
+     * four decimal digits $6c7c-$6c7f (mm:ss) plus the VBL divider $6c81,
+     * run flag $6c80 and time-up flag $6c82.  $6c83 counts finished end
+     * sequences.  end_flags is +$0b, +$0c, +$0d of each player ($6cab..,
+     * $6d2b..).  $6c4a is set for as long as the match loop owns the game. */
+    fprintf(out, ",\"mode_6ca0\":%u,\"opp_6c60\":%u,\"score\":[%u,%u],\"points_6d14\":%u"
+                 ",\"clock\":[%u,%u,%u,%u],\"clock_sub\":%u,\"clock_run\":%u"
+                 ",\"time_up\":%u,\"finished\":%u,\"end_flags\":[[%u,%u,%u],[%u,%u,%u]]"
+                 ",\"in_match\":%u,\"key_6c56\":%u,\"pause_6c57\":%u",
+            ram[0x6ca0], rd16(0x6c60), rd16(0x6d12), rd16(0x6d92), rd16(0x6d14),
+            ram[0x6c7c], ram[0x6c7d], ram[0x6c7e], ram[0x6c7f], ram[0x6c81], ram[0x6c80],
+            ram[0x6c82], ram[0x6c83], ram[0x6cab], ram[0x6cac], ram[0x6cad],
+            ram[0x6d2b], ram[0x6d2c], ram[0x6d2d], ram[0x6c4a], ram[0x6c56], ram[0x6c57]);
     fprintf(out, ",\"player\":[");
     for (i = 0; i < 2; i++) {
         unsigned b = 0x6ca0 + i * 0x80;

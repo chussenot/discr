@@ -3770,3 +3770,36 @@ Full account: `reports/part15-ai.md`. In short:
 `[ty-2, ty]`); row 17's threshold of 90 (it is 100); the claim that the region
 could not be disassembled.
 
+## Match setup, clock and end, measured (round-rules 1)
+
+Oracle runs of the original code; fixtures `tests/fixtures/match_*`, script
+`scripts/match_probes.py`. This extends `reports/part12-round.md`.
+
+**Setup** (`$9628`-`$96b6`, plus `$116ac` for the opponent record). `$9e92`
+copies 64 bytes per opponent from `$6296` to 16 cells at `$759e` and 16 at
+`$761e`: 8 hit tiles, then 8 walkable tiles with 1 hp. `$11684` reads 8 bytes
+per opponent from `$6716`: player 1's disc cap, player 2's, four clock digits.
+`$11542` rows are threshold, energy, reach, speed, damage; player 2's speed is
+negated. Mode 0 uses opponent 1, training opponent 16.
+
+**Entrance.** State `$1c`, x `$9f`, y 18 / 54; state 0 at x 117 after 76 VBLs,
+for every opponent, with the clock already running.
+
+**Clock** (`$81dc`). `$6c81` counts 49..0, the borrow is on the VBL that finds
+it at 0; `$6c82` is set by the borrow that finds `$6c7c` already all zero.
+
+**End.** `+$0c` is "lost" (`$111ca` energy below zero, `$10de4` fall, `$97cc`
+time-up), `+$0d` "won" (`$f1b4` among others). `$6c83` counts finished end
+sequences (`$10abe`, `$c3b6`): the end block leaves at 2, or at 1 in training.
+At time-up with nothing finished it compares the score words, leaves a tie
+running, and in training always gives the match to player 1. `$a55e` collapses
+the discs of a side whose flags are set.
+
+**Retracted:** `part12-round.md` reads `$6c83` as a count of deaths ("two
+deaths end a round"): it counts the end sequences of one loser and one winner,
+and a match has no rounds. The round-rules design also named a pending state
+`$13` at setup: none is written.
+
+Hatari (`scenarios/match_exit.yaml`, idle challenge match, opponent 15) reached
+`$10abe`, `$c3b6` and the `$6c4a` clear at `$97f4`, 20 VBLs after the second.
+
