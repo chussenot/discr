@@ -33,7 +33,7 @@ rust = { version = "latest", components = "rustfmt,clippy" }
 # `bernstein plan validate plans/discr-loop.yaml` and re-read the signal grammar
 # (core/planning/signal_contract.py) before changing the number.
 "pipx:bernstein" = "4.0.0"
-"npm:@fission-ai/openspec" = "latest"
+"npm:@fission-ai/openspec" = "2.4.2"
 
 # ---------------------------------------------------------------------------
 # Tasks.  These replace the former root Makefile.
