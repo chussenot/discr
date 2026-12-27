@@ -125,8 +125,9 @@ the workspace `default-members`** so its system dependencies — `libGL`,
 It needs no seed, RAM capture or emulator: every original graphic and sound it
 uses is read at startup from the tracked disk image, `assets/disch/DSC`, through
 `crates/disc-assets`. `DISCR_DSC=<path>` names another copy. If the image is
-missing or does not parse, the game prints the path it tried and exits. What has
-no decoded original picture (the arena, floor and discs) is drawn as shapes.
+missing or does not parse, the game prints the path it tried and exits. The
+picture is the ST's 320x200 with its backdrop and palette, enlarged by a whole
+factor. Floors, discs and the players' positions on it are still placeholders.
 `mise run app-check` lints and tests it.
 
 ## Working here

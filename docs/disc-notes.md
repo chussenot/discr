@@ -3927,3 +3927,22 @@ again; that run was not re-examined.
 
 The trace columns do not include `$6cce`, so which hook ran is from the code,
 not from a recording.
+
+## The match picture's colours and backdrop (faithful-arena-rendering group 2)
+
+* **Backdrop by opponent.** `$154dc` indexes the long table at `$67a6` with
+  `$6c60` and loads the list's files; the first is the backdrop, at `$156fc`
+  (16 colour words, 32000 byte screen). 1-15 cycle `DECOR01`-`04`, 16-18 take
+  `DECOR01`, 0 takes `DECOR00` (Hatari, `tests/fixtures/backdrops.ndjson`).
+* **Restore buffer.** `$1571c` holds the backdrop **plus** the floor and
+  far-wall tiles (`$121d0`).
+* **Colour 15.** `$115d4` keeps the picture's colour 15 in `$6c54` (court
+  band) and writes `$0200` to `$1571a` (lower band).
+* **Fades.** VBL handler `$8250` (in, `$6c4c`) and `$82a8` (out, `$6c4d`):
+  every third VBL (`$6c52`) each gun moves one level towards the table at
+  `($6c4e)`, or towards 0. Recorded in `tests/fixtures/palette_fade.ndjson`.
+  Nothing cycles the palette during play.
+* **Not reproduced.** Depacking `DECOR00.DAT` with `disc-assets` differs from
+  what the original loads in 14572 bytes, the colours excepted. This corrects
+  the reading that `$156fc` after the token loop (`$3b4`) is the final file
+  (`reports/part13-codec.md`): the loader does more to that one.

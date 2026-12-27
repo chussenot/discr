@@ -62,7 +62,8 @@ never come from `disc-core` or the renderer.
 
 ## Open Questions
 
-- Backdrop selection (opponent, round, random?) and the use of DECOR00.
+- `disc-assets` depacks `DECOR00.DAT` (front screens, opponent number 0)
+  differently from the original: 14572 of 32032 bytes (group 2 findings).
 - Formats of DISC, DISC01, IMPACT01, BONUS01, GENERIC; consumers `$a4a0`/`$14d38`,
   `$a1d4`/`$14f38`/`$14980`, `$ab42`/`$12b2a`, `$9c36`/`$1490c`.
 - Meaning of frame-block byte `+$14` (a third blit path at `$13094`, possibly mirroring).
@@ -92,3 +93,25 @@ Method and numbers: `tests/fixtures/frames.provenance.md`.
 - Not determined: whether a frame carries residue of the two-buffer drawing
   (see "Risks"). Every reference holds the HUD too, which
   `match-hud-and-screens` owns.
+
+## Findings (task group 2)
+
+- Backdrop: `$154dc` loads by `$6c60` through the table at `$67a6`: 1-15
+  cycle `DECOR01`-`04`, 16-18 `DECOR01`, 0 `DECOR00`. A training game starts
+  at 16 (`$116c4`). Measured in Hatari for 0-18
+  (`tests/fixtures/backdrops.provenance.md`).
+- The restore buffer `$1571c` is the backdrop with the floor and far-wall
+  tiles drawn into it (`$121d0`); in the seed it differs from `DECOR03` only
+  there. Group 4 can draw tiles over the backdrop the same way.
+- `$115d4` moves the picture's colour 15 to `$6c54` and writes `$0200` to
+  `$1571a`; that, not the file, is the lower band's colour 15.
+- Two-player games (`$6c96`) replace the sixteen colours with the table at
+  `$11644` or `$11664` (`$11622`). Code-read; the app has no such mode.
+- No palette cycling: one value over every frame of two oracle runs.
+- Fades: `$8250`-`$82f2`. The court appears at a match's opening by a fade in
+  from black (`$12142`, inside `$121d0`, before `$6c4a` is set) together with
+  a dissolve (table `$ee6`). The app runs the fade and holds the game for it;
+  the dissolve is not drawn (`match-hud-and-screens`), so the opening's length
+  is not the original's.
+- Until groups 3-5, `disc-app`'s `compose.rs` draws placeholder floors,
+  player positions and discs on the native frame.

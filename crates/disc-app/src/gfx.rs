@@ -95,6 +95,7 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
+use std::rc::Rc;
 
 use disc_assets::{DiskImage, asset_address};
 use disc_core::Player;
@@ -112,18 +113,6 @@ pub fn st_color_to_rgb(word: u16) -> [u8; 3] {
         (u32::from(b) * 255 / 7) as u8,
     ]
 }
-
-/// The live 16-colour palette this crate renders original graphics with,
-/// captured off real hardware registers (`$FF8240`..`$FF825E`, 16 words) via
-/// `scripts/collect.py`'s `Hatari.dbg_capture("savebin ... $ff8240 $20")`
-/// during a resumed `tmp/match_training.sav` session (`reports/part13-
-/// sprites.md`). A palette is 32 bytes of ground truth, not derived pixel
-/// data, so -- unlike a rendered atlas -- it is fine to carry as a constant
-/// the same way `player.rs`'s frame tables already are.
-pub const TRAINING_PALETTE: [u16; 16] = [
-    0x0000, 0x0777, 0x0411, 0x0311, 0x0752, 0x0752, 0x0752, 0x0752, 0x0547, 0x0426, 0x0314, 0x0213,
-    0x0752, 0x0752, 0x0752, 0x0752,
-];
 
 /// Decode a standard Atari ST low-res bitmap out of `bytes`. `width_words`
 /// 16px word-groups wide, `height` rows tall, `planes` contiguous
@@ -183,7 +172,7 @@ pub const TILE_HEIGHT_PX: usize = TILE_HEIGHT;
 /// appear in the depacked data (row `48 + 16*index`, `reports/part13-
 /// sprites.md`). The manual describes a wear cycle across these six shapes;
 /// this crate does not claim to have decoded the ST's own `hp`-to-shape
-/// selection formula (see `main.rs`'s `tile_shape_for_hp` doc for the
+/// selection formula (see `compose.rs`'s `tile_shape_for_hp` doc for the
 /// display heuristic used instead) -- only that these six images exist,
 /// decode cleanly, and match the manual's own shape names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -304,43 +293,22 @@ pub fn frame_block_addr_for_cursor(ram: &[u8], cursor: u32) -> Option<u32> {
     Some(u32::from_be_bytes(b.try_into().ok()?))
 }
 
-/// One decoded picture, RGBA, row-major.
+/// One decoded picture: colour indices, row-major, [`SPRITE_TRANSPARENT`]
+/// where nothing is drawn. The line it lands on gives an index its colour.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Picture {
     pub width: u16,
     pub height: u16,
-    pub rgba: Vec<u8>,
+    pub indices: Vec<u8>,
 }
 
 impl Picture {
-    /// Colour palette indices with [`TRAINING_PALETTE`];
-    /// [`SPRITE_TRANSPARENT`] gets alpha 0.
     fn from_indices(width: usize, height: usize, indices: &[u8]) -> Self {
-        let mut rgba = Vec::with_capacity(indices.len() * 4);
-        for &i in indices {
-            if i == SPRITE_TRANSPARENT {
-                rgba.extend_from_slice(&[0, 0, 0, 0]);
-            } else {
-                let [r, g, b] = st_color_to_rgb(TRAINING_PALETTE[usize::from(i & 0xf)]);
-                rgba.extend_from_slice(&[r, g, b, 255]);
-            }
-        }
         Self {
             width: width as u16,
             height: height as u16,
-            rgba,
+            indices: indices.to_vec(),
         }
-    }
-
-    fn texture(&self) -> macroquad::texture::Texture2D {
-        let image = macroquad::texture::Image {
-            width: self.width,
-            height: self.height,
-            bytes: self.rgba.clone(),
-        };
-        let texture = macroquad::texture::Texture2D::from_image(&image);
-        texture.set_filter(macroquad::texture::FilterMode::Nearest);
-        texture
     }
 }
 
@@ -429,55 +397,46 @@ pub fn drawn_cell(player: &Player, known: impl Fn(u32) -> bool) -> u32 {
     }
 }
 
-/// Player/enemy sprite textures, one per animation cell -- built once, up
-/// front, exactly like [`TileAtlas`], so drawing stays a read-only lookup
-/// (`draw_match` takes `&MatchState`, not `&mut`). Empty
-/// ([`SpriteAtlas::default`]) only in `#[cfg(test)]`, where there is no
-/// graphics context; the game always has [`SpriteAtlas::load`]'s.
+/// Player/enemy frames, one per animation cell. Empty
+/// ([`SpriteAtlas::default`]) only in `#[cfg(test)]`; the game always has
+/// [`SpriteAtlas::load`]'s. Cheap to clone into a `MatchState`.
 #[derive(Clone, Default)]
 pub struct SpriteAtlas {
-    frames: HashMap<u32, (macroquad::texture::Texture2D, u16, u16)>,
+    frames: Rc<HashMap<u32, Picture>>,
 }
 
 impl SpriteAtlas {
-    /// Upload `art`'s frames. Needs a graphics context.
-    pub fn load(art: &Art) -> Self {
-        let frames = art
-            .sprites
-            .iter()
-            .map(|(&cursor, p)| (cursor, (p.texture(), p.width, p.height)))
-            .collect();
-        Self { frames }
-    }
-
-    /// The texture and its pixel size for `player`'s [`drawn_cell`]. `None`
-    /// for an empty atlas, or a player in no catalogued sequence.
-    pub fn texture(&self, player: &Player) -> Option<(&macroquad::texture::Texture2D, u16, u16)> {
-        let cell = drawn_cell(player, |c| self.frames.contains_key(&c));
-        self.frames.get(&cell).map(|(t, w, h)| (t, *w, *h))
-    }
-}
-
-/// The six [`TileShape`] icons, built once into GPU textures. Cheap to clone
-/// into a `MatchState` -- `macroquad::texture::Texture2D` is `Arc`-backed
-/// internally, same reasoning `audio::Sfx`'s doc gives for `Sound`.
-/// [`TileAtlas::default`] (no textures) is for `#[cfg(test)]` only.
-#[derive(Clone, Default)]
-pub struct TileAtlas {
-    textures: Option<[macroquad::texture::Texture2D; 6]>,
-}
-
-impl TileAtlas {
-    /// Upload `art`'s icons. Needs a graphics context.
     pub fn load(art: &Art) -> Self {
         Self {
-            textures: Some(art.tiles.each_ref().map(Picture::texture)),
+            frames: Rc::new(art.sprites.clone()),
         }
     }
 
-    /// The texture for `shape`, if the atlas loaded.
-    pub fn texture(&self, shape: TileShape) -> Option<&macroquad::texture::Texture2D> {
-        self.textures.as_ref().map(|t| &t[shape.index()])
+    /// The picture of `player`'s [`drawn_cell`]. `None` for an empty atlas,
+    /// or a player in no catalogued sequence.
+    pub fn picture(&self, player: &Player) -> Option<&Picture> {
+        let cell = drawn_cell(player, |c| self.frames.contains_key(&c));
+        self.frames.get(&cell)
+    }
+}
+
+/// The six [`TileShape`] icons. [`TileAtlas::default`] (none) is for
+/// `#[cfg(test)]` only.
+#[derive(Clone, Default)]
+pub struct TileAtlas {
+    icons: Option<Rc<[Picture; 6]>>,
+}
+
+impl TileAtlas {
+    pub fn load(art: &Art) -> Self {
+        Self {
+            icons: Some(Rc::new(art.tiles.clone())),
+        }
+    }
+
+    /// The picture for `shape`, if the atlas loaded.
+    pub fn picture(&self, shape: TileShape) -> Option<&Picture> {
+        self.icons.as_ref().map(|t| &t[shape.index()])
     }
 }
 
@@ -658,8 +617,8 @@ mod tests {
     }
 
     #[test]
-    fn sprite_atlas_default_has_no_textures() {
-        assert_eq!(SpriteAtlas::default().texture(&Player::default()), None);
+    fn sprite_atlas_default_has_no_pictures() {
+        assert_eq!(SpriteAtlas::default().picture(&Player::default()), None);
     }
 
     fn tracked_image() -> DiskImage {
@@ -678,7 +637,13 @@ mod tests {
         let art = Art::decode(&tracked_image()).expect("every picture decodes");
         let idle = &art.sprites[&0x2c78];
         assert_eq!((idle.width, idle.height), (32, 48));
-        assert_eq!(idle.rgba.chunks(4).filter(|p| p[3] != 0).count(), 453);
+        assert_eq!(
+            idle.indices
+                .iter()
+                .filter(|&&i| i != SPRITE_TRANSPARENT)
+                .count(),
+            453
+        );
         assert_eq!(art.tiles.len(), 6);
     }
 

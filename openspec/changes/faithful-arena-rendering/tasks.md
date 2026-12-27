@@ -14,9 +14,9 @@ Implements: rendering / "Native picture presentation"; rendering / "Arena backdr
 Depends on: 1
 Validation: `mise run app-check`; screenshot under Xvfb
 
-- [ ] 2.1 Measure the palette sequence over consecutive frames and the backdrop in memory for each reachable opponent
-- [ ] 2.2 Compose 320x200 with integer scaling and no interpolation
-- [ ] 2.3 Draw the backdrop and apply the palette bands, cycling and fades; bands equal the fixtures
+- [x] 2.1 Measure the palette sequence over consecutive frames and the backdrop in memory for each reachable opponent
+- [x] 2.2 Compose 320x200 with integer scaling and no interpolation
+- [x] 2.3 Draw the backdrop and apply the palette bands, cycling and fades; bands equal the fixtures
 
 ## 3. Projection and players
 

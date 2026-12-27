@@ -25,22 +25,30 @@ Evidence: code-read - 160-byte lines, buffer swap at $9700-$9712
 - **THEN** the picture is shown at three times its size, centred, with plain borders
 
 ### Requirement: Arena backdrop
-Behind the court the game SHALL show the original's backdrop picture for the current match, pixel for pixel.
+Behind the court the game SHALL show the backdrop picture the original loads for the opponent's number, pixel for pixel: numbers 1 to 15 take the pictures 01, 02, 03, 04 in turn and the training opponents (16 to 18) take picture 01.
 
-Evidence: measured - DECOR03 palette and rows at $156FC in a challenge match; selection rule unknown
+Evidence: measured - table $67a6 and loader $154dc; Hatari, tests/fixtures/backdrops.ndjson
 
 #### Scenario: Which backdrop
-- **WHEN** matches against different opponents are recorded in the original
-- **THEN** the backdrop in memory is committed as a fixture and this requirement is revised to state the selection rule
+- **WHEN** a match against a given opponent number is shown
+- **THEN** the picture loaded is the one the original loads for that number
+
+#### Scenario: A reference match
+- **WHEN** the recreation renders the state of a reference frame
+- **THEN** every pixel the original draws nothing over equals the reference
 
 ### Requirement: Palette splits and cycling
-The colours SHALL change within a frame at the original's lines and between frames with the original's sequence, including the fades it performs.
+In a match the colours SHALL change within a frame at lines 40 and 125 as the original's do, and SHALL NOT change from frame to frame. At a match's opening the colours SHALL fade in from black, one level per gun every third display frame, with no split.
 
-Evidence: code-read - VBL $8198, Timer B $8320/$8362, fade $8250-$82F0
+Evidence: measured - VBL $8198, Timer B $8320/$8362 (Hatari screenshot); fade $8250-$82f2 (oracle, tests/fixtures/palette_fade.ndjson); no cycling over 1445 frames (tests/fixtures/palette_sequence.ndjson); the opening's fade is code-read ($12142)
 
 #### Scenario: Top band
 - **WHEN** a match frame is shown
 - **THEN** the top band and the court below it use their own colours for the same indices, as in the reference
+
+#### Scenario: A match opens
+- **WHEN** a match is started
+- **THEN** its picture brightens from black in the original's steps, and the game starts once the fade has ended
 
 ### Requirement: Original projection
 Players, discs and effects SHALL appear at the screen position and size the original derives from their three world coordinates.
