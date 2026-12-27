@@ -120,3 +120,24 @@ Detail and method: `reports/main-loop-pacing.md`.
   0..256, 21 reach game over (25 before this group, with the app's own
   generator). The old test passed because start value 0 happened to be one of
   them; it now asks for one of the first 64. Not a measurement of the original.
+
+## Findings (group 4)
+
+- `tracecheck --computed-opponent` compares `$6da1` per pass and `$6c5d` per
+  frame (the traces sample the generator once per frame, not per pass).
+- The latched plan (`$6dac`, `$6dfc`, `$6e00`) has no trace column, and both
+  gated traces start in a manoeuvre. It comes from `<trace>.ai.json`:
+  measured from the seed for `match_idle`; **fitted** for `bonus_code1`, whose
+  seed no longer exists (its `Hold($84)` count is read off rows 1..16, so those
+  rows do not test the computation).
+- First divergence, both traces: the random value, at the bonus gate's first
+  fire (`match_idle` row 17, `bonus_code1` row 7). The oracle's `--watch` on
+  `match_idle`'s seed shows `$9d2c` writing `$6c5d` after the AI's draws of
+  that frame, and `$9afa` too at the second fire. Matched: 16 and 6 ticks.
+  `match_idle`'s bonus placement (row 37) is the second fire, not the first.
+- With `$6c5d` resynced from the trace (`--resync rng`), `match_idle` matches
+  36 ticks and stops at the placement (`tiles[4].hp`, bonus not modelled).
+- **Unexplained:** `bonus_code1` resynced matches 20 ticks. At row 21 the ST
+  presses `$84` and the simulation `$81`: the plan compiled at row 18 throws
+  straight where the ST's throws left. The draws of rows 17 and 18 agree and
+  every compared row before 21 agrees. Not measured further.

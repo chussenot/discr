@@ -1,0 +1,268 @@
+//! `tracecheck --computed-opponent`: player 2's joystick byte and the random
+//! generator (ST `$6c5d`) are computed by the simulation and compared with the
+//! recording instead of being fed from it.
+//!
+//! # What is compared
+//!
+//! * `opponent.pass[k]`: the byte `$d2cc` leaves in `$6da1` in pass `k` of the
+//!   frame, against the trace's `pass_ai[k]`.
+//! * `rng`: `$6c5d` at the sample, against `rng_6c5d`. The traces sample it
+//!   once per frame, not once per pass.
+//!
+//! # What is taken from the recording, once, to start
+//!
+//! The first row's `rng_6c5d`, `$6da1` (for the fire edge), latch (`latch_id`,
+//! `latch_prio`), `opp_6c60` and `$6d2b` (`end_flags`). The latched plan
+//! (`$6dac`, its cursor and the watched disc) has no trace column: a trace that
+//! starts in a manoeuvre needs it in a file beside it, `<trace>.ai.json`, whose
+//! `source` says where each value came from.
+//!
+//! Nothing here reads the recording's opponent bytes or random values to drive
+//! the simulation after that.
+
+use std::path::Path;
+
+use disc_core::ai::{Latch, PLAN_LEN, Step};
+use disc_core::{GameState, Input, Opponent};
+use serde::Deserialize;
+
+use super::Check;
+
+/// The columns of a trace row that only this mode reads.
+#[derive(Deserialize)]
+struct Row {
+    #[serde(default)]
+    rng_6c5d: Option<u8>,
+    #[serde(default)]
+    ai_6da1: u8,
+    #[serde(default)]
+    pass_ai: Vec<u8>,
+    #[serde(default)]
+    latch_id: Option<u32>,
+    #[serde(default)]
+    latch_prio: u8,
+    /// `$6c60`. Only the match traces carry it.
+    #[serde(default)]
+    opp_6c60: Option<u8>,
+    /// `+$0b`..`+$0d` of each player. Only the match traces carry it.
+    #[serde(default)]
+    end_flags: Option<[[u8; 3]; 2]>,
+}
+
+/// `<trace>.ai.json`: the part of the opponent's state at the first row that
+/// the trace has no column for.
+#[derive(Deserialize)]
+struct Sidecar {
+    /// The opponent number, for a trace with no `opp_6c60` column.
+    #[serde(default)]
+    opponent: Option<u8>,
+    /// `$6dac` from the cursor's plan start; missing steps are [`Step::End`].
+    plan: Vec<Step>,
+    /// `$6dfc` as a step index into `plan`.
+    #[serde(default)]
+    at: usize,
+    /// `$6e00` as a disc slot.
+    #[serde(default)]
+    watched: Option<usize>,
+}
+
+pub struct Computed {
+    rows: Vec<Row>,
+    start: Opponent,
+}
+
+/// `$6da6`'s identity routine, as [`Latch`].
+fn latch(id: u32) -> Result<Option<Latch>, String> {
+    Ok(match id {
+        0 => None,
+        0xe222 => Some(Latch::Strike),
+        0xe244 => Some(Latch::Shadow),
+        0xe274 => Some(Latch::Throw),
+        0xe290 => Some(Latch::Move),
+        other => return Err(format!("unknown latch identity ${other:x}")),
+    })
+}
+
+impl Computed {
+    /// Read the mode's columns from the trace `text`, and the sidecar next to
+    /// `path` if there is one.
+    pub fn load(path: &Path, text: &str) -> Result<Self, String> {
+        let rows: Vec<Row> = text
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| serde_json::from_str(l).map_err(|e| format!("{}: {e}", path.display())))
+            .collect::<Result<_, _>>()?;
+        let first = rows.first().ok_or("empty trace")?;
+        if rows.iter().any(|r| r.rng_6c5d.is_none()) {
+            return Err(format!(
+                "{}: --computed-opponent needs the rng_6c5d column",
+                path.display()
+            ));
+        }
+        let id = first
+            .latch_id
+            .ok_or("--computed-opponent needs the latch_id column")?;
+
+        let file = path.with_extension("ai.json");
+        let sidecar: Option<Sidecar> = match std::fs::read_to_string(&file) {
+            Ok(s) => {
+                Some(serde_json::from_str(&s).map_err(|e| format!("{}: {e}", file.display()))?)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(format!("{}: {e}", file.display())),
+        };
+        let number = first
+            .opp_6c60
+            .or_else(|| sidecar.as_ref().and_then(|s| s.opponent))
+            .ok_or_else(|| {
+                format!(
+                    "no opp_6c60 column and no \"opponent\" in {}",
+                    file.display()
+                )
+            })?;
+
+        let mut start = Opponent::new(number);
+        start.stick = first.ai_6da1;
+        start.in_play = first.end_flags.is_none_or(|f| f[1][0] & 0x80 != 0);
+        if let Some(latch) = latch(id)? {
+            let s = sidecar.ok_or_else(|| {
+                format!(
+                    "the trace starts in a manoeuvre (latch ${id:x}) and {} \
+                     does not give its plan",
+                    file.display()
+                )
+            })?;
+            if s.plan.len() > PLAN_LEN {
+                return Err(format!("{}: plan longer than {PLAN_LEN}", file.display()));
+            }
+            start.ai.latch = Some((latch, first.latch_prio));
+            start.ai.plan[..s.plan.len()].copy_from_slice(&s.plan);
+            start.ai.at = s.at;
+            start.ai.watched = s.watched;
+        }
+        Ok(Computed { rows, start })
+    }
+
+    /// Hand the opponent and the generator to the simulation.
+    pub fn seed(&self, state: &mut GameState) {
+        state.rng = self.rows[0].rng_6c5d.unwrap_or_default();
+        state.opponent = Some(self.start);
+    }
+
+    /// The comparisons for the frame that row `n` records. `before` is the
+    /// state that frame started from, `passes` what it was driven with and
+    /// `after` what it produced.
+    ///
+    /// The simulation only shows the last pass's byte, so earlier passes are
+    /// read off a copy that runs that far and no further.
+    pub fn checks(
+        &self,
+        n: usize,
+        before: &GameState,
+        passes: &[[Input; 2]],
+        after: &GameState,
+    ) -> Vec<Check> {
+        let row = &self.rows[n];
+        let mut v: Vec<Check> = (0..passes.len())
+            .filter_map(|k| {
+                let expected = *row.pass_ai.get(k)?;
+                let got = if k + 1 == passes.len() {
+                    after.opponent?.stick
+                } else {
+                    let mut probe = before.clone();
+                    probe.tick_frame(&passes[..=k], 0);
+                    probe.opponent?.stick
+                };
+                Some(Check {
+                    field: format!("opponent.pass[{k}]"),
+                    expected: expected.into(),
+                    got: got.into(),
+                })
+            })
+            .collect();
+        v.push(Check {
+            field: "rng".into(),
+            expected: row.rng_6c5d.unwrap_or_default().into(),
+            got: after.rng.into(),
+        });
+        v
+    }
+
+    /// `--resync rng`: take `$6c5d` from row `n`, so that draws by parts of the
+    /// game the simulation does not have (the bonus mint) do not end the run.
+    /// The opponent's bytes are still computed.
+    pub fn resync_rng(&self, n: usize, state: &mut GameState) {
+        state.rng = self.rows[n].rng_6c5d.unwrap_or(state.rng);
+    }
+
+    /// The latched manoeuvre on both sides at row `n`, for a divergence report.
+    pub fn context(&self, n: usize, after: &GameState) -> String {
+        let row = &self.rows[n];
+        let got = after
+            .opponent
+            .and_then(|o| o.ai.latch)
+            .map_or("none".into(), |(l, p)| format!("{l:?}/{p}"));
+        let want = match latch(row.latch_id.unwrap_or(0)) {
+            Ok(Some(l)) => format!("{l:?}/{}", row.latch_prio),
+            _ => "none".into(),
+        };
+        format!(
+            "latch at this frame: the ST {want}, disc-core {got}; $6c5d: the ST {}, disc-core {}",
+            row.rng_6c5d.unwrap_or_default(),
+            after.rng
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Computed;
+    use crate::{Frame, drive, feed_disc_inputs, seed_from};
+    use disc_core::GameState;
+    use std::path::Path;
+
+    const PATH: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/match_idle.ndjson"
+    );
+
+    fn replay(text: &str, ticks: usize) -> GameState {
+        let frames: Vec<Frame> = text
+            .lines()
+            .take(ticks + 1)
+            .map(|l| serde_json::from_str(l).expect("fixture line"))
+            .collect();
+        let mut state = seed_from(&frames);
+        Computed::load(Path::new(PATH), text)
+            .expect("mode loads")
+            .seed(&mut state);
+        let mut bytes = (frames[0].joy_6c58, frames[0].ai_6da1);
+        for w in frames.windows(2) {
+            feed_disc_inputs(&mut state, &w[0].seed());
+            drive(&mut state, &w[1], false, &mut bytes).expect("pacing");
+        }
+        state
+    }
+
+    /// reference-validation, "Computed opponent": past the first row, what the
+    /// recording holds for the opponent and the generator changes nothing.
+    #[test]
+    fn the_recorded_opponent_bytes_are_never_read() {
+        let text = std::fs::read_to_string(PATH).expect("fixture");
+        let spoiled: Vec<String> = text
+            .lines()
+            .enumerate()
+            .map(|(i, l)| {
+                let mut row: serde_json::Value = serde_json::from_str(l).expect("json");
+                if i > 0 {
+                    let n = row["pass_ai"].as_array().expect("pass_ai").len();
+                    row["pass_ai"] = vec![0x8a; n].into();
+                    row["ai_6da1"] = 0x8a.into();
+                    row["rng_6c5d"] = 1.into();
+                }
+                row.to_string()
+            })
+            .collect();
+        assert_eq!(replay(&text, 100), replay(&spoiled.join("\n"), 100));
+    }
+}

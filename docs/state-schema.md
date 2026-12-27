@@ -304,8 +304,18 @@ Why each waiver or exclusion:
   In play the simulation runs the policy itself: `GameState::rng` is `$6c5d`,
   `GameState::opponent` holds the latch and plan (`$6da6`, `$6daa`, `$6dac`,
   `$6dfc`, `$6e00`), the byte `$6da1`, and bit 7 of `$6d2b` as `in_play`.
-  A replay holds no opponent and keeps feeding `$6da1`, so none of these is
-  compared yet (OpenSpec `main-loop-pacing` group 4).
+  A replay holds no opponent by default and keeps feeding `$6da1`.
+  `tracecheck --computed-opponent` hands it one instead and compares, beside
+  the rows above, `$6da1` per pass (`opponent.pass[k]` against `pass_ai[k]`)
+  and `$6c5d` per frame (`rng` against `rng_6c5d`). From the first row it takes
+  `rng_6c5d`, `$6da1`, `latch_id`, `latch_prio`, `opp_6c60` and `$6d2b`; the
+  plan, its cursor and the watched disc have no column and come from
+  `<trace>.ai.json`. `--resync rng` takes `$6c5d` from each row instead, past
+  draws by parts of the game that are not simulated (the bonus gate, `$9d2c`,
+  `$9afa`). The latch is shown in a divergence report, not compared.
+  Still fed in that mode: `$6c58`, the loop timing (`outer`, unless
+  `--own-pacing`), `player+$12`/`$6e`/`$70`, `disc+$11`, the seed state from the
+  first rows, and `$6c5d` under `--resync rng`.
   Note the timing, because a replay gets it wrong by default: `$6da1` is written
   and consumed inside one VBL (`$10ec6` then `$10ece`), so the byte a tick uses
   is the one visible at the *next* sampling point, not the current one.

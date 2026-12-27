@@ -71,3 +71,24 @@ provenance), idle CHALLENGE round, both from one Hatari-captured seed.
 
 Not measured: a match with joystick input on Hatari (host-timed input does not
 reproduce), a second TOS, and iterations longer than two frames.
+
+## 4. Replay with a computed opponent (group 4)
+
+`tracecheck <trace> --computed-opponent [--resync rng] [--own-pacing]`.
+
+| trace | computed | `$6c5d` resynced |
+|---|---|---|
+| `match_idle` | 16, `rng` at row 17 (bonus gate) | 36, `tiles[4].hp` at row 37 (bonus placed) |
+| `bonus_code1` | 6, `rng` at row 7 (bonus gate) | 20, `opponent.pass[0]` at row 21 (unexplained) |
+
+`--own-pacing` gives the same numbers on both.
+
+Draw order, from the oracle on `match_idle`'s seed:
+
+    ./oracle/disc-oracle --seed seeds/match_challenge.seed --frames 40 \
+        --trace /tmp/t.ndjson --watch 0x6c5d 0x6c5e
+
+Every write is `$d302` (the AI) except `$9d2c` at the end of watch frame 16 and
+`$9d2c`, `$9afa` at the end of watch frame 36: the bonus gate draws after the
+opponent, every 20 frames. So no computed replay with a live gate passes 20
+ticks on the generator until the roll is modelled (OpenSpec `bonus-system`).

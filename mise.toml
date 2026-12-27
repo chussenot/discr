@@ -221,6 +221,19 @@ BONUS_CODE1 = "tests/fixtures/bonus_code1.ndjson"
 BONUS_CODE1_MIN_AGREE = "46"
 BONUS_CODE1_FULL_MIN_AGREE = "46"
 
+# The idle full match (tests/fixtures/match_idle.provenance.md) and BONUS_CODE1
+# with the opponent and $6c5d COMPUTED (main-loop-pacing group 4). Both stop at
+# the first draw the bonus gate makes, every 20 frames ($9d2c), which nothing
+# models. The second number of each pair takes $6c5d from the trace after each
+# frame (--resync rng), so it measures the opponent's bytes past those draws:
+# match_idle then stops at the bonus placed on frame 37, bonus_code1 at an
+# unexplained aim on frame 21.
+MATCH_IDLE = "tests/fixtures/match_idle.ndjson"
+MATCH_IDLE_COMPUTED_MIN_AGREE = "16"
+MATCH_IDLE_DRAWS_MIN_AGREE = "36"
+BONUS_CODE1_COMPUTED_MIN_AGREE = "6"
+BONUS_CODE1_DRAWS_MIN_AGREE = "20"
+
 # The repository's first three commits predate conventional commits (`bd init`
 # is not one of them), so cog is pointed at the range after them rather than
 # being told to ignore a rule. Everything since is compliant.
@@ -305,6 +318,11 @@ run = [
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_stumble_left.ndjson --min-agree 74",
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_stumble_right.ndjson --min-agree 59",
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_wall.ndjson --min-agree 239",
+  "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_IDLE --computed-opponent --min-agree $MATCH_IDLE_COMPUTED_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_IDLE --computed-opponent --resync rng --min-agree $MATCH_IDLE_DRAWS_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_IDLE --computed-opponent --own-pacing --resync rng --min-agree $MATCH_IDLE_DRAWS_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $BONUS_CODE1 --computed-opponent --min-agree $BONUS_CODE1_COMPUTED_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $BONUS_CODE1 --computed-opponent --resync rng --min-agree $BONUS_CODE1_DRAWS_MIN_AGREE",
 ]
 
 [tasks.tracecheck]

@@ -28,3 +28,14 @@ What it shows (frame = the trace row; a write on frame N shows in row N+1):
 | 926 | `in_match` (`$6c4a`) cleared (`$97f4`) |
 
 The file is 1.9 MB: every row is needed to replay it, so it is not thinned.
+
+## match_idle.ai.json
+
+The opponent's plan at row 0, which has no column, for `tracecheck
+--computed-opponent`. Read from this trace's own seed: at `$6dac` the steps
+`$e30a (60,54)` (walk) and `$e2b2` (wait), the cursor `$6dfc` = `$6dac`, the
+watched disc `$6e00` = `$6e3e` (slot 0). The latch (`$e244`, priority 12) is in
+the trace.
+
+Gated: 16 ticks computed (stops at the bonus gate's draw, row 17), 36 with
+`--resync rng` (stops at the bonus placed, row 37).

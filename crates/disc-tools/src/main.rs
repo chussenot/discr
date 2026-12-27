@@ -37,6 +37,12 @@
 //! ticks, still printing the divergence -- the same idiom
 //! `scripts/oracle_diff.py` uses for the oracle's 275-frame boundary.
 //!
+//! # `--computed-opponent`
+//!
+//! By default player 2's joystick is the recording's `$6da1`. With this flag
+//! the simulation runs `$d2cc` itself and draws from its own `$6c5d`, and both
+//! are compared instead: see [`computed`].
+//!
 //! # Input decoding (ST `$6c58`)
 //!
 //! Direction bits are levels -- `$01` up, `$02` down, `$04` left, `$08` right.
@@ -47,6 +53,8 @@
 //! Player 2 is waived (`discr-b6x`): `disc-core` takes both players' input from its
 //! caller and the trace carries no `$6c59`, so p2 is driven with no input and
 //! a p2-only divergence is expected rather than a bug.
+
+mod computed;
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -160,6 +168,11 @@ struct Cli {
     /// column declares which frames start an iteration.
     #[arg(long)]
     own_pacing: bool,
+    /// Compute player 2's joystick byte and the random generator instead of
+    /// taking them from the trace, and compare both. Needs `rng_6c5d` and
+    /// `latch_id`, and `<trace>.ai.json` when the trace starts in a manoeuvre.
+    #[arg(long)]
+    computed_opponent: bool,
     /// Stop after this many ticks instead of running the whole trace.
     #[arg(long, value_name = "N")]
     frames: Option<usize>,
@@ -681,8 +694,8 @@ fn seed_from(frames: &[Frame]) -> GameState {
     st
 }
 
-/// Drive the frame that produces `expected`, returning the first pass's input
-/// (if a pass ran). `prev` holds the last consumed `$6c58`/`$6da1` bytes, which
+/// Drive the frame that produces `expected`, returning what each of its passes
+/// was given. `prev` holds the last consumed `$6c58`/`$6da1` bytes, which
 /// fire edges are computed against.
 ///
 /// Recorded timing declares which frames start a loop iteration (`outer`) and
@@ -693,7 +706,7 @@ fn drive(
     expected: &Frame,
     own_pacing: bool,
     prev: &mut (u8, u8),
-) -> Result<Option<[Input; 2]>, String> {
+) -> Result<Vec<[Input; 2]>, String> {
     let n = if own_pacing {
         // A fresh or unloaded loop; never anything else on this path.
         state.passes_due()
@@ -718,7 +731,7 @@ fn drive(
         state.tick_timed(expected.outer != 0, |k| passes[k]);
     }
     *prev = expected.last_bytes(n, prev.0, prev.1);
-    Ok(passes.first().copied())
+    Ok(passes)
 }
 
 // ---------------------------------------------------------------------------
@@ -1228,8 +1241,21 @@ fn run(cli: &Cli) -> Result<bool, String> {
         first.frame, first.vbl_6ab4
     );
 
+    let opponent = cli
+        .computed_opponent
+        .then(|| computed::Computed::load(&cli.trace, &text))
+        .transpose()?;
+    if opponent.is_some() {
+        println!(
+            "  opponent: COMPUTED -- player 2's byte and $6c5d are compared, not fed; the\n            first row and <trace>.ai.json supply the starting state only"
+        );
+    }
+
     let skip = |field: &str| cli.waiver(field).is_some();
     let mut state = seed_from(&frames);
+    if let Some(o) = &opponent {
+        o.seed(&mut state);
+    }
     if cli.own_pacing {
         state.loop_frames = 0;
     }
@@ -1255,14 +1281,35 @@ fn run(cli: &Cli) -> Result<bool, String> {
         // The passes belong to the tick that PRODUCES the next sample, so they
         // come from the frame being predicted. The divergence report quotes one
         // input; the first pass's is the one a reader wants.
-        let input = drive(&mut state, expected, cli.own_pacing, &mut bytes)?
-            .map_or_else(Input::default, |p| p[0]);
+        let before = opponent.is_some().then(|| state.clone());
+        let passes = drive(&mut state, expected, cli.own_pacing, &mut bytes)?;
+        let input = passes.first().map_or_else(Input::default, |p| p[0]);
+        // Before the resync, so that the pass bytes come from the same run.
+        let mut cs = match (&opponent, &before) {
+            (Some(o), Some(before)) => o.checks(tick + 1, before, &passes, &state),
+            _ => Vec::new(),
+        };
         resync(&mut state, &expected.seed(), &skip);
+        if let Some(o) = &opponent
+            && skip("rng")
+        {
+            o.resync_rng(tick + 1, &mut state);
+            cs.retain(|c| c.field != "rng");
+        }
+        cs.extend(checks(expected, &state));
 
-        let cs = checks(expected, &state);
         if let Some(r) = report(prev, expected, input, &cs) {
             let matched = expected.frame.saturating_sub(first.frame + 1) as usize;
             print!("\n{r}");
+            if let Some(o) = &opponent {
+                let differ: Vec<&str> = cs
+                    .iter()
+                    .filter(|c| c.expected != c.got)
+                    .map(|c| c.field.as_str())
+                    .collect();
+                println!("\n  differing {}", differ.join(", "));
+                println!("  {}", o.context(tick + 1, &state));
+            }
             println!("\n{matched} tick(s) matched before this one.");
             return Ok(gated(cli.min_agree, matched));
         }

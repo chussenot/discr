@@ -33,6 +33,6 @@ Implements: reference-validation / "Replay with a computed opponent"; "Replay wi
 Depends on: 3; round-rules#1
 Validation: `mise run core-check`
 
-- [ ] 4.1 Computed-opponent flag comparing opponent byte and random value per pass.
-- [ ] 4.2 Gate it on the full-match trace and `bonus_code1.ndjson` at the frame reached; record the first divergence and its cause.
-- [ ] 4.3 Update `docs/state-schema.md` and the notes; close discr-ovl.7 with what remains fed.
+- [x] 4.1 Computed-opponent flag comparing opponent byte and random value per pass.
+- [x] 4.2 Gate it on the full-match trace and `bonus_code1.ndjson` at the frame reached; record the first divergence and its cause.
+- [x] 4.3 Update `docs/state-schema.md` and the notes; close discr-ovl.7 with what remains fed. (Docs done; closing the bead is left to the coordinator, with the fed list in `docs/state-schema.md`.)

@@ -127,3 +127,16 @@ limitation every other fixture already waives around). Recorded honestly
 not added to `core-check`'s fixed ten-invocation gate list -- this fixture's
 job is the RNG stream and the code-1 measurement above, not a new
 simulation-fidelity high-water mark.
+
+## bonus_code1.ai.json
+
+The opponent's plan at row 0 for `tracecheck --computed-opponent`. **Fitted,
+not measured**: the seed of this trace no longer exists. Row 0 holds latch
+`$e274` and `$6da1` = `$84`; the throw press is `Hold($84, 25)`, and the 16
+passes left are read off rows 1..16 of the trace. Those rows therefore do not
+test the computation. The opponent, 15, is assumed from the seed recipe; the
+generator agreeing on rows 1..6 and, resynced, on the draws of later rows is
+consistent with it.
+
+Gated: 6 ticks computed (stops at the bonus gate's draw, row 7), 20 with
+`--resync rng` (row 21, unexplained; `main-loop-pacing` design, Findings).
