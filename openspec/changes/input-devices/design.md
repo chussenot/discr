@@ -117,8 +117,10 @@ Measured on the oracle only, with poked two-player states; see
   again. A report with two bits is two steps (up, down, left, right, fire), so
   "at most one step per report" holds only per direction; the spec now says so.
   A row of buttons leaves up and down in the byte.
-* The second selection reads `$6c59` with the same loops (`A2`, code-read
-  `$8fde`, `$9016`); not recorded here.
+* The second selection reads `$6c59` with the same loops (`$8fde`, `$9016`).
+  Measured on Hatari with a second emulated joystick
+  (`menu_reports_port0.ndjson`): the grid and the rating question step as
+  port 1's pages do, and port 1 does nothing there.
 * A result screen only tests fire on either port (`btst #7`, `$9514`,
   code-read) and clears nothing.
 * In `disc-app` the menus read the two ports through `controls::Controllers`

@@ -81,6 +81,11 @@ fn ranked(player: u8, career: &Career, cursor: Option<usize>) -> Vec<Entry> {
 pub fn menu_text(menu: &Menu, career: &Career) -> MenuText {
     let cursor = menu.cursor();
     match menu.page() {
+        // The original's seven credit cards are not decoded yet.
+        Page::Credits => MenuText {
+            prompt: Some("DISC  (c) 1990 LORICIEL   press fire"),
+            ..MenuText::default()
+        },
         Page::PlayerCount => MenuText {
             buttons: vec![
                 button("ONE PLAYER", 0, cursor, true),
@@ -221,6 +226,7 @@ pub fn banner(record: &MatchRecord, step: &Step, series: Option<&Series>) -> Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use disc_core::career::MatchResult;
 
     fn chosen(entries: &[Entry]) -> Vec<&str> {
         entries
@@ -271,6 +277,68 @@ mod tests {
             assert_eq!(
                 banner(&record, &end, Some(&series)),
                 format!("MACDO WINS  ZAPPY 10-5 MACDO   {name} WINS THE SERIES   space: menu")
+            );
+        }
+    }
+
+    /// `screens_two_players`: whom the original's screen shows after each
+    /// series, a level one abandoned included (**ST bug**: the second player).
+    /// A screen is one player's if it is the picture of a series that player
+    /// won outright, 2-0.
+    #[test]
+    fn the_series_winner_shown_is_the_originals() {
+        const TWO: &str = include_str!("../../../tests/fixtures/screens_two_players.ndjson");
+        let screen = |tag: &str| {
+            TWO.lines()
+                .map(|l| serde_json::from_str::<serde_json::Value>(l).expect("json"))
+                .find(|r| r["tag"] == tag)
+                .unwrap_or_else(|| panic!("no record {tag}"))["screen"]
+                .clone()
+        };
+        let (macdo, yeye) = (screen("two_result"), screen("two_second_result"));
+        assert_ne!(macdo, yeye);
+        // The winners (0 MACDO, 1 YEYE) of each recorded series, abandoned
+        // where neither leads by two.
+        for (tag, order) in [
+            ("two_result", &[0, 0][..]),
+            ("two_split_result", &[0, 1, 0, 0]),
+            ("two_abandon_result", &[0]),
+            ("two_second_result", &[1, 1]),
+            ("two_nil_result", &[]),
+            ("two_level_result", &[0, 1]),
+        ] {
+            let mut career = Career::default();
+            let mut rng = 0;
+            career
+                .start_two_players(0, 1, &mut rng, 1)
+                .expect("a series");
+            let finish = |career: &mut Career, winner: Option<usize>| {
+                let game = career.game.expect("the series goes on");
+                let result = MatchResult {
+                    won: winner.is_some_and(|w| game.seats[0] == w as u8),
+                    abandoned: winner.is_none(),
+                    ..MatchResult::default()
+                };
+                career.finish(result, &mut 0, 1)
+            };
+            let mut step = Step::default();
+            for &winner in order {
+                step = finish(&mut career, Some(winner));
+            }
+            if step.screen.is_none() {
+                step = finish(&mut career, None);
+            }
+            let series = Series {
+                sides: [0, 1],
+                starters: [0, 1],
+            };
+            let text = banner(&MatchRecord::default(), &step, Some(&series));
+            let shown = screen(tag);
+            let name = if shown == macdo { "MACDO" } else { "YEYE" };
+            assert!(shown == macdo || shown == yeye, "{tag}");
+            assert!(
+                text.contains(&format!("{name} WINS THE SERIES")),
+                "{tag}: {text}"
             );
         }
     }

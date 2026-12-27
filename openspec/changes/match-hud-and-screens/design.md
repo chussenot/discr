@@ -122,6 +122,14 @@ Records: `tests/fixtures/hud_frames.ndjson`; the code is `disc-app/src/status.rs
   the title goes straight to the menu.
 - The opening is silent until original-audio group 5.
 
+## Findings (hatari2: endings)
+
+`results_hatari.ndjson` (Hatari, poked endings) measures what group 3 had read
+in the code only: a win not by time-up gives 1/4 of the opponent's points and a
+knock-out or fall loss costs 1/8 of one's own, against 1/8 and 1/4 by time-up;
+a championship loss costs nothing. If both floors go at once the first side
+wins. `disc_core::career` already did all of this; nothing changed.
+
 ## Open Questions
 
 - Owner: include `DISC.PCH` (not original)? Offer any non-original keys (for example Esc

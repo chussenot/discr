@@ -140,8 +140,10 @@ Fixtures `tests/fixtures/modes{,_training}.ndjson`. Oracle only. The `$116ac`,
 * The result line and the key help name characters: the sides are exchanged
   after every match, so "player 1" means nothing there. TWO PLAYERS is offered
   (group 4's note that it is not is out of date).
-* Not compared with Hatari here: the result screen itself is
-  `match-hud-and-screens`'.
+* The winner shown was then compared with Hatari (hatari2,
+  `screens_two_players`, six series): a series led by the second player shows
+  them, and one abandoned level, at 0-0 and at 1-1, shows the second player
+  too. The **ST bug** is the original's.
 
 ## Findings (task group 4)
 
@@ -161,14 +163,16 @@ the menus" and the order of the ranked list.
 - After a one player game the game types return with TRAINING highlighted;
   after two players the credits and the player count.
 - The faces and the grid carry rank titles (`$11e68`, table `$11e9a`: the
-  strength thresholds), no numbers. Only NOVICE and APPRENTICE were seen. The
-  text menus show the rating number instead.
+  strength thresholds), no numbers. All eight were seen on versus screens: 0
+  NOVICE, 256 APPRENTICE, 512 DISCIPLE, 1024 INITIATED, 2048 VETERAN, 4096
+  CHAMPION, 8192 MASTER, 16384 GREAT GUIDE (read from the pictures; the
+  fixtures hold their hashes). The text menus show the rating number instead.
 - The front end (`disc-app/src/menu.rs`, pure; `menu_view.rs` draws) shows TWO
   PLAYERS and does not let it be chosen: there is no second input device
   (input-devices#5) and no exchange of sides (group 6). The two player path of
   the menus is built and tested; group 6 turns it on.
-- The credits screen the original shows between these menus is left to
-  `match-hud-and-screens`.
+- The credits cards the original shows between these menus are left to
+  `match-hud-and-screens`; the step through them is kept (Findings, hatari2).
 
 ## Findings (task group 5)
 
@@ -190,6 +194,19 @@ Fixtures `training_stage{1,2,3}.ndjson` (oracle, whole stages) and
   the far edge (state 24) diverged, the original pushing them over it (`$105a4`
   to state 31). The back-edge fall added by `original-audio` closes it; that
   session then replays in full.
+
+## Findings (hatari2: the menus against the fixtures)
+
+- The menu tests read `screens_*.ndjson`; the rules that still rest on code
+  reading are listed in `disc-app/src/menu.rs`.
+- **Corrected**: the front end went from Escape on the game types, and from the
+  end of a two player series, straight to the player count. The original shows
+  the credits first (`credits_from_modes*`, `two_credits*`), left by fire or a
+  key. `menu::Page::Credits` is that step, with a line of text for the cards.
+  It also follows the title at the start.
+- Checked and unchanged: a tournament is four matches, a level score at time-up
+  goes on (`drawn_still_playing`), and abandoning goes to the game types with
+  one player (`modes_after_abandon`) and to the winner's screen with two.
 
 ## Risks / Trade-offs
 

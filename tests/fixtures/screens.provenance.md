@@ -66,9 +66,8 @@ two turns of a loop.
 | pause | `$6c57` at `$969e` | freezes the same frame in every run |
 | two_players | `$6c59` | joystick 2 |
 
-A match ended by a knockout or a fall was not recorded: from `$97ea` on the code
-path is the same, but `$11782` halves a time-up win's points once more
-(code-read; only the time-up sums are measured here).
+Endings by a knock-out or a fall, and the points of a lost match, are in
+`results_hatari.ndjson` (its own provenance).
 
 ## What each shows
 
@@ -82,5 +81,5 @@ path is the same, but `$11782` halves a time-up win's points once more
 | `screens_tournament` | four rounds, their versus screens, won and lost |
 | `screens_championship` | first two versus screens, lost, last match, victory picture |
 | `screens_training` | three stages and the return to the mode row (no screens of their own) |
-| `screens_two_players` | both selections, versus with ADVANTAGE, winner, split pair, abandon |
+| `screens_two_players` | both selections, versus with ADVANTAGE, winner, split pair, abandon; a series won by the second player, and abandoned level (0-0, 1-1) |
 | `screens_pause` | the frozen frame, keys that do not resume it, abandon |

@@ -154,6 +154,15 @@ speed before the input's own adjustment, at all eight sites.
 * `$9b3e` also starts a sound (`$6c5b`, priority 1, `$6664c` or `$861a8`): not
   emitted by the simulation.
 
+## Findings (hatari2: the barrier on Hatari)
+
+`barrier_hatari.ndjson`: both recorded barriers (the patched `barrier_match` and
+the unpatched `barrier_window`) appear, count down, turn a disc back and leave
+on Hatari as on the oracle, and two early frames are byte for byte the same. The
+picture cursor `$6e18` steps once per drawn frame, so it falls behind on Hatari
+where its main loop draws less often. Nothing to change: `disc_core` already
+keeps the cursor per draw, and no exact value exists beyond the pacing.
+
 ## Open Questions
 
 - Whether two claims of one object in one pass can happen in play (both discs on

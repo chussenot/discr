@@ -543,7 +543,7 @@ async fn run(assets: Assets) {
                 for _ in 0..clock.feed(f64::from(get_frame_time())) {
                     session.vbl = session.vbl.wrapping_add(1);
                     if show.vbl(&assets.movie, skip) {
-                        let menus = Menus::new(Menu::new(true), *session);
+                        let menus = Menus::new(Menu::credits(true), *session);
                         next_screen = Some(Screen::Menu(Box::new(menus)));
                         break;
                     }
@@ -1353,6 +1353,8 @@ mod tests {
         assert_eq!(menus.menu.page(), Page::GameType);
         menus.escape = true;
         menus.step_tick();
+        assert_eq!(menus.menu.page(), Page::Credits);
+        tap(&mut menus, &[Key::Space], 10);
         assert_eq!(menus.menu.page(), Page::PlayerCount);
         for keys in [[Key::Space], [Key::Space], [Key::Right], [Key::Space]] {
             tap(&mut menus, &keys, 10);

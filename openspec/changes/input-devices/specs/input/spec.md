@@ -55,7 +55,7 @@ Evidence: measured - oracle run, adding up with fire held restores the signal; c
 ### Requirement: Menu control
 In menus, each controller report SHALL move the cursor at most one step for each direction or button it holds, one at a time, the game type and character choices SHALL follow the port 1 joystick, the second player's selection the port 0 joystick, and result screens SHALL continue on either fire.
 
-Evidence: measured - steps per report on port 1, both kinds of menu (menu_reports); code-read - $8e12-$8e36, $922c-$928a, $8fde, $9016, $9514-$9522
+Evidence: measured - steps per report on both ports, both kinds of menu (menu_reports, menu_reports_port0); code-read - $8e12-$8e36, $922c-$928a, $8fde, $9016, $9514-$9522
 
 #### Scenario: Holding a direction
 - **WHEN** right is pushed and held on a menu

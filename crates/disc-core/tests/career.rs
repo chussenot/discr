@@ -360,3 +360,41 @@ fn a_result_is_read_from_the_match_record() {
     record.result = Some(Outcome::Abandoned);
     assert!(MatchResult::from_record(&record).unwrap().abandoned);
 }
+
+/// `results_hatari.ndjson` (Hatari): MACDO's points after matches ended by a
+/// fall, by energy and by the clock, won and lost. Each record holds the match
+/// as the loop was left and the points once `$11782` had run.
+#[test]
+fn every_recorded_ending_changes_the_points_as_the_original_does() {
+    let path = format!(
+        "{}/../../tests/fixtures/results_hatari.ndjson",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let mut seen = 0;
+    for line in text.lines() {
+        let r: Value = serde_json::from_str(line).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let exit = &r["exit"];
+        let mut career = Career::default();
+        career.ratings[0] = word(&r["points_before"]);
+        let config = match int(&r["type_6ca0"]) {
+            2 => career.start_challenge(0, byte(&r["opp_6c60"])),
+            4 => career.start_championship(0),
+            other => panic!("type {other}"),
+        };
+        assert_eq!(config.map(|c| c.opponent), Some(byte(&r["opp_6c60"])));
+        // `$949a`: the first side wins if its won flag is set, both flags or
+        // not.
+        let result = MatchResult {
+            won: int(&exit["p1"]["won"]) != 0,
+            time_up: int(&exit["time_up_6c82"]) != 0,
+            points: 0,
+            abandoned: false,
+        };
+        let step = career.finish(result, &mut 0, 1);
+        assert_eq!(career.ratings[0], word(&r["points_after"]), "{}", r["tag"]);
+        assert_eq!(step.screen, Some(Screen::AfterGame), "{}", r["tag"]);
+        seen += 1;
+    }
+    assert_eq!(seen, 7);
+}

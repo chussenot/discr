@@ -88,3 +88,68 @@ steps:
   - {capture: two_abandon_result, at: result}
   - {tap: Fire}
   - {capture: two_credits_after_abandon, at: "pc = $9564 && a5 & $ffff = $5f10"}
+  # YEYE, who started second, wins the two matches
+  - {tap: Fire}
+  - {wait: 100}
+  - {tap: Right}
+  - {tap: Fire}
+  - {wait: 100}
+  - {tap: Fire}
+  - {wait: 100}
+  - {joy2: 128}
+  - {wait: 100}
+  - {capture: two_second_match1, at: versus}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $1", "w w $6d92 $5", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: two_second_match2, at: versus}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $5", "w w $6d92 $1", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: two_second_result, at: result}
+  - {tap: Fire}
+  - {capture: two_second_result_credits, at: "pc = $9564 && a5 & $ffff = $5f10"}
+  # abandoned in the first match, no win either way
+  - {tap: Fire}
+  - {wait: 100}
+  - {tap: Right}
+  - {tap: Fire}
+  - {wait: 100}
+  - {tap: Fire}
+  - {wait: 100}
+  - {joy2: 128}
+  - {wait: 100}
+  - {capture: two_nil_match1, at: versus}
+  - {tap: Fire}
+  - {until: "pc = $969e"}
+  - {wait: 100}
+  - {key: 1}             # Escape
+  - {capture: two_nil_result, at: result}
+  - {tap: Fire}
+  - {capture: two_nil_result_credits, at: "pc = $9564 && a5 & $ffff = $5f10"}
+  # one win each, abandoned in the third match
+  - {tap: Fire}
+  - {wait: 100}
+  - {tap: Right}
+  - {tap: Fire}
+  - {wait: 100}
+  - {tap: Fire}
+  - {wait: 100}
+  - {joy2: 128}
+  - {wait: 100}
+  - {capture: two_level_match1, at: versus}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $5", "w w $6d92 $1", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: two_level_match2, at: versus}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $5", "w w $6d92 $1", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: two_level_match3, at: versus}
+  - {tap: Fire}
+  - {until: "pc = $969e"}
+  - {wait: 100}
+  - {key: 1}             # Escape
+  - {capture: two_level_result, at: result}
+  - {tap: Fire}
+  - {capture: two_level_result_credits, at: "pc = $9564 && a5 & $ffff = $5f10"}

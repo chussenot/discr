@@ -11,19 +11,44 @@
 //! `$8e12`-`$8e32`, `$922c`-`$923c`), so a held direction or button is one
 //! step until the controller reports again (`menu_reports.ndjson`).
 //!
-//! Where each rule comes from ("recorded": seen on Hatari by the
-//! `screens_menus`, `screens_opponents`, `screens_results` and
-//! `screens_two_players` recordings of `match-hud-and-screens`; "code": read in
-//! the disassembly only):
+//! What each rule rests on. "Recorded" is what the `screens_*.ndjson`
+//! fixtures (Hatari) hold and the tests below read; a cursor position is read
+//! there as the hash of the picture that shows it.
 //!
-//! * A row of buttons (`$91ea`) stops at its ends and ignores up and down
-//!   (recorded). Escape leaves the game type row only (recorded there; that the
-//!   other rows ignore it is code).
-//! * A grid of faces (`$8dd0`) wraps left and right past anything that cannot
-//!   be chosen, moves up and down only onto a choosable face in the other row,
-//!   and ignores Escape (wrap to the left, both rows and Escape on the
-//!   characters recorded, wrap to the right past the player on the opponents
-//!   recorded; the rest code).
+//! * A row of buttons (`$91ea`) stops at its ends (recorded on the player count
+//!   and the game types) and ignores up and down (recorded on the player count;
+//!   the other rows: the input recording `menu_reports.ndjson`).
+//! * Escape leaves the game type row (recorded), through the credits
+//!   (recorded). A grid of characters ignores it (recorded for the first
+//!   player).
+//! * The character grid wraps to the left from the first face, moves down from
+//!   the first face and not past either row (recorded).
+//! * The second player's grid opens on the second face and steps right and back
+//!   (recorded); it wraps to the right from the last face past the first
+//!   player's (recorded: the character `menu_reports_port0.ndjson` ends on).
+//! * The second player's grid and rating question are worked by joystick 2
+//!   alone, one bit a report as the first player's pages
+//!   (`menu_reports_port0.ndjson`).
+//! * The opponent grid wraps to the right past the player (recorded).
+//! * A rated character is asked about: CONTINUE, RESET (recorded).
+//! * After a game one player is back at the game types with TRAINING
+//!   highlighted (recorded); after two players the credits and the player count
+//!   (recorded). The credits are left with fire on either joystick or a key
+//!   (recorded: joystick 1, joystick 2, one key).
+//!
+//! Resting on code reading only:
+//!
+//! * Escape is ignored by the player count, the rating question, the second
+//!   player's grid and the opponent grid.
+//! * On a grid: wrapping to the right from the last face where all can be
+//!   chosen, to the left past one that cannot, and up or down refused onto such
+//!   a face (the first player's character or the player's own place in the
+//!   ranked list).
+//! * The opponent grid's wrap to the left, its rows and its row length.
+//! * The player stands before the first opponent not rated above them (`$8d60`):
+//!   the recorded pictures show it, but no fixture holds the list as names.
+//! * Which bit each menu loop takes first, and that a result screen tests fire
+//!   alone (`menu_reports.ndjson` measures one bit a VBL).
 
 use disc_core::career::{
     CHARACTERS, Career, GameType, OPPONENTS, character_name, opponent_name, opponent_rating,
@@ -94,6 +119,9 @@ const RANK_COLUMNS: usize = 8;
 /// Which menu is shown.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
+    /// The credit cards: at the start, after two players and after Escape on the
+    /// game types (`$9528`). Fire or a key leaves them.
+    Credits,
     /// One player or two (`$904a`).
     PlayerCount,
     /// The character for `seat` 0 or 1 (`$8f8c`).
@@ -190,12 +218,20 @@ impl Menu {
         }
     }
 
+    /// The credits, which lead to the first menu.
+    #[must_use]
+    pub const fn credits(two_available: bool) -> Self {
+        let mut menu = Menu::new(two_available);
+        menu.page = Page::Credits;
+        menu
+    }
+
     /// The menu after the game `played` (`$8c6a`): one player is back at the
     /// game types with the same character (recorded); after two players the
-    /// count is asked again (recorded).
+    /// credits come and the count is asked again (recorded).
     #[must_use]
     pub fn after(played: Setup, two_available: bool) -> Self {
-        let mut menu = Menu::new(two_available);
+        let mut menu = Menu::credits(two_available);
         if played.kind != GameType::TwoPlayers {
             menu.page = Page::GameType;
             menu.seats = played.seats;
@@ -225,12 +261,12 @@ impl Menu {
     }
 
     /// The joystick that works this page: 0, or 1 where the second player
-    /// chooses (`$6c59`; the grid recorded, the rating question code).
+    /// chooses (`$6c59`, recorded).
     #[must_use]
     pub const fn joystick(&self) -> usize {
         match self.page {
             Page::Character { seat } | Page::KeepRating { seat } => seat,
-            Page::PlayerCount | Page::GameType | Page::Opponent => 0,
+            Page::Credits | Page::PlayerCount | Page::GameType | Page::Opponent => 0,
         }
     }
 
@@ -247,12 +283,23 @@ impl Menu {
     /// The bit one VBL of the menu loop takes: the first set in the byte of
     /// the page's joystick that the page tests. It is cleared there.
     pub fn take_button(&self, pads: &mut Controllers) -> Option<Button> {
+        if self.page == Page::Credits {
+            // Either joystick's fire.
+            let port = pads
+                .ports()
+                .iter()
+                .position(|&byte| Button::Fire.is_set(byte))?;
+            pads.used_bit(port, Button::Fire.bit());
+            return Some(Button::Fire);
+        }
         let port = self.joystick();
         // Both ports are sampled, so that neither saves up presses.
         let byte = pads.ports()[port];
         let tested: &[Button] = match self.page {
             Page::Character { .. } | Page::Opponent => &GRID_BITS,
-            Page::PlayerCount | Page::KeepRating { .. } | Page::GameType => &ROW_BITS,
+            Page::Credits | Page::PlayerCount | Page::KeepRating { .. } | Page::GameType => {
+                &ROW_BITS
+            }
         };
         let button = tested.iter().copied().find(|b| b.is_set(byte))?;
         pads.used_bit(port, button.bit());
@@ -277,6 +324,12 @@ impl Menu {
     /// play once everything is chosen; the menu is finished then.
     pub fn press(&mut self, button: Button, career: &mut Career) -> Option<Setup> {
         match self.page {
+            // Any key does, of which the menus are given Escape.
+            Page::Credits => {
+                if matches!(button, Button::Fire | Button::Escape) {
+                    self.open(Page::PlayerCount);
+                }
+            }
             Page::PlayerCount => self.player_count(button),
             Page::Character { seat } => {
                 self.grid(button, CHARACTERS, CHARACTER_COLUMNS);
@@ -320,8 +373,9 @@ impl Menu {
     fn game_type(&mut self, button: Button, career: &mut Career) -> Option<Setup> {
         self.row(button, GAME_TYPES.len());
         match button {
-            // Back to the count, and with it the character is given up.
-            Button::Escape => *self = Menu::new(self.two_available),
+            // Back through the credits to the count, and with it the character
+            // is given up.
+            Button::Escape => *self = Menu::credits(self.two_available),
             Button::Fire => {
                 let kind = GAME_TYPES[self.cursor];
                 if kind != GameType::Challenge {
@@ -430,6 +484,7 @@ impl Menu {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::controls::Key;
     use Button::{Down, Escape, Fire, Left, Right, Up};
     use disc_core::career::CHAMPION;
 
@@ -459,22 +514,91 @@ mod tests {
         list.iter().map(|e| e.name()).collect()
     }
 
-    /// `screens_menus`: `main_left_at_end`, `main_after_up_down`,
-    /// `main_right_at_end`.
+    use serde_json::Value;
+
+    const MENUS: &str = include_str!("../../../tests/fixtures/screens_menus.ndjson");
+    const OPPONENTS_SEEN: &str = include_str!("../../../tests/fixtures/screens_opponents.ndjson");
+    const RESULTS: &str = include_str!("../../../tests/fixtures/screens_results.ndjson");
+    const PAUSE: &str = include_str!("../../../tests/fixtures/screens_pause.ndjson");
+    const TWO: &str = include_str!("../../../tests/fixtures/screens_two_players.ndjson");
+
+    /// The record `tag` of a recording.
+    fn record(fixture: &str, tag: &str) -> Value {
+        fixture
+            .lines()
+            .map(|l| serde_json::from_str::<Value>(l).expect("json"))
+            .find(|r| r["tag"] == tag)
+            .unwrap_or_else(|| panic!("no record {tag}"))
+    }
+
+    /// The hash of the picture the original showed at `tag`.
+    fn screen(fixture: &str, tag: &str) -> String {
+        record(fixture, tag)["screen"]
+            .as_str()
+            .expect("a screen")
+            .to_string()
+    }
+
+    /// Where the original's highlight stood at `tag`: the one of `places` whose
+    /// picture it shows.
+    fn place(tag: &str, places: &[(&str, usize)]) -> usize {
+        let shown = screen(MENUS, tag);
+        places
+            .iter()
+            .find(|(t, _)| screen(MENUS, t) == shown)
+            .unwrap_or_else(|| panic!("{tag} shows none of {places:?}"))
+            .1
+    }
+
+    const COUNT_PLACES: [(&str, usize); 2] = [("main_one", 0), ("main_two", 1)];
+    const FACE_PLACES: [(&str, usize); 8] = [
+        ("select_face0", 0),
+        ("select_face1", 1),
+        ("select_face2", 2),
+        ("select_face3", 3),
+        ("select_face4", 4),
+        ("select_face5", 5),
+        ("select_face6", 6),
+        ("select_face7", 7),
+    ];
+    const TYPE_PLACES: [(&str, usize); 4] = [
+        ("modes_training", 0),
+        ("modes_challenge", 1),
+        ("modes_tournament", 2),
+        ("modes_championship", 3),
+    ];
+
+    /// The buttons of `screens_menus`, each with the capture after it.
     #[test]
     fn the_player_count_row_stops_at_its_ends() {
         let career = &mut Career::default();
         let mut menu = Menu::new(false);
-        for (button, at) in [
-            (Left, 0),
-            (Up, 0),
-            (Down, 0),
-            (Escape, 0),
-            (Right, 1),
-            (Right, 1),
+        for (buttons, tag) in [
+            (&[][..], "main_one"),
+            (&[Left], "main_left_at_end"),
+            (&[Up, Down], "main_after_up_down"),
+            (&[Right], "main_two"),
+            (&[Right], "main_right_at_end"),
         ] {
-            assert_eq!(press(&mut menu, career, &[button]), None);
-            assert_eq!((menu.page(), menu.cursor()), (Page::PlayerCount, at));
+            assert_eq!(press(&mut menu, career, buttons), None);
+            assert_eq!(
+                (menu.page(), menu.cursor()),
+                (Page::PlayerCount, place(tag, &COUNT_PLACES)),
+                "{tag}"
+            );
+        }
+    }
+
+    /// The credits are left with fire or a key, and Escape is only one there.
+    #[test]
+    fn the_credits_lead_to_the_player_count() {
+        let career = &mut Career::default();
+        for button in [Fire, Escape] {
+            let mut menu = Menu::credits(true);
+            press(&mut menu, career, &[Left, Right, Up, Down]);
+            assert_eq!(menu.page(), Page::Credits);
+            press(&mut menu, career, &[button]);
+            assert_eq!(menu, Menu::new(true));
         }
     }
 
@@ -488,34 +612,47 @@ mod tests {
         assert_eq!(menu.page(), Page::Character { seat: 0 });
     }
 
-    /// `screens_menus`: `select_left_of_first` shows GORGO's cursor,
-    /// `select_down` MAX's, and the two "from the edge row" and Escape
-    /// captures do not move.
+    /// The character grid's buttons and captures of `screens_menus`.
     #[test]
     fn the_character_grid_moves_as_recorded() {
         let career = &mut Career::default();
         let mut menu = Menu::new(false);
         press(&mut menu, career, &[Fire]);
-        for (button, at) in [
-            (Left, 7),
-            (Right, 0),
-            (Up, 0),
-            (Down, 4),
-            (Down, 4),
-            (Up, 0),
-            (Escape, 0),
+        for (buttons, tag) in [
+            (&[][..], "select_first"),
+            (&[Left], "select_left_of_first"),
+            (&[Right, Up], "select_up_from_top_row"),
+            (&[Down], "select_down"),
+            (&[Down], "select_down_from_bottom_row"),
+            (&[Up, Escape], "select_after_escape"),
         ] {
-            press(&mut menu, career, &[button]);
+            press(&mut menu, career, buttons);
             assert_eq!(
                 (menu.page(), menu.cursor()),
-                (Page::Character { seat: 0 }, at),
-                "{button:?}"
+                (Page::Character { seat: 0 }, place(tag, &FACE_PLACES)),
+                "{tag}"
             );
         }
     }
 
-    /// `screens_two_players`: the second selection opens on YEYE, RIGHT goes
-    /// to ZAPPY and LEFT back; MACDO is passed over.
+    /// The character the original recorded after `RIGHT` i times and fire is
+    /// the one the grid's i-th face takes.
+    #[test]
+    fn the_faces_are_the_recorded_characters_in_order() {
+        for i in 0..CHARACTERS {
+            let career = &mut Career::default();
+            let menu = at_game_types(career, i);
+            let tag = format!("modes_as_face{i}");
+            assert_eq!(
+                record(MENUS, &tag)["state"]["p1"],
+                character_name(usize::from(menu.character(0))).unwrap(),
+                "{tag}"
+            );
+        }
+    }
+
+    /// The second player's grid: it opens where fire takes the recorded
+    /// second character, and right then left come back to the same picture.
     #[test]
     fn the_second_player_cannot_take_the_first_character() {
         let career = &mut Career::default();
@@ -524,12 +661,27 @@ mod tests {
         assert_eq!(menu.joystick(), 0);
         press(&mut menu, career, &[Fire]);
         assert_eq!(menu.page(), Page::Character { seat: 1 });
-        assert_eq!((menu.cursor(), menu.joystick()), (1, 1));
-        for (button, at) in [(Right, 2), (Left, 1), (Left, 7), (Right, 1), (Down, 5)] {
-            press(&mut menu, career, &[button]);
-            assert_eq!(menu.cursor(), at, "{button:?}");
-        }
-        // MAX's row mate above is free, MACDO is not.
+        assert_eq!(menu.joystick(), 1);
+        let opened = menu.cursor();
+        assert_ne!(
+            screen(TWO, "two_select_second_right"),
+            screen(TWO, "two_select_second")
+        );
+        assert_eq!(
+            screen(TWO, "two_select_second_left"),
+            screen(TWO, "two_select_second")
+        );
+        press(&mut menu, career, &[Right]);
+        assert_ne!(menu.cursor(), opened);
+        press(&mut menu, career, &[Left]);
+        assert_eq!(menu.cursor(), opened);
+        let second = record(TWO, "two_versus_match1");
+        assert_eq!(second["state"]["p2"], character_name(opened).unwrap());
+        // Code: MACDO is passed over to the left, and refused from below.
+        press(&mut menu, career, &[Left]);
+        assert_eq!(menu.cursor(), 7);
+        press(&mut menu, career, &[Right, Down]);
+        assert_eq!(menu.cursor(), 5);
         press(&mut menu, career, &[Left, Up]);
         assert_eq!(menu.cursor(), 4);
         let setup = press(&mut menu, career, &[Fire]).expect("both chosen");
@@ -537,8 +689,87 @@ mod tests {
         assert_eq!(setup.seats, [0, 4]);
     }
 
+    /// `$6c58`/`$6c59` as a number.
+    fn byte(input: Input) -> u64 {
+        u64::from(input.dir.0) | u64::from(input.fire_held) << 7
+    }
+
+    /// The keys down from now on, those not down before as new presses.
+    fn hold(pads: &mut Controllers, before: &[Key], keys: &[Key]) {
+        pads.poll(
+            |k| keys.contains(&k),
+            |k| keys.contains(&k) && !before.contains(&k),
+        );
+    }
+
+    /// The second player's grid and rating question take the steps the
+    /// original's do from port 0, one bit a VBL, and leave the same bits; port
+    /// 1 does nothing there (`menu_reports_port0.ndjson`, Hatari; port 1's own
+    /// pages are replayed in `main.rs`).
+    #[test]
+    fn the_second_players_menus_step_as_the_original_does_per_report() {
+        let records = include_str!("../../../tests/fixtures/menu_reports_port0.ndjson");
+        // As the recording: every character but the first has points.
+        let career = &mut Career::default();
+        career.ratings[1..].fill(100);
+        let mut menu = Menu::new(true);
+        press(&mut menu, career, &[Right, Fire, Fire]);
+        assert_eq!(menu.page(), Page::Character { seat: 1 });
+        let mut pads = Controllers::menus();
+        let mut held = Vec::new();
+        let (mut steps, mut chosen) = (0, None);
+        for line in records.lines() {
+            let record: Value = serde_json::from_str(line).expect("json");
+            if record["tag"] == "chosen" {
+                let setup: Setup = chosen.expect("both chosen");
+                let names = setup.seats.map(|c| character_name(usize::from(c)));
+                assert_eq!(record["p1"], names[0].unwrap());
+                assert_eq!(record["p2"], names[1].unwrap());
+                continue;
+            }
+            let port1 = record["port"] == 1;
+            let keys: Vec<Key> = record["keys"]
+                .as_array()
+                .expect("keys")
+                .iter()
+                .map(|k| match (k.as_str(), port1) {
+                    (Some("Right"), true) => Key::D,
+                    (Some("Up"), false) => Key::Up,
+                    (Some("Down"), false) => Key::Down,
+                    (Some("Left"), false) => Key::Left,
+                    (Some("Right"), false) => Key::Right,
+                    (Some("Fire"), false) => Key::Enter,
+                    other => panic!("{other:?}"),
+                })
+                .collect();
+            hold(&mut pads, &held, &keys);
+            held = keys;
+            let mut got = Vec::new();
+            for _ in 0..120 {
+                // The last fire ends the menus.
+                if chosen.is_some() {
+                    break;
+                }
+                let page = menu.page();
+                if let Some(button) = menu.take_button(&mut pads) {
+                    let kind = match page {
+                        Page::Character { .. } => "grid",
+                        _ => "row",
+                    };
+                    let name = format!("{kind}_{button:?}").to_lowercase();
+                    let left = byte(pads.ports()[menu.joystick()]);
+                    got.push(serde_json::json!([name, left]));
+                    chosen = menu.press(button, career);
+                }
+            }
+            steps += got.len();
+            assert_eq!(Value::from(got), record["hits"], "{record}");
+        }
+        assert_eq!(steps, 13);
+    }
+
     /// `$8ff0`, `$903a`: each player is asked about their own rating, the
-    /// second with the second joystick.
+    /// second with the second joystick (`menu_reports_port0.ndjson`).
     #[test]
     fn two_players_are_each_asked_about_their_rating() {
         let career = &mut Career::default();
@@ -555,53 +786,112 @@ mod tests {
         assert_eq!(career.ratings[..2], [100, 0]);
     }
 
-    /// `screens_results`: `keep_points` opens on CONTINUE, and RESET leaves
-    /// the character with no points (`modes_points_erased`).
+    /// `screens_results`: a character with points is asked about them;
+    /// CONTINUE keeps them and RESET leaves none.
     #[test]
     fn a_rated_character_is_kept_or_reset() {
+        let points = |tag| {
+            u16::try_from(
+                record(RESULTS, tag)["state"]["points"][0]
+                    .as_u64()
+                    .expect("points"),
+            )
+            .expect("a word")
+        };
+        let rated = points("keep_points");
+        assert_ne!(
+            screen(RESULTS, "erase_points"),
+            screen(RESULTS, "keep_points")
+        );
         for (buttons, rating) in [
-            (&[Fire][..], 1000),
-            (&[Right, Fire], 0),
-            (&[Right, Right, Left, Fire], 1000),
-            (&[Escape, Up, Down, Fire], 1000),
+            (&[Fire][..], points("modes_points_kept")),
+            (&[Right, Fire], points("modes_points_erased")),
+            // Code: the other buttons only move the highlight back and forth.
+            (&[Right, Right, Left, Fire], rated),
+            (&[Escape, Up, Down, Fire], rated),
         ] {
             let career = &mut Career::default();
-            career.ratings[3] = 1000;
+            career.ratings[0] = rated;
             let mut menu = Menu::new(false);
-            press(&mut menu, career, &[Fire, Right, Right, Right, Fire]);
+            press(&mut menu, career, &[Fire, Fire]);
             assert_eq!(menu.page(), Page::KeepRating { seat: 0 });
             press(&mut menu, career, buttons);
             assert_eq!(menu.page(), Page::GameType, "{buttons:?}");
-            assert_eq!(career.ratings[3], rating, "{buttons:?}");
+            assert_eq!(career.ratings[0], rating, "{buttons:?}");
         }
     }
 
-    /// `screens_menus`: TRAINING first, the row stops at both ends.
+    /// `screens_menus`: the four game types' highlights, and both ends. The
+    /// mode byte each one plays with is in the recordings of its games.
     #[test]
     fn the_game_types_are_the_original_four() {
         let career = &mut Career::default();
-        let menu = at_game_types(career, 2);
-        for (right, kind) in [
-            (0, GameType::Training),
-            (2, GameType::Tournament),
-            (3, GameType::Championship),
-            (9, GameType::Championship),
+        let menu = at_game_types(career, 0);
+        for (right, tag) in [
+            (0, "modes_training"),
+            (0, "modes_left_at_end"),
+            (1, "modes_challenge"),
+            (2, "modes_tournament"),
+            (3, "modes_championship"),
+            (9, "modes_right_at_end"),
         ] {
             let mut menu = menu;
             press(&mut menu, career, &[Left, Up, Down]);
             press(&mut menu, career, &vec![Right; right]);
-            let setup = press(&mut menu, career, &[Fire]).expect("a game");
-            assert_eq!((setup.kind, setup.seats[0]), (kind, 2));
+            assert_eq!(menu.cursor(), place(tag, &TYPE_PLACES), "{tag}");
         }
+        for (i, fixture, tag) in [
+            (
+                0,
+                include_str!("../../../tests/fixtures/screens_training.ndjson"),
+                "modes_after_training",
+            ),
+            (1, RESULTS, "versus_dough"),
+            (
+                2,
+                include_str!("../../../tests/fixtures/screens_tournament.ndjson"),
+                "versus_round1",
+            ),
+            (
+                3,
+                include_str!("../../../tests/fixtures/screens_championship.ndjson"),
+                "versus_first",
+            ),
+        ] {
+            // `$6ca0`: 1 training to 4 championship.
+            assert_eq!(record(fixture, tag)["state"]["mode_6ca0"], i + 1, "{tag}");
+        }
+        assert_eq!(
+            GAME_TYPES,
+            [
+                GameType::Training,
+                GameType::Challenge,
+                GameType::Tournament,
+                GameType::Championship
+            ]
+        );
     }
 
-    /// `screens_menus`: Escape on the game types leads back to the player
-    /// count, and the character is selected afresh.
+    /// `screens_menus`: Escape on the game types leads to the credits and the
+    /// player count, and the character is selected afresh.
     #[test]
-    fn escape_on_the_game_types_backs_out() {
+    fn escape_on_the_game_types_backs_out_through_the_credits() {
+        for i in 0..CHARACTERS {
+            // Another screen than the menus, the same from every character.
+            assert_eq!(
+                screen(MENUS, &format!("credits_from_modes{i}")),
+                screen(TWO, "two_credits")
+            );
+            assert_eq!(
+                screen(MENUS, &format!("main_from_modes{i}")),
+                screen(MENUS, "main_one")
+            );
+        }
         let career = &mut Career::default();
         let mut menu = at_game_types(career, 5);
         press(&mut menu, career, &[Right, Escape]);
+        assert_eq!(menu, Menu::credits(false));
+        press(&mut menu, career, &[Fire]);
         assert_eq!(menu, Menu::new(false));
         press(&mut menu, career, &[Fire]);
         assert_eq!(
@@ -610,9 +900,19 @@ mod tests {
         );
     }
 
-    /// `screens_results`, `screens_two_players`.
+    /// One player is back at the game types, TRAINING lit, with no screen
+    /// between after an abandoned match; two players see the credits.
     #[test]
     fn after_a_game_one_player_keeps_the_character() {
+        for fixture_tag in [
+            (PAUSE, "modes_after_abandon"),
+            (OPPONENTS_SEEN, "modes_after_escape0"),
+        ] {
+            assert_eq!(
+                screen(fixture_tag.0, fixture_tag.1),
+                screen(MENUS, "modes_training")
+            );
+        }
         let played = Setup {
             kind: GameType::Challenge,
             seats: [6, 0],
@@ -625,20 +925,43 @@ mod tests {
             kind: GameType::TwoPlayers,
             ..played
         };
-        assert_eq!(Menu::after(two, false), Menu::new(false));
+        for tag in [
+            "two_credits",
+            "two_credits_again",
+            "two_credits_after_abandon",
+        ] {
+            assert_eq!(screen(TWO, tag), screen(MENUS, "credits_from_modes0"));
+        }
+        assert_eq!(Menu::after(two, false), Menu::credits(false));
     }
 
-    /// The lists of `screens_menus` (rating 0) and `screens_results`
-    /// (`opponents_after_won`, rating 128), read from the captured pictures.
+    /// `screens_opponents`: the i-th versus screen follows i RIGHTs from the
+    /// opening of the grid, so its second name is the list's i-th entry, the
+    /// player passed over. At 128 points `screens_results` names one entry; the
+    /// player's own place there is read from the captured picture (`$8d60`).
     #[test]
     fn the_ranked_list_is_the_recorded_one() {
-        let strongest = [
-            "EAGLE", "SHARK", "SPOCK", "FURAX", "ZORG", "DOC", "FILO", "BRONX", "DOUGH", "GLOOM",
-            "SPIKE", "URGO", "LINK",
-        ];
-        let tail = |t: &[&'static str]| [&strongest[..], t].concat();
-        assert_eq!(names(&ranking(0, 0)), tail(&["NUT", "WEIRD", "MACDO"]));
-        assert_eq!(names(&ranking(0, 128)), tail(&["MACDO", "NUT", "WEIRD"]));
+        let list = ranking(0, 0);
+        assert_eq!(list.last(), Some(&Ranked::Player(0)));
+        for (i, entry) in list.iter().take(usize::from(OPPONENTS)).enumerate() {
+            let seen = record(OPPONENTS_SEEN, &format!("versus{i}"));
+            let state = &seen["state"];
+            assert_eq!(entry.name(), state["p2"], "entry {i}");
+            assert_eq!(
+                entry.rating(&Career::default()),
+                state["points"][1],
+                "entry {i}"
+            );
+        }
+        let rated = record(RESULTS, "modes_after_won")["state"]["points"][0]
+            .as_u64()
+            .expect("points");
+        let list = ranking(0, u16::try_from(rated).expect("a word"));
+        assert_eq!(
+            list[8].name(),
+            record(RESULTS, "versus_after_won")["state"]["p2"]
+        );
+        assert_eq!(names(&list)[13..], ["MACDO", "NUT", "WEIRD"]);
         assert_eq!(names(&ranking(0, CHAMPION))[..2], ["MACDO", "EAGLE"]);
     }
 
@@ -652,22 +975,25 @@ mod tests {
         setup.opponent
     }
 
-    /// `screens_opponents`: the grid opens on EAGLE, fourteen RIGHTs reach
-    /// WEIRD and the fifteenth passes over MACDO to EAGLE. `screens_results`:
-    /// eight reach DOUGH.
+    /// The i-th challenge of `screens_opponents`, after i RIGHTs: the fifteenth
+    /// passes over MACDO back to EAGLE.
     #[test]
     fn a_challenge_can_name_any_opponent_but_the_player() {
         let career = &mut Career::default();
-        assert_eq!(challenge(career, &[]), 15);
-        assert_eq!(challenge(career, &[Right; 8]), 7);
-        assert_eq!(challenge(career, &[Right; 14]), 1);
-        assert_eq!(challenge(career, &[Right; 15]), 15);
-        // LEFT from EAGLE passes over MACDO too.
+        for i in 0..=usize::from(OPPONENTS) {
+            let seen = record(OPPONENTS_SEEN, &format!("versus{i}"));
+            assert_eq!(
+                seen["state"]["opp_6c60"],
+                challenge(career, &vec![Right; i]),
+                "{i} RIGHTs"
+            );
+        }
+        // Code: LEFT from EAGLE passes over MACDO too.
         assert_eq!(challenge(career, &[Left]), 1);
-        // DOWN from EAGLE is DOUGH; there is no way out but a match.
+        // Code: DOWN from EAGLE is DOUGH; there is no way out but a match.
         assert_eq!(challenge(career, &[Escape, Down]), 7);
         assert_eq!(challenge(career, &[Down, Down, Up]), 15);
-        // DOWN onto MACDO, under BRONX, is refused.
+        // Code: DOWN onto MACDO, under BRONX, is refused.
         assert_eq!(
             challenge(
                 career,
