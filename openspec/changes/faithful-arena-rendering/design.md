@@ -115,3 +115,32 @@ Method and numbers: `tests/fixtures/frames.provenance.md`.
   is not the original's.
 - Until groups 3-5, `disc-app`'s `compose.rs` draws placeholder floors,
   player positions and discs on the native frame.
+
+## Findings (task group 4)
+
+Method: `tests/fixtures/tile_frames.provenance.md`; the code is
+`disc-app/src/tiles.rs`, which reads every picture, position and mask from the
+resident image's tables.
+
+- `$121d0` draws the far wall (32x16, opaque) and both floors (colour 0
+  transparent) into the restore buffer at a round's start. Effects then draw on
+  the screen: `$a1d4` (wall breaking, `$76de`; far floor dissolve, `$775e`),
+  `$a0f2` (hit flash, `$769e`), `$a4bc` (near floor dissolve, `$779e`).
+- Retracted: "a destroyed wall tile and its floor tile disappear together".
+  The wall breaks over 40 iterations, the floor dissolves over 48.
+- Retracted: the heuristic `tile_shape_for_hp`. 1 is the circle and 7 the
+  lemniscate; 6 is a hexagon, which the manual does not name.
+- The near player's wall has no tiles. A hit on it draws a 40-line effect
+  (`$a434`, `$a484`, slots `$770e`, list `$5efc`): group 5, impacts.
+- At a round's start `$121fe` draws a tile whose hit-point word has bit 7 (the
+  bonus flag) as 7. A flag set later leaves the picture; the recreation always
+  draws the low bits. Bonus icons are group 5.
+- **Not from game state:** the hit flash. `disc-app` follows it from one tick's
+  far bank to the next (`WallHits`), against decision 4. A hit on an
+  indestructible tile changes nothing and `disc-core` emits no event, so it
+  does not flash. Fixing it needs an event or the `$769e` slots in the core.
+- Not reached: `$14980`/`$14ba4` have a second branch for a slot with `+2`
+  set, which draws a tile back in; no claim site sets it (code-read).
+- `disc-app`'s rounds still fill both banks with (1, 4)
+  (`round::FRESH_FLOOR`), not the opponent's table at `$6296` (`$9e92`), so a
+  live match shows squares only.

@@ -63,6 +63,14 @@ impl Record {
 
     /// The original's picture, if the local capture is there.
     pub fn reference(&self) -> Option<Frame> {
+        self.original().map(|mut frame| {
+            frame.palette = self.palette();
+            frame
+        })
+    }
+
+    /// The same without colours, for a record that holds none.
+    pub fn original(&self) -> Option<Frame> {
         let dir = std::env::var("DISCR_FRAMES").unwrap_or_else(|_| format!("{ROOT}/tmp/frames"));
         let path = format!("{dir}/{}.scr", self.name);
         let screen = match std::fs::read(&path) {
@@ -76,7 +84,7 @@ impl Record {
             }
         };
         let screen: &[u8; SCREEN_BYTES] = screen.as_slice().try_into().expect("32000 bytes");
-        Some(Frame::from_screen(screen, self.palette()))
+        Some(Frame::from_screen(screen, [[0; 16]; HEIGHT]))
     }
 
     /// `Ok` if `drawn` is the original's frame, pixel for pixel and colour for
@@ -96,7 +104,12 @@ impl Record {
 }
 
 pub fn records() -> Vec<Record> {
-    FIXTURE
+    records_of(FIXTURE)
+}
+
+/// The records of another fixture of the same shape.
+pub fn records_of(fixture: &'static str) -> Vec<Record> {
+    fixture
         .lines()
         .map(|line| {
             let mut record = Record { line, name: "" };

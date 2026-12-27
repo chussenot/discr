@@ -1,6 +1,6 @@
-//! Original ST graphics: the pixel-format decoders, the DALLES01 wall-icon
-//! tiles and the PLAYER01/ENEMY01 animation frames, all drawn from the disk
-//! image.
+//! Original ST graphics: the pixel-format decoders and the PLAYER01/ENEMY01
+//! animation frames, all drawn from the disk image. The floors and walls are
+//! in [`crate::tiles`].
 //!
 //! # The pixel format
 //!
@@ -17,16 +17,6 @@
 //! validated against a hand-built synthetic image in `tests` (the same
 //! self-check method `reports/part13-art.md` used) before being trusted
 //! against real data.
-//!
-//! # DALLES01: the wall icons
-//!
-//! [`decode_planar`] at `width_words=2` (32px), 4 planes, applied to
-//! DALLES01's bytes starting at its own resident address (`$1D41C`, 31664
-//! bytes), reproduces the manual's own six-shape wall-icon damage cycle:
-//! equals, triangle, square, pentagon, circle, lemniscate, each a crisp
-//! 32x16 icon starting at row 48 of the decode and repeating every 16 rows --
-//! see [`TileShape`] and `reports/part13-sprites.md` for the row math and
-//! rendered proof images.
 //!
 //! # PLAYER01/ENEMY01: the blitter's own format, disassembled live
 //!
@@ -100,6 +90,8 @@ use std::rc::Rc;
 use disc_assets::{DiskImage, asset_address};
 use disc_core::Player;
 
+use crate::tiles::TileArt;
+
 /// Decode one Atari ST 9-bit `0RGB` palette register (3 bits/channel) to
 /// 8-bit-per-channel RGB. `word`'s top 4 bits (rarely used, sometimes a
 /// shadow/priority flag on later STE hardware) are ignored.
@@ -157,63 +149,6 @@ pub fn decode_planar(
         }
     }
     Some(out)
-}
-
-const TILE_WIDTH_WORDS: usize = 2; // 32px
-const TILE_HEIGHT: usize = 16;
-const TILE_BYTES_PER_ROW: usize = TILE_WIDTH_WORDS * 4 * 2; // 16
-const TILE_SHAPE_ROW0: usize = 48; // first shape-cycle tile's row index
-
-/// `TILE_WIDTH_WORDS * 16`, exposed for callers building a texture/atlas.
-pub const TILE_WIDTH: usize = TILE_WIDTH_WORDS * 16;
-pub const TILE_HEIGHT_PX: usize = TILE_HEIGHT;
-
-/// The wall-icon damage-cycle shapes DALLES01 carries, in the order they
-/// appear in the depacked data (row `48 + 16*index`, `reports/part13-
-/// sprites.md`). The manual describes a wear cycle across these six shapes;
-/// this crate does not claim to have decoded the ST's own `hp`-to-shape
-/// selection formula (see `compose.rs`'s `tile_shape_for_hp` doc for the
-/// display heuristic used instead) -- only that these six images exist,
-/// decode cleanly, and match the manual's own shape names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TileShape {
-    Equals,
-    Triangle,
-    Square,
-    Pentagon,
-    Circle,
-    Lemniscate,
-}
-
-impl TileShape {
-    pub const ALL: [TileShape; 6] = [
-        TileShape::Equals,
-        TileShape::Triangle,
-        TileShape::Square,
-        TileShape::Pentagon,
-        TileShape::Circle,
-        TileShape::Lemniscate,
-    ];
-
-    fn index(self) -> usize {
-        match self {
-            TileShape::Equals => 0,
-            TileShape::Triangle => 1,
-            TileShape::Square => 2,
-            TileShape::Pentagon => 3,
-            TileShape::Circle => 4,
-            TileShape::Lemniscate => 5,
-        }
-    }
-}
-
-/// Decode one shape's `TILE_WIDTH x TILE_HEIGHT_PX` palette-index grid out
-/// of already-depacked DALLES01 bytes.
-pub fn tile_shape_indices(dalles01: &[u8], shape: TileShape) -> Option<Vec<u8>> {
-    let row0 = TILE_SHAPE_ROW0 + shape.index() * TILE_HEIGHT;
-    let byte_off = row0 * TILE_BYTES_PER_ROW;
-    let slice = dalles01.get(byte_off..)?;
-    decode_planar(slice, TILE_WIDTH_WORDS, TILE_HEIGHT, 4)
 }
 
 /// Sentinel palette index meaning "transparent" -- the blitter's mask word
@@ -316,8 +251,8 @@ impl Picture {
 /// can be built (and tested) without a window.
 #[derive(Debug)]
 pub struct Art {
-    /// The wall icons, in [`TileShape::ALL`] order.
-    pub tiles: [Picture; 6],
+    /// The floors and walls.
+    pub tiles: TileArt,
     /// One frame per animation cell of `disc_core::player::ANIMS`, keyed by
     /// the cell's ST address (`Player::anim_cursor`).
     pub sprites: HashMap<u32, Picture>,
@@ -325,7 +260,6 @@ pub struct Art {
 
 /// The sheets a frame block's pixel pointer may point into.
 const SPRITE_SHEETS: [&str; 2] = ["PLAYER01.DAT", "ENEMY01.DAT"];
-const TILE_SHEET: &str = "DALLES01.DAT";
 
 /// Where `name` lies in the resident image.
 fn resident_span(image: &DiskImage, name: &str) -> Result<Range<usize>, String> {
@@ -340,16 +274,7 @@ impl Art {
     pub fn decode(image: &DiskImage) -> Result<Self, String> {
         let memory = image.resident_image().map_err(|e| e.to_string())?;
 
-        let dalles = memory
-            .get(resident_span(image, TILE_SHEET)?)
-            .ok_or_else(|| format!("{TILE_SHEET}: outside memory"))?;
-        let mut tiles = Vec::with_capacity(TileShape::ALL.len());
-        for shape in TileShape::ALL {
-            let indices = tile_shape_indices(dalles, shape)
-                .ok_or_else(|| format!("{TILE_SHEET}: too short for the {shape:?} icon"))?;
-            tiles.push(Picture::from_indices(TILE_WIDTH, TILE_HEIGHT_PX, &indices));
-        }
-        let tiles = tiles.try_into().map_err(|_| "six wall icons".to_string())?;
+        let tiles = TileArt::load(&memory)?;
 
         let mut sheets = Vec::with_capacity(SPRITE_SHEETS.len());
         for name in SPRITE_SHEETS {
@@ -420,26 +345,6 @@ impl SpriteAtlas {
     }
 }
 
-/// The six [`TileShape`] icons. [`TileAtlas::default`] (none) is for
-/// `#[cfg(test)]` only.
-#[derive(Clone, Default)]
-pub struct TileAtlas {
-    icons: Option<Rc<[Picture; 6]>>,
-}
-
-impl TileAtlas {
-    pub fn load(art: &Art) -> Self {
-        Self {
-            icons: Some(Rc::new(art.tiles.clone())),
-        }
-    }
-
-    /// The picture for `shape`, if the atlas loaded.
-    pub fn picture(&self, shape: TileShape) -> Option<&Picture> {
-        self.icons.as_ref().map(|t| &t[shape.index()])
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -507,25 +412,6 @@ mod tests {
         assert_eq!(st_color_to_rgb(0x0777), [255, 255, 255]);
         // 4 -> 4*255/7 = 145 (integer division)
         assert_eq!(st_color_to_rgb(0x0411), [145, 36, 36]);
-    }
-
-    #[test]
-    fn tile_shape_indices_needs_the_shape_cycle_span() {
-        // A buffer too short to reach TileShape::Lemniscate's row must fail
-        // closed (None), not panic or silently truncate.
-        let short = vec![0u8; TILE_SHAPE_ROW0 * TILE_BYTES_PER_ROW];
-        assert_eq!(tile_shape_indices(&short, TileShape::Equals), None);
-
-        let enough = vec![0u8; (TILE_SHAPE_ROW0 + 6 * TILE_HEIGHT) * TILE_BYTES_PER_ROW];
-        let decoded = tile_shape_indices(&enough, TileShape::Lemniscate).unwrap();
-        assert_eq!(decoded.len(), TILE_WIDTH * TILE_HEIGHT_PX);
-    }
-
-    #[test]
-    fn tile_shape_all_covers_six_distinct_indices() {
-        let idxs: std::collections::HashSet<usize> =
-            TileShape::ALL.iter().map(|s| s.index()).collect();
-        assert_eq!(idxs.len(), 6);
     }
 
     /// Hand-build a tiny "RAM image" with a frame block at address 0x100
@@ -644,7 +530,6 @@ mod tests {
                 .count(),
             453
         );
-        assert_eq!(art.tiles.len(), 6);
     }
 
     /// Whatever player 1 does, there is a picture to draw: no tick of a
@@ -714,12 +599,6 @@ mod tests {
         };
         let image = tracked_image();
         let art = Art::decode(&image).expect("every picture decodes");
-        let dalles = resident_span(&image, TILE_SHEET).unwrap();
-        for (shape, tile) in TileShape::ALL.into_iter().zip(&art.tiles) {
-            let indices = tile_shape_indices(&ram[dalles.clone()], shape).unwrap();
-            let theirs = Picture::from_indices(TILE_WIDTH, TILE_HEIGHT_PX, &indices);
-            assert_eq!(*tile, theirs, "{shape:?}");
-        }
         let sheets: Vec<_> = SPRITE_SHEETS
             .iter()
             .map(|n| resident_span(&image, n).unwrap())

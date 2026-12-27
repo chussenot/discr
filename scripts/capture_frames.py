@@ -25,6 +25,8 @@ STATE = (0x6A00, 0x7800)
 PALETTE = (0x156FC, 0x1571C)
 SCREENS = (0x70600, 0x80000)
 SCREEN_BYTES = 32000
+# The restore buffer: the backdrop with the tiles drawn in.
+RESTORE = (0x1571C, 0x1571C + SCREEN_BYTES)
 # Timer B count $28 at $81a6, then $55 at $8350.
 SPLIT_1, SPLIT_2 = 40, 40 + 85
 TOP_COLOUR = 0x0752  # $81c0..$81d4
@@ -95,7 +97,8 @@ def probes(oracle, seed, name, last_frame, tmp):
            "--frames", str(last_frame + 4), "--trace", os.devnull,
            "--probe-out", out]
     for pc, (lo, hi) in ((DRAW_PC, STATE), (PRESENT_PC, STATE),
-                         (PRESENT_PC, PALETTE), (PRESENT_PC, SCREENS)):
+                         (PRESENT_PC, PALETTE), (PRESENT_PC, RESTORE),
+                         (PRESENT_PC, SCREENS)):
         cmd += ["--probe", hex(pc), hex(lo), hex(hi)]
     run = subprocess.run(cmd, stderr=subprocess.PIPE, text=True)
     if run.returncode:
@@ -127,7 +130,8 @@ def capture(oracle, seed, tmp):
             names = [n for n, at in wanted if n not in done and frame >= at]
             for n in names:
                 done[n] = record(n, programme, frame, seed_sha, draw,
-                                 present[STATE[0]], present[PALETTE[0]], mem)
+                                 present[STATE[0]], present[PALETTE[0]], mem,
+                                 present[RESTORE[0]])
         missing = [n for n, _ in wanted if n not in done]
         if missing:
             sys.exit("capture_frames: no frame reached for %s" % missing)
@@ -136,12 +140,13 @@ def capture(oracle, seed, tmp):
     # so a reader of the seed needs no oracle to get this one.
     rec, screen = record("seed", None, 0, seed_sha, None,
                          ram[STATE[0]:STATE[1]], ram[PALETTE[0]:PALETTE[1]],
-                         ram[SCREENS[0]:SCREENS[1]], pointer=0x6AB0)
+                         ram[SCREENS[0]:SCREENS[1]],
+                         ram[RESTORE[0]:RESTORE[1]], pointer=0x6AB0)
     return [(rec, screen)] + [done[n] for n, _, _ in FRAMES]
 
 
 def record(name, programme, frame, seed_sha, draw, state, table, screens,
-           pointer=0x6AAC):
+           restore, pointer=0x6AAC):
     at = lambda a: a - STATE[0]
     flags = state[at(0x6C4A):at(0x6C4D) + 1]
     fade_to = int.from_bytes(state[at(0x6C4E):at(0x6C52)], "big")
@@ -166,6 +171,7 @@ def record(name, programme, frame, seed_sha, draw, state, table, screens,
         "colour15_6c54": court_15,
         "index_sha256": sha(decode(screen)),
         "palette_sha256": sha(palette_bytes(palette_lines(colours, court_15))),
+        "restore_sha256": sha(decode(restore)),
         "state_lo": STATE[0],
         "state": state.hex(),
     }

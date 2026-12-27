@@ -18,7 +18,8 @@ The oracle command per input programme is
 
     disc-oracle --seed S --script P --frames N --trace /dev/null --probe-out F \
         --probe 0x969e 0x6a00 0x7800  --probe 0x9700 0x6a00 0x7800 \
-        --probe 0x9700 0x156fc 0x1571c --probe 0x9700 0x70600 0x80000
+        --probe 0x9700 0x156fc 0x1571c --probe 0x9700 0x1571c 0x1d41c \
+        --probe 0x9700 0x70600 0x80000
 
 ## Records
 
@@ -35,6 +36,7 @@ buffer `($6aac)`.
 | `state_draw` | the same window at `$969e`, before the frame's first draw call (absent for `seed`) |
 | `palette_156fc`, `colour15_6c54` | the sources of the colours |
 | `index_sha256` | over 64000 colour indices `0..15`, row by row, one byte each |
+| `restore_sha256` | over the 64000 indices of the restore buffer `$1571c`: the backdrop with the tiles, nothing on them |
 | `palette_sha256` | over 200 lines x 16 big-endian colour words, masked to `$0777` |
 
 The main loop draws some things before the simulation (`$969e`-`$96b6`) and

@@ -78,31 +78,31 @@ Evidence: unknown - DISC.DAT and DISC01.DAT not examined; manual states two owne
 - **THEN** the recording is committed as a fixture and this requirement is revised to match it
 
 ### Requirement: Floor and back wall tiles
-Each player's floor and back wall SHALL be drawn as two rows of four tiles at the original's positions. A destroyed wall tile and its floor tile SHALL disappear together.
+The game SHALL draw both floors and the far player's back wall as two rows of four tiles each, with the original's pictures at the original's positions. A floor tile SHALL be shown for as long as it can be stood on. The near player's back wall, behind the viewer, has no tiles.
 
-Evidence: manual - INSTRUCT.TXT arena description; screen positions unknown
+Evidence: measured - $121d0 and its tables; tests/fixtures/tile_restore.ndjson, tile_frames.ndjson
 
-#### Scenario: Measure tile positions
-- **WHEN** the original is recorded destroying each tile in turn
-- **THEN** the changed screen areas are committed as a fixture and this requirement is revised to match it
+#### Scenario: A round's tiles
+- **WHEN** the recreation draws banks of either tile type, any hit points and any gaps
+- **THEN** every pixel equals what the original's tile routine draws
 
 ### Requirement: Wall tile shapes
-A wall tile SHALL show the shape for its remaining hits: pentagon 5, square 4, triangle 3, equals 2, circle 1; an indestructible tile shows the lemniscate. Shapes for higher counts are unknown.
+A wall tile SHALL show the picture of its type and remaining hits: circle 1, equals 2, triangle 3, square 4, pentagon 5, hexagon 6, and the lemniscate at 7, which is indestructible. A hit that a tile survives, or that strikes an indestructible tile, SHALL flash it for four steps of the main loop, after which it shows its new picture.
 
-Evidence: manual - INSTRUCT.TXT; the stored value to shape rule is unknown
+Evidence: measured - table $501c, flash lists $5088, $14eb6; tests/fixtures/tile_restore.ndjson, tile_frames.ndjson
 
-#### Scenario: Measure the shape rule
-- **WHEN** the original is recorded hitting one tile until it breaks
-- **THEN** the stored tile values and drawn shapes are committed as a fixture and this requirement is revised to match it
+#### Scenario: A tile is hit
+- **WHEN** a recorded hit leaves a tile standing
+- **THEN** the old picture, four frames of the flash and the new picture appear as the original's
 
 ### Requirement: Tile collapse animation
-A destroyed tile SHALL disappear through the original's animation, with its pictures and timing, for each of up to four tiles collapsing at once.
+A destroyed wall tile SHALL break through five pictures of eight steps each while its floor tile dissolves over 48 steps, both starting on the step after the hit, for each of up to four tiles at once on a floor. A step is one iteration of the original's main loop.
 
-Evidence: code-read - four slots $779E-$77CE, advance $a4bc; pictures unknown
+Evidence: measured - $14f38, $14980, $14ba4, mask lists at $a18c/$a3ec; tests/fixtures/tile_frames.ndjson
 
-#### Scenario: Measure a collapse
-- **WHEN** the original is recorded from a destroying hit until the tile is gone
-- **THEN** the frames are committed as a fixture and this requirement is revised to match it
+#### Scenario: A collapse from the hit to the end
+- **WHEN** the recreation draws recorded states from a destroying hit until the tile is gone, with two tiles collapsing at once
+- **THEN** every pixel outside the status bar equals the original's
 
 ### Requirement: Impacts and bonus icons
 Hit effects and bonus icons SHALL appear where, when and for as long as the original shows them.

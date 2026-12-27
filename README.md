@@ -127,7 +127,9 @@ uses is read at startup from the tracked disk image, `assets/disch/DSC`, through
 `crates/disc-assets`. `DISCR_DSC=<path>` names another copy. If the image is
 missing or does not parse, the game prints the path it tried and exits. The
 picture is the ST's 320x200 with its backdrop and palette, enlarged by a whole
-factor. Floors, discs and the players' positions on it are still placeholders.
+factor. Floors and the far wall are the original's; discs and the players'
+positions are still placeholders. `disc-app --dump-frame <file.ppm> [ticks]`
+writes one frame to a file without opening a window.
 `mise run app-check` lints and tests it.
 
 ## Working here

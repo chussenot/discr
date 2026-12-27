@@ -34,9 +34,9 @@ Implements: rendering / "Floor and back wall tiles"; rendering / "Wall tile shap
 Depends on: 2
 Validation: `mise run app-check`
 
-- [ ] 4.1 Find the tile draw routines (`--watch` on the screen buffers); record hits and a collapse; commit fixtures; revise the three requirements
-- [ ] 4.2 Draw floors and walls with the measured shape rule and positions; delete `tile_shape_for_hp` and the assumed geometry
-- [ ] 4.3 Draw the collapse, including two at once; tile areas equal reference frames
+- [x] 4.1 Find the tile draw routines (`--watch` on the screen buffers); record hits and a collapse; commit fixtures; revise the three requirements
+- [x] 4.2 Draw floors and walls with the measured shape rule and positions; delete `tile_shape_for_hp` and the assumed geometry
+- [x] 4.3 Draw the collapse, including two at once; tile areas equal reference frames
 
 ## 5. Discs, impacts and bonus icons
 

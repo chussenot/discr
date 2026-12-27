@@ -21,7 +21,7 @@
 //!
 //! # Assets
 //!
-//! Sprites, wall icons and samples come from the disk image alone
+//! Sprites, tiles and samples come from the disk image alone
 //! (`assets/disch/DSC`, or `DISCR_DSC`), read before the window opens. An
 //! image that is missing or does not parse ends the program, naming the path.
 //!
@@ -33,17 +33,22 @@
 //! input sequence. The picture is the latest tick's, without interpolation:
 //! a 320x200 indexed frame ([`compose`]) enlarged by a whole factor
 //! ([`screen`]).
+//!
+//! `disc-app --dump-frame <file.ppm> [ticks]` writes one such frame to a file
+//! without opening a window ([`dump`]).
 
 #![forbid(unsafe_code)]
 
 mod audio;
 mod backdrop;
 mod compose;
+mod dump;
 mod frame;
 mod gfx;
 mod hud;
 mod round;
 mod screen;
+mod tiles;
 
 use std::mem;
 
@@ -53,9 +58,10 @@ use macroquad::prelude::*;
 use audio::{Cue, Sfx};
 use backdrop::{Backdrop, opponent_for};
 use frame::Fade;
-use gfx::{Art, SpriteAtlas, TileAtlas};
+use gfx::{Art, SpriteAtlas};
 use round::{Match, Mode, Phase};
 use screen::Canvas;
+use tiles::{TileArt, WallHits};
 
 /// One PAL VBL. ST video is 50 Hz and `$8198` runs once per frame.
 const TICK_SECS: f64 = 1.0 / 50.0;
@@ -166,9 +172,11 @@ struct MatchState {
     p2_serve_cooldown: u16,
     /// The original `.SPL` samples, silent by default -- see [`Self::with_sfx`].
     sfx: Sfx,
-    /// The original DALLES01 wall-icon tile atlas, unloaded by default --
-    /// see [`Self::with_gfx`].
-    gfx: TileAtlas,
+    /// The original floors and walls, unloaded by default -- see
+    /// [`Self::with_gfx`].
+    gfx: TileArt,
+    /// The far wall's recent hits, which only the drawing reads.
+    wall_hits: WallHits,
     /// The original PLAYER01/ENEMY01 sprite textures, unloaded by default --
     /// see [`Self::with_sprites`].
     sprites: SpriteAtlas,
@@ -197,7 +205,8 @@ impl MatchState {
             paused: false,
             p2_serve_cooldown: 0,
             sfx: Sfx::default(),
-            gfx: TileAtlas::default(),
+            gfx: TileArt::default(),
+            wall_hits: WallHits::default(),
             sprites: SpriteAtlas::default(),
         }
     }
@@ -211,11 +220,11 @@ impl MatchState {
         self
     }
 
-    /// Attach the loaded original tile atlas. Same builder shape as
+    /// Attach the loaded original tile pictures. Same builder shape as
     /// [`Self::with_sfx`] and the same reason: every `#[cfg(test)]` call
-    /// site keeps working against [`TileAtlas::default`]'s "unloaded, fall
-    /// back to placeholder shapes" state.
-    fn with_gfx(mut self, gfx: TileAtlas) -> Self {
+    /// site keeps working against [`TileArt::default`]'s "unloaded, no
+    /// tiles drawn" state.
+    fn with_gfx(mut self, gfx: TileArt) -> Self {
         self.gfx = gfx;
         self
     }
@@ -316,6 +325,8 @@ impl MatchState {
                 let p1 = self.pad.take();
                 // The simulation decides for player 2 itself.
                 let events = self.cur.tick([p1, Input::default()]);
+                self.wall_hits
+                    .observe(&self.prev.tiles_far, &self.cur.tiles_far, 1);
                 self.cue_core_events(&events);
                 self.cue_state_edges();
                 let p2 = self.p2_stick();
@@ -337,6 +348,7 @@ impl MatchState {
                     self.prev = fresh.clone();
                     self.cur = fresh;
                     self.p2_serve_cooldown = 0;
+                    self.wall_hits = WallHits::default();
                     self.m.start_round();
                     self.sfx.play(Cue::Round);
                 }
@@ -392,7 +404,14 @@ impl MatchState {
 /// end's own text (the original's status area is `match-hud-and-screens`').
 fn draw_match(ms: &MatchState, canvas: &Canvas, backdrop: &Backdrop, opening: &Fade) {
     let cur = &ms.cur;
-    let frame = compose::match_frame(cur, backdrop, &ms.sprites, &ms.gfx, Some(opening));
+    let frame = compose::match_frame(
+        cur,
+        backdrop,
+        &ms.sprites,
+        &ms.gfx,
+        &ms.wall_hits,
+        Some(opening),
+    );
     let at = canvas.show(&frame);
 
     let left = at.x + 12.0;
@@ -526,6 +545,14 @@ fn exit_without_assets(err: &str) -> ! {
 
 fn main() {
     let assets = load_assets(&disk_image_path()).unwrap_or_else(|err| exit_without_assets(&err));
+    if let Some(request) = dump::Request::from_args(std::env::args().skip(1)) {
+        let done = request.and_then(|r| r.write(&assets.art, &assets.backdrops));
+        if let Err(err) = done {
+            eprintln!("disc-app: {err}");
+            std::process::exit(2);
+        }
+        return;
+    }
     let window = Conf {
         window_title: "Disc (1990, Loriciel) -- disc-core front end".into(),
         // Three times the ST's 320x200.
@@ -544,7 +571,7 @@ async fn run(assets: Assets) {
     let sfx = audio::load(&assets.image)
         .await
         .unwrap_or_else(|err| exit_without_assets(&err.to_string()));
-    let gfx = TileAtlas::load(&assets.art);
+    let gfx = assets.art.tiles.clone();
     let sprites = SpriteAtlas::load(&assets.art);
 
     let canvas = Canvas::new();
