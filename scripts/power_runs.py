@@ -15,7 +15,7 @@ Columns tracecheck does not read are dropped.  --seeds keeps the poked seeds.
         --oracle oracle/disc-oracle --seeds seeds/powers --out tests/fixtures
 """
 import argparse, hashlib, json, os, subprocess
-from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
+from oracle_timing import LEGACY, ST  # reports/main-loop-pacing.md section 7
 
 # name: ($6c5d, {address: word}, autopilot cell, period, first frame, frames)
 RUNS = {
@@ -23,14 +23,18 @@ RUNS = {
     "power_shield": (34, {}, 13, 4, 10, 401),
     "power_reach": (2, {}, 11, 4, 10, 201),
 }
+# Under ST timing the generator is drawn a different number of times before
+# the roll: the values were searched again (bd discr-1e1.1.2.19).  The breaker
+# and the long reach still come out of the legacy ones.
+ST_RUNS = dict(RUNS, power_shield=(176, {}, 11, 4, 10, 401))
 DROP = ("state_sha256",)
 
 
-def seed_for(base_path, name, seeds):
+def seed_for(base_path, name, seeds, runs):
     """Write the poked copy of the seed and its .json; return its path."""
     ram = bytearray(open(base_path, "rb").read())
-    ram[0x6C5D] = RUNS[name][0]
-    for addr, word in RUNS[name][1].items():
+    ram[0x6C5D] = runs[name][0]
+    for addr, word in runs[name][1].items():
         ram[addr : addr + 2] = word.to_bytes(2, "big")
     meta = json.load(open(base_path + ".json"))
     os.makedirs(seeds, exist_ok=True)
@@ -48,8 +52,9 @@ def main():
     for a in ("--seed", "--oracle", "--seeds", "--out"):
         ap.add_argument(a, required=True)
     args = ap.parse_args()
-    for name, (_, _, cell, period, first, frames) in RUNS.items():
-        seed = seed_for(args.seed, name, args.seeds)
+    runs = ST_RUNS if LEGACY == ST else RUNS
+    for name, (_, _, cell, period, first, frames) in runs.items():
+        seed = seed_for(args.seed, name, args.seeds, runs)
         out = os.path.join(args.out, name + ".ndjson")
         subprocess.run([args.oracle, *LEGACY, "--seed", seed, "--autopilot", str(cell), str(period),
                         str(first), "--frames", str(frames), "--trace", out],

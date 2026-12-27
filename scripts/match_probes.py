@@ -28,7 +28,7 @@ written at its exit; the code under test is otherwise untouched.
         --oracle oracle/disc-oracle --out tests/fixtures
 """
 import argparse, hashlib, json, os, struct, subprocess, tempfile
-from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
+from oracle_timing import LEGACY, ST  # reports/main-loop-pacing.md section 7
 
 TRAMP = 0xF0000
 # $9628's chain without the screen and file loading ($92b6, $154dc, $115d4,
@@ -339,6 +339,7 @@ def run_records(a, ram, meta):
 
 # ---- score ---------------------------------------------------------------
 SCORE_RNG = 60                  # $6c5d: gives a hit and two tiles early
+SCORE_RNG_ST = 44               # the same three points under ST timing
 SCORE_FRAMES = 233
 
 
@@ -350,7 +351,7 @@ def score_trace(a, ram, meta, path):
     for at in (0x9B2C, 0x9B36):
         assert m.w(at) == 0x0070            # ori.w
         m.put(at, b"\x4e\x71" * 3)
-    m.pb(0x6C5D, SCORE_RNG)
+    m.pb(0x6C5D, SCORE_RNG_ST if LEGACY == ST else SCORE_RNG)
     with tempfile.TemporaryDirectory() as tmp:
         t = run(a, bytes(m.m), meta, SCORE_FRAMES, tmp, trace=path)
     assert t[-1]["score"] == [0, 3], t[-1]["score"]

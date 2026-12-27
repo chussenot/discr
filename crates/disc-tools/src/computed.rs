@@ -379,6 +379,18 @@ mod training_stages {
             })
     }
 
+    /// A retired disc's count is taken down by the draw (`$012582`), late in an
+    /// iteration, so the row that opens a two-frame iteration can still hold
+    /// the count before it: `tracecheck`'s `sampled_before_draw`, for a set-up
+    /// match. Only one higher than the replay's, and only when the next row, of
+    /// the same iteration, shows the replay's.
+    fn before_draw(frames: &[Frame], n: usize, state: &GameState, c: &crate::Check) -> bool {
+        c.field.starts_with("discs[")
+            && c.field.ends_with("].active")
+            && c.expected == c.got + 1
+            && torn("_st", frames, n, state, &c.field)
+    }
+
     /// The generator as row `n` samples it. No tolerance: a VBL inside a pass
     /// is declared (`<trace>.vbl.json`), and the sample is then the value part
     /// way.
@@ -527,6 +539,9 @@ mod training_stages {
                 if state.vbl.sample.is_some() && torn("_st", &frames, n, &state, &c.field) {
                     continue;
                 }
+                if before_draw(&frames, n, &state, &c) {
+                    continue;
+                }
                 assert_eq!(c.got, c.expected, "row {n}: {}", c.field);
             }
             assert_eq!(state.frame, u32::from(frame.vbl_6ab4), "row {n}");
@@ -633,6 +648,27 @@ mod training_stages {
                 at["vbl_6ab4"].as_u64(),
                 "{name}"
             );
+        }
+    }
+
+    /// Input seeds 6 and 21, up to past the rows on which a catch's countdown
+    /// is sampled before the draw ([`before_draw`]), which stopped the replay
+    /// (`match_whole_st.provenance.md`).
+    #[test]
+    fn a_count_sampled_before_the_draw_does_not_stop_a_match() {
+        for (name, text) in [
+            (
+                "match_whole_st_6",
+                include_str!("../../../tests/fixtures/match_whole_st_6.ndjson"),
+            ),
+            (
+                "match_whole_st_21",
+                include_str!("../../../tests/fixtures/match_whole_st_21.ndjson"),
+            ),
+        ] {
+            let rows: Vec<&str> = text.lines().collect();
+            assert!(rows.len() > 700, "{name}");
+            replay_from_set_up(&rows);
         }
     }
 

@@ -24,11 +24,10 @@ Bead ids are in `bd`; this list is a snapshot.
   value the next row confirms. None of that covers the generator, which is
   compared exactly: a VBL between two draws is declared (`<trace>.vbl.json`,
   `scripts/vbl_draws.py`).
-* **Some `*_st` recordings replay but do not show the effect they are named
-  for** (no shield in `power_shield_st`, no double damage in
-  `double_damage_st`, 0-1 in `match_score_st`, no tie in
-  `match_timeup_tie_st`): the recipes are timed in frames. The legacy files
-  are the evidence for those effects until the recipes are re-timed.
+* **The ST-timing recordings are oracle only**: none was compared with Hatari.
+  Each `*_st` recording named for an effect shows it, asserted by a test
+  (`crates/disc-core/tests/st_effects.rs`, `p1_st.rs`). The front end's frame
+  captures are still under the legacy timing only.
 * **`mise run oracle-check` differs in renderer scratch bytes** (`$733a`, the
   draw addresses at `$70b8`-`$70fb`) when a VBL lands inside the drawing, and
   its joystick differentials vary with the host's input timing

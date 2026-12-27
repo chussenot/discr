@@ -16,7 +16,7 @@ indestructible value, which this opponent's wall has none of.
 import argparse, hashlib, json, os, shutil, subprocess
 
 from power_runs import DROP
-from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
+from oracle_timing import LEGACY, ST  # reports/main-loop-pacing.md section 7
 
 BREAKER = {0x7596 + 8 * c + 2: 7 for c in range(1, 9)}
 
@@ -42,6 +42,23 @@ RUNS = {
 }
 
 
+# Under ST timing those programmes claim nothing and the rolls differ: values
+# and programmes found again by random search (bd discr-1e1.1.2.19).
+ST_RUNS = {
+    "power_p1_breaker": (157, BREAKER, 560,
+        "1:01 18:04 40:04 48:85 63:00 82:08 97:08 110:08 130:04 142:85 152:84 171:08 185:0a "
+        "200:80 206:08 217:04 232:00 255:88 284:00 308:82 329:80 348:01 369:01 379:08 410:00 "
+        "418:02 443:82 453:04 477:01 489:89 496:82 511:00 523:85 553:04"),
+    "power_p1_shield": (4, {}, 450,
+        "1:84 27:04 53:88 73:89 95:82 115:82 141:81 145:81 162:08 169:88 194:82 217:82 238:02 "
+        "247:81 254:02 285:80 299:08 307:00 328:85 349:81 381:02 403:04 408:81 429:88 442:02"),
+    "power_p1_reach": (96, {}, 450,
+        "1:08 28:89 50:84 79:82 101:09 120:89 140:05 144:82 174:04 194:88 213:80 229:08 "
+        "251:82 258:0a 272:04 300:02 321:85 327:08 348:02 364:00 391:80 398:88 430:00 435:02 "
+        "440:08"),
+}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     for a in ("--seed", "--oracle", "--seeds", "--out"):
@@ -49,7 +66,7 @@ def main():
     args = ap.parse_args()
     meta = json.load(open(args.seed + ".json"))
     os.makedirs(args.seeds, exist_ok=True)
-    for name, (rng, patches, frames, programme) in RUNS.items():
+    for name, (rng, patches, frames, programme) in (ST_RUNS if LEGACY == ST else RUNS).items():
         ram = bytearray(open(args.seed, "rb").read())
         ram[0x6C5D] = rng
         for addr, word in patches.items():

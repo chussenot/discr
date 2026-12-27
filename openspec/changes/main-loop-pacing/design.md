@@ -226,3 +226,32 @@ The causes of the early failures:
 
 Own pacing under this schedule stays the owner decision above
 (`MATCH_IDLE_ST_OWN_MIN_AGREE` is 39).
+
+## Findings (st3: ST recordings that show their effect, bd discr-1e1.1.2.19)
+
+- Of the recordings st1 reported as not showing their effect, three did:
+  `power_breaker_st`, `power_reach_st` (same codes, same rows as legacy) and
+  `match_timeup_tie_st` (a tie at time-up, broken at row 139).
+- Re-timed: `power_shield_st`, the three `power_p1_*_st`, `double_damage_st`,
+  `match_score_st`. No simulation change was needed: each replays to its last
+  row. `crates/disc-core/tests/st_effects.rs` reads every effect off the trace,
+  legacy and `_st`.
+- Recipes are still seed pokes plus frame-timed input: the oracle has no way to
+  poke or press on a condition on game state (there is no `--poke-at`), so the
+  next timing correction can move them again. The test then fails.
+
+- Player 1's throws, catches and running throws are recorded under ST timing
+  again (`scripts/p1_st.py`, `p1_*_st.ndjson`, bd discr-1e1.1.2.20). The full
+  runs replay with everything computed to their last row; no simulation change.
+  The shared test replay (`tests/p1_common`) now takes `pass_read`.
+- The remaining traces are recorded under ST timing (bd discr-1e1.1.2.21):
+  `struck_back_p2_st` (rows as legacy), `bonus_code1_st` (searched: the legacy
+  seed is gone), the sound logs and runs, the effect and body runs. All replay
+  with no simulation change. The legacy sound programmes no longer reach
+  player 1's throw and falls `$10664`, `$10722`; three programmes were added.
+  Not done: the front end's frame captures (`body_frames`, `effect_frames`,
+  `tile_frames` and the pictures).
+- Whole matches (bd discr-1e1.1.2.23): input seeds 6 and 21 stopped only
+  because the set-up replay lacked `tracecheck`'s before-the-draw allowance for
+  `discs[n].active`. With it all twelve seeds replay to the last row; prefixes
+  of 6 and 21 are gated. No simulation change.

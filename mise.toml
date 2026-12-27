@@ -510,10 +510,13 @@ run = [
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/power_breaker_st.ndjson --computed-opponent --min-agree 200",
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/power_p1_breaker_st.ndjson --computed-opponent --min-agree 559",
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/power_p1_reach_st.ndjson --computed-opponent --min-agree 449",
-  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/power_p1_shield_st.ndjson --computed-opponent --min-agree 429",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/power_p1_shield_st.ndjson --computed-opponent --min-agree 449",
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/power_reach_st.ndjson --computed-opponent --min-agree 200",
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/power_shield_st.ndjson --computed-opponent --min-agree 400",
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/rally_st.ndjson --computed-opponent --min-agree 239",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/struck_back_p2_st.ndjson --min-agree 267",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/struck_back_p2_st.ndjson --skip-waived --min-agree 267",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/bonus_code1_st.ndjson --computed-opponent --min-agree 299",
 ]
 
 [tasks.tracecheck]

@@ -22,7 +22,7 @@ import capture_effect_frames as fx
 import capture_effect_runs as runs
 import depth_probes
 import edge_probes
-from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
+import oracle_timing  # reports/main-loop-pacing.md section 7
 
 FIXTURES = os.path.join(cf.ROOT, "tests", "fixtures")
 
@@ -81,7 +81,7 @@ def apply(ram, pokes):
             ram[poke[0]:poke[0] + len(data)] = data
 
 
-def record(oracle, base, name, pokes, script, frames, tmp):
+def record(oracle, base, name, pokes, script, frames, tmp, timing):
     with open(base, "rb") as f:
         ram = bytearray(f.read())
     with open(base + ".json") as f:
@@ -97,7 +97,7 @@ def record(oracle, base, name, pokes, script, frames, tmp):
         f.write("".join("j %d %02x %02x\n" % line for line in script))
     out, traced = (os.path.join(tmp, name + e) for e in (".probe", ".trace"))
     done = subprocess.run(
-        [oracle, *LEGACY, "--seed", seed, "--script", path, "--frames", str(frames),
+        [oracle, *oracle_timing.flags(timing), "--seed", seed, "--script", path, "--frames", str(frames),
          "--trace", traced, "--probe-out", out, "--probe", hex(cf.PRESENT_PC),
          hex(fx.PLAYERS[0]), hex(fx.PLAYERS[1])],
         stderr=subprocess.PIPE, text=True)
@@ -132,10 +132,12 @@ def main():
         "DISCR_SEED", os.path.join(cf.ROOT, "seeds", "match_challenge.seed")))
     ap.add_argument("--oracle",
                     default=os.path.join(cf.ROOT, "oracle", "disc-oracle"))
-    ap.add_argument("--out",
-                    default=os.path.join(FIXTURES, "body_runs.ndjson"))
+    ap.add_argument("--out")
+    oracle_timing.add_argument(ap)
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
+    suffix = "_st" if a.timing == "st" else ""
+    a.out = a.out or os.path.join(FIXTURES, "body_runs%s.ndjson" % suffix)
     for path in (a.seed, a.oracle):
         if not os.path.exists(path):
             sys.exit("capture_body_runs: missing %s" % path)
@@ -144,12 +146,12 @@ def main():
         for name, (pokes, script, frames) in programmes().items():
             got, rows = record(os.path.abspath(a.oracle),
                                os.path.abspath(a.seed), name, pokes, script,
-                               frames, tmp)
+                               frames, tmp, a.timing)
             if all(b[0] == "stand" for r in got for b in r["bodies"]):
                 assert name not in STRUCK, name
                 continue
             records += got
-            path = os.path.join(FIXTURES, name + ".ndjson")
+            path = os.path.join(FIXTURES, name + suffix + ".ndjson")
             if name in STRUCK and not a.check:
                 with open(path, "wb") as f:
                     f.write(rows)

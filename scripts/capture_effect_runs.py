@@ -27,7 +27,7 @@ sys.dont_write_bytecode = True
 import capture_frames as cf
 import capture_effect_frames as fx
 from capture_tile_frames import poked
-from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
+import oracle_timing  # reports/main-loop-pacing.md section 7
 
 FIXTURES = os.path.join(cf.ROOT, "tests", "fixtures")
 
@@ -137,14 +137,22 @@ def same_run(old, new):
     def agrees(x, y):
         if isinstance(x, list):
             return all(map(agrees, x, y))
+        if isinstance(x, dict):     # a thinned trace drops the discs' sx/sy
+            return all(agrees(v, y[k]) for k, v in x.items())
         return x == y
     return len(a) == len(b) and all(
         agrees(v, q[k]) for p, q in zip(map(json.loads, a), map(json.loads, b))
         for k, v in p.items() if k in q and k != "state_sha256")
 
 
-def record(oracle, seed, name, tmp):
+def trace_name(trace, timing):
+    """The `_st` recording's name under ST timing."""
+    return trace.replace(".ndjson", "_st.ndjson") if timing == "st" else trace
+
+
+def record(oracle, seed, name, tmp, timing):
     frames, pokes, extra, trace, new = RUNS[name]
+    trace = trace_name(trace, timing)
     if pokes:
         seed, _ = poked(seed, pokes, tmp, name)
     with open(seed, "rb") as f:
@@ -157,14 +165,15 @@ def record(oracle, seed, name, tmp):
             f.write("".join(line + "\n" for line in fx.stick(WALK_SCRIPT)))
         extra = extra + ["--script", script]
     out, traced = (os.path.join(tmp, name + e) for e in (".probe", ".trace"))
-    cmd = [oracle, *LEGACY, "--seed", seed, "--frames", str(frames), "--trace", traced,
+    cmd = [oracle, *oracle_timing.flags(timing), "--seed", seed, "--frames", str(frames), "--trace", traced,
            "--probe-out", out] + extra
     for pc, lo, hi in ((fx.PASS_PC,) + fx.PASS, (fx.PROJECT_PC,) + fx.DISCS,
                        (fx.MARK_PC,) + fx.PLAYERS,
                        (cf.PRESENT_PC,) + fx.PASS):
         cmd += ["--probe", hex(pc), hex(lo), hex(hi)]
     done = subprocess.run(cmd, stderr=subprocess.PIPE, text=True)
-    if done.returncode:
+    # A match that ends stops the oracle at its first floppy access.
+    if done.returncode and "ff8606" not in done.stderr:
         sys.exit("capture_effect_runs: %s: oracle failed:\n%s"
                  % (name, done.stderr))
 
@@ -233,10 +242,12 @@ def main():
         "DISCR_SEED", os.path.join(cf.ROOT, "seeds", "match_challenge.seed")))
     ap.add_argument("--oracle",
                     default=os.path.join(cf.ROOT, "oracle", "disc-oracle"))
-    ap.add_argument("--out",
-                    default=os.path.join(FIXTURES, "effect_runs.ndjson"))
+    ap.add_argument("--out")
+    oracle_timing.add_argument(ap)
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
+    a.out = a.out or os.path.join(FIXTURES,
+                                  trace_name("effect_runs.ndjson", a.timing))
     for path in (a.seed, a.oracle):
         if not os.path.exists(path):
             sys.exit("capture_effect_runs: missing %s" % path)
@@ -244,7 +255,8 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for name in RUNS:
             got, rows, trace, new = record(os.path.abspath(a.oracle),
-                                           os.path.abspath(a.seed), name, tmp)
+                                           os.path.abspath(a.seed), name, tmp,
+                                           a.timing)
             records += got
             path = os.path.join(FIXTURES, trace)
             if new and not a.check:

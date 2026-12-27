@@ -103,6 +103,11 @@ fn model(state: &GameState) -> Value {
 /// Replay the trace of `run` and compare every iteration. Returns how many
 /// iterations had a trail, a mark, a near flash, a barrier and a far flash.
 fn check(run: &str, trace: &str) -> [usize; 5] {
+    check_against(FIXTURE, run, trace)
+}
+
+/// As [`check`], against the records of `fixture`.
+fn check_against(fixture: &str, run: &str, trace: &str) -> [usize; 5] {
     let path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../tests/fixtures/{trace}"));
     let text = std::fs::read_to_string(&path).expect("the trace");
@@ -110,7 +115,7 @@ fn check(run: &str, trace: &str) -> [usize; 5] {
         .lines()
         .map(|l| serde_json::from_str(l).expect("a trace row"))
         .collect();
-    let records: Vec<Value> = FIXTURE
+    let records: Vec<Value> = fixture
         .lines()
         .map(|l| serde_json::from_str::<Value>(l).expect("a record"))
         .filter(|r| r["run"] == run)
@@ -173,7 +178,11 @@ fn check(run: &str, trace: &str) -> [usize; 5] {
         if row.outer == 0 {
             continue;
         }
-        let want = expected.next().expect("a record per iteration");
+        // The oracle may stop before the last iteration is presented.
+        let Some(want) = expected.next() else {
+            assert!(n + 2 >= frames.len(), "{run} row {n}: no record");
+            break;
+        };
         // A slow iteration reaches its end frames after it started.
         let at = want["frame"].as_u64().expect("a frame") as usize;
         assert!(
@@ -265,4 +274,26 @@ fn the_cut_run_replays_through_the_two_frame_iteration_after_its_seed() {
             assert_eq!(c.got, c.expected, "frame {}: {}", w[1].frame, c.field);
         }
     }
+}
+
+/// The six runs under ST timing (bd discr-1e1.1.2.21): the same programmes and
+/// pokes, each still showing what it is for.
+#[test]
+fn the_effects_under_st_timing_are_the_original_s() {
+    const ST: &str = include_str!("../../../tests/fixtures/effect_runs_st.ndjson");
+    let run = |name, trace| check_against(ST, name, trace);
+    // This idle match ends at row 632 and has no barrier; the barrier's run
+    // is the next one.
+    let [trails, marks, near, ..] = run("idle", "match_idle_st.ndjson");
+    assert!(trails > 100 && marks > 30 && near > 0);
+    let [.., barrier, _] = run("barrier", "barrier_match_st.ndjson");
+    assert!(barrier > 30, "{barrier}");
+    let [trails, marks, near, ..] = run("rally", "rally_st.ndjson");
+    assert!(trails > 50 && marks > 50 && near > 0);
+    let [trails, marks, ..] = run("walk", "effects_walk_st.ndjson");
+    assert!(trails > 50 && marks > 30);
+    let [.., far] = run("flash", "effects_flash_st.ndjson");
+    assert!(far > 10, "{far}");
+    let [_, marks, ..] = run("cut", "effects_cut_st.ndjson");
+    assert!(marks > 20, "{marks}");
 }

@@ -168,4 +168,71 @@ mod tests {
             assert_eq!(run(&Cli::parse_from(args)), Ok(true), "{run_name}");
         }
     }
+
+    /// The same runs under ST timing (bd discr-1e1.1.2.21), each still holding
+    /// the start sites it is kept for.
+    #[test]
+    fn the_recorded_runs_of_st_timing_sound_where_the_original_does() {
+        let log = path("sound_events_st.ndjson");
+        let records: Vec<serde_json::Value> = std::fs::read_to_string(&log)
+            .expect("the log")
+            .lines()
+            .map(|l| serde_json::from_str(l).expect("a record"))
+            .collect();
+        for (run_name, trace, computed, sites) in [
+            (
+                "idle",
+                "match_idle_st",
+                true,
+                ["a98c", "a6e8", "f190"].as_slice(),
+            ),
+            ("rand6", "sound_rand6_st", true, &["105c2"]),
+            ("hold_up", "sound_hold_up_st", true, &["10b2c", "abf0"]),
+            ("patch_p1_dies", "sound_patch_p1_dies_st", true, &["f190"]),
+            ("patch_clock", "sound_patch_clock_st", true, &["9792"]),
+            (
+                "patch_two_down",
+                "sound_patch_two_down_st",
+                false,
+                &["c4de", "f144"],
+            ),
+            ("patch_two10", "sound_patch_two10_st", false, &["c8d4"]),
+            ("patch_two15", "sound_patch_two15_st", false, &["bebe"]),
+        ] {
+            for site in sites {
+                assert!(
+                    records
+                        .iter()
+                        .any(|r| r["run"] == run_name && r["site"] == *site),
+                    "{run_name}: no start at ${site}"
+                );
+            }
+            let trace = path(&format!("{trace}.ndjson"));
+            let mut args = vec!["tracecheck", &trace, "--sounds", &log];
+            args.extend(["--sounds-run", run_name]);
+            if computed {
+                args.push("--computed-opponent");
+            }
+            assert_eq!(run(&Cli::parse_from(args)), Ok(true), "{run_name}");
+        }
+    }
+
+    /// The ST log of every programme reaches every start site the legacy one
+    /// does.
+    #[test]
+    fn the_st_sound_log_reaches_the_legacy_sites() {
+        let sites = |name: &str| -> std::collections::BTreeSet<String> {
+            std::fs::read_to_string(path(name))
+                .expect("the log")
+                .lines()
+                .map(|l| {
+                    let r: serde_json::Value = serde_json::from_str(l).expect("a record");
+                    r["site"].as_str().expect("a site").to_owned()
+                })
+                .collect()
+        };
+        let legacy = sites("sound_starts.ndjson");
+        let st = sites("sound_starts_st.ndjson");
+        assert_eq!(legacy.difference(&st).next(), None);
+    }
 }

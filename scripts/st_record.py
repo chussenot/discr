@@ -37,6 +37,10 @@ FALL_P1 = {**BOTH, 0x6E3E: "0060", 0x6E42: "0002", 0x6E44: "0000", 0x6E48: "fffd
            0x6D0A: "0000", 0x7650: "0001"}
 FALL_P2 = {**BOTH, 0x6E3E: "0032", 0x6E42: "004e", 0x6E4F: "ff", 0x6D8A: "0000",
            0x6D8C: "0003", 0x6D0C: "0001", 0x6D0A: "0001", 0x75C8: "0001"}
+# struck_back_p2.provenance.md: `farhit`'s disc without the weak tile, the
+# two-player dispatch and player 2 on the back row.
+STRUCK_BACK = {**{k: v for k, v in FAR.items() if k != 0x75D8},
+               0x6DA0: "00", 0x6DA1: "00", 0x6D26: "0032"}
 
 
 def joys(*events):
@@ -60,11 +64,21 @@ RECIPES = {
     "fall_p2": dict(pokes=FALL_P2, frames=700, drop=FALL_DROP),
     "rally": dict(args=["--autopilot", "11", "4", "10"], frames=240, ai="rally"),
     "double_damage": dict(args=["--autopilot", "11", "4", "10"], frames=245,
-                          ai="double_damage"),
+                          ai="double_damage",
+                          # bd discr-1e1.1.2.19: searched so that player 2
+                          # claims the power and lands it.
+                          st=dict(args=["--autopilot", "16", "2", "10"])),
     "barrier_match": dict(pokes={0x6C5D: "1f"}, frames=200, args=["--permissive"],
                           ai="barrier_match"),
     "p1_throw": dict(script=joys(*EARN), frames=986),
     "match_idle": dict(frames=929, ai="match_idle"),
+    "struck_back_p2": dict(pokes=STRUCK_BACK, frames=400, args=["--permissive"],
+                           drop=FALL_DROP),
+    # Not the legacy recipe, whose seed is gone (bonus_code1.provenance.md):
+    # the generator and the autopilot searched again so that player 2 claims
+    # code 1 and lands it on a tile (bd discr-1e1.1.2.21).
+    "bonus_code1": dict(pokes={0x6C5D: "20"}, frames=300,
+                        args=["--autopilot", "11", "4", "10"], ai="rally"),
 }
 
 
@@ -109,10 +123,17 @@ def thin(lines, drop):
 
 def command_recipe(a, name, work, suffix):
     r = RECIPES[name]
+    if a.timing == "st" and name == "p1_throw":
+        # This script earns player 1 nothing under ST timing.
+        raise SystemExit("p1_throw under st: scripts/p1_st.py records it")
+    if a.timing == "st":
+        r = {**r, **r.get("st", {})}
     drop = r.get("drop", ("state_sha256",))
     rows = list(thin(oracle_run(a, name, r, work), drop))
     if name == "p1_throw":
         rows = rows[799:]
+    if name == "struck_back_p2":
+        rows = rows[:268]
     (a.out / f"{name}{suffix}.ndjson").write_text("".join(rows))
     if "ai" in r:
         shutil.copy(FIXTURES / f"{r['ai']}.ai.json", a.out / f"{name}{suffix}.ai.json")

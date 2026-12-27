@@ -17,6 +17,10 @@ pub struct Row {
     pass_joy: Vec<u8>,
     #[serde(default)]
     pass_ai: Vec<u8>,
+    /// `[$6c58, $6c59]` of each pass as first read, on a frame where a
+    /// joystick report landed inside a player dispatcher (`oracle/README.md`).
+    #[serde(default)]
+    pass_read: Vec<[u8; 2]>,
     pub player: [Recorded; 2],
     pub disc: Vec<Disc>,
     grid: Vec<(u16, i16)>,
@@ -172,7 +176,10 @@ fn step(st: &mut GameState, prev: &Row, row: &Row) {
         }
     }
     let passes: Vec<[Input; 2]> = (0..row.updates)
-        .map(|k| [input(row.pass_joy[k]), input(row.pass_ai[k])])
+        .map(|k| {
+            let joy = row.pass_read.get(k).map_or(row.pass_joy[k], |r| r[0]);
+            [input(joy), input(row.pass_ai[k])]
+        })
         .collect();
     st.tick_frame(&passes, row.outer);
 

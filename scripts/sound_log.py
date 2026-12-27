@@ -20,7 +20,7 @@ at most 8 probes fit on a command line, so each programme is run several times.
 """
 import argparse, collections, hashlib, json, os, random, re, shutil, subprocess, tempfile
 from concurrent.futures import ProcessPoolExecutor
-from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
+import oracle_timing  # reports/main-loop-pacing.md section 7
 
 # Load addresses, crates/disc-assets/src/resident.rs.
 SAMPLES = {0x63312: "CHUTE", 0x64D08: "DESDALLE", 0x6664C: "IMPACT",
@@ -151,9 +151,18 @@ def programmes():
     return out
 
 
+def st_programmes():
+    """Run beside `programmes()` under ST timing, where those no longer reach
+    player one's throw ($a8ae) or its falls $10664 and $10722 (bd
+    discr-1e1.1.2.21; found by trying joystick seeds 13..612)."""
+    return [("holds392", 1500, holds(392, 1500), [], []),
+            ("rand141", 1500, joystick(141, 1500), [], []),
+            ("rand292", 1500, joystick(292, 1500), [], [])]
+
+
 def oracle(a, tmp, script, frames, probes, extra, trace, window=STACK):
     probe = os.path.join(tmp, "probe")
-    cmd = [a.oracle, *LEGACY, "--seed", os.path.join(tmp, "seed"), "--frames", str(frames),
+    cmd = [a.oracle, *oracle_timing.flags(a.timing), "--seed", os.path.join(tmp, "seed"), "--frames", str(frames),
            "--permissive", "--trace", trace, "--probe-out", probe]
     if script is not None:
         cmd += ["--script", os.path.join(tmp, "script")]
@@ -166,7 +175,7 @@ def oracle(a, tmp, script, frames, probes, extra, trace, window=STACK):
 
 def timer_log(a, tmp, script, frames, extra):
     """(frame, pc) of every write to Timer A's control register, in order."""
-    cmd = [a.oracle, *LEGACY, "--seed", os.path.join(tmp, "seed"), "--frames", str(frames),
+    cmd = [a.oracle, *oracle_timing.flags(a.timing), "--seed", os.path.join(tmp, "seed"), "--frames", str(frames),
            "--permissive", "--trace", os.devnull, "--watch", hex(TACR), hex(TACR + 1)]
     if script is not None:
         cmd += ["--script", os.path.join(tmp, "script")]
@@ -336,13 +345,15 @@ def main():
     ap.add_argument("--full", action="store_true", help="do not thin --out")
     ap.add_argument("--traces", help="directory to keep each programme's trace in, "
                     "for tracecheck --sounds")
+    oracle_timing.add_argument(ap)
     a = ap.parse_args()
     ram = open(a.seed, "rb").read()
     meta = json.load(open(a.seed + ".json"))
     sites = find_sites(ram)
     allstarts, allrebounds, stats, reached = [], [], collections.Counter(), collections.Counter()
     wanted = a.runs.split(",") if a.runs else None
-    jobs = [(a, ram, meta, sites, prog) for prog in programmes()
+    progs = programmes() + (st_programmes() if a.timing == "st" else [])
+    jobs = [(a, ram, meta, sites, prog) for prog in progs
             if wanted is None or prog[0] in wanted]
     with ProcessPoolExecutor() as pool:
         for recs, bounced, st in pool.map(one, jobs):

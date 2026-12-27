@@ -10,16 +10,18 @@ bd discr-1e1.1.2.13.
 * **Oracle** at commit `10d0834`, `--timing st` (`timing.provenance.md`).
   Not compared with Hatari.
 
-The recipes of `rally.provenance.md`, `double_damage.provenance.md` and
-`barrier_match.provenance.md`, unchanged; the `.ai.json` files are the legacy
-ones (the same seeds, the same plan at row 0). Every row replays with
-`--computed-opponent`.
+The recipes of `rally.provenance.md` and `barrier_match.provenance.md`,
+unchanged; the `.ai.json` files are the legacy ones (the same seeds, the same
+plan at row 0). Every row replays with `--computed-opponent`.
 
-`double_damage_st` shows **no** double damage: under the real schedule the
-autopilot does not collect the power. It is `rally_st` five rows longer.
+`double_damage_st` (re-timed for bd discr-1e1.1.2.19) is player 1 on
+`--autopilot 16 2 10`: with the legacy `11 4 10` player 2 does not collect the
+power under this timing. Row 179: player 1, at `energy` 5, is knocked out by a
+disc of `dmg` 3 (0 left), `bonus_6d9a` 1. Asserted by
+`crates/disc-core/tests/st_effects.rs`.
 
 | file | rows | sha256 |
 |---|---|---|
 | `barrier_match_st.ndjson` | 200 | `837f8a95324a80720bf1430dc479f808b8a50265cfa259edf6970e52b6a078a1` |
-| `double_damage_st.ndjson` | 245 | `83988e0fdd798a134c99033bd9591ff012b3caad735075b6d46d3d68fb0a4022` |
+| `double_damage_st.ndjson` | 245 | `24657867426b512b6653aa661697f6774805edd31bfd1ec3a2f20a7f22039cdb` |
 | `rally_st.ndjson` | 240 | `0d716b81cd06c81bff50103305e368c98601cefbd4b7c1642d1c688ce143e5a1` |

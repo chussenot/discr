@@ -27,7 +27,21 @@ fn hook(hook: Hook) -> &'static str {
 
 #[test]
 fn every_player_is_drawn_by_the_original_s_routine() {
-    let records: Vec<Value> = FIXTURE
+    check(FIXTURE, "");
+}
+
+/// The same runs under ST timing (bd discr-1e1.1.2.21).
+#[test]
+fn every_player_is_drawn_by_the_original_s_routine_under_st_timing() {
+    check(
+        include_str!("../../../tests/fixtures/body_runs_st.ndjson"),
+        "_st",
+    );
+}
+
+/// Replay every run of `fixture`, whose traces are `<run><suffix>.ndjson`.
+fn check(fixture: &str, suffix: &str) {
+    let records: Vec<Value> = fixture
         .lines()
         .map(|l| serde_json::from_str(l).expect("a record"))
         .collect();
@@ -37,7 +51,7 @@ fn every_player_is_drawn_by_the_original_s_routine() {
     let mut seen = BTreeSet::new();
     for run in &runs {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join(format!("../../tests/fixtures/{run}.ndjson"));
+            .join(format!("../../tests/fixtures/{run}{suffix}.ndjson"));
         let frames: Vec<Frame> = std::fs::read_to_string(path)
             .expect("the trace")
             .lines()

@@ -31,8 +31,25 @@ Replayed from `GameState::new_match` by `disc-tools`
 every compared value, the generator and the opponent's byte of every row.
 
 Input seeds 1, 2, 3, 4, 10, 22 and 376 also replay to their last row (not
-committed, 0.8 to 2.5 MB). Seeds 6 and 21 differ in one value only, on rows
-where an iteration spans two frames: `discs[n].active` of a disc counting down
-after a catch (6: rows 719, 721, 723; 21: row 948). The row is sampled after
-the iteration opened and before `$012582`, in the draw, counted the slot down;
-the trace has no column for where in the iteration the VBL fell.
+committed, 1.3 to 2.3 MB), and so do 6 and 21 (bd discr-1e1.1.2.23; run again
+with the oracle at `bb74c75`'s source, no VBL inside a pass in any of the
+twelve).
+
+## match_whole_st_6 and match_whole_st_21
+
+The first 726 rows of input seed 6 and 951 of input seed 21:
+
+    python3 scripts/match_whole.py --timing st --seed seeds/match_challenge.seed \
+        --oracle oracle/disc-oracle --out tests/fixtures \
+        --input-seed 6 --rows 726 --name match_whole_st_6      # 21: 951
+
+| file | rows | sha256 |
+| --- | --- | --- |
+| `match_whole_st_6` | 726 | `bc3b92c3729ad760a9cc8ceb95a53cce71d5c1fcaec8075f0fbbe32e9da7dbed` |
+| `match_whole_st_21` | 951 | `a5e7e4f4376c5eb6b1c3cd758f62e198eeb4807302deb60345172ff1c8f4d15d` |
+
+Each has rows (6: 719, 721, 723; 21: 948) that open a two-frame iteration and
+still hold `discs[n].active` of a disc counting down after a catch: the draw
+(`$012582`) had not counted it when the VBL fell. The replay accepts that as
+`tracecheck` does: one higher than its own value, and the next row, of the same
+iteration, showing its own (`computed.rs`, `before_draw`).
