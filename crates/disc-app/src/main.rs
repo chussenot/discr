@@ -87,15 +87,15 @@ const PLAYER2_Y_RANGE: (i16, i16) = (32, 90);
 ///
 /// ponytail: the ST's exact floor geometry is not recovered, but the index
 /// arithmetic IS: `disc::disc_cell` and `player`'s own `grid_cell` agree that
-/// a bank's 16 stored cells are really only **8 distinct tiles** (`tile.rs`,
+/// a bank's cells 1..16 are really only **8 distinct tiles** (`tile.rs`,
 /// "A bank is eight tiles held twice") arranged 4 columns (`COLUMN_WIDTH`
 /// spacing, `types::COLUMN_WIDTH` = 40 over `X_MIN..X_MAX`) by 2 rows (near
 /// row / far row, split at each formula's own row constant). This crate
-/// therefore draws indices `0..8` of each bank -- the disc-damage records --
+/// therefore draws indices `1..=8` of each bank -- the disc-damage records --
 /// as a 4x2 grid, which is the one thing about the layout that IS measured.
 const BANK_COLS: usize = 4;
 const BANK_ROWS: usize = 2;
-/// The eight-tile half of each 16-cell bank that carries real HP: the record
+/// The eight-tile half of each bank that carries real HP: the record
 /// a disc's damage path writes (`tile.rs`, "Cells 1..8 and 9..16 are the same
 /// eight tiles"). The other eight are the movement code's own delayed copy,
 /// which [`draw_bank`] represents via [`GameState::collapse`] instead of by
@@ -493,7 +493,8 @@ fn draw_bank(
 ) {
     let cell_w = ARENA_W * v.s / BANK_COLS as f32;
     let cell_h = height * v.s / BANK_ROWS as f32;
-    for (i, &t) in tiles.iter().enumerate().take(BANK_REAL_CELLS) {
+    // Entry 0 is not a tile: cell numbers run from 1.
+    for (i, &t) in tiles.iter().skip(1).take(BANK_REAL_CELLS).enumerate() {
         let col = i % BANK_COLS;
         let row = i / BANK_COLS;
         let x = v.ox + col as f32 * cell_w;
@@ -506,7 +507,7 @@ fn draw_bank(
         let collapsing = collapse
             .iter()
             .flatten()
-            .any(|c| c.cell == i + tile::WALK_COPY_OFFSET);
+            .any(|c| c.cell == i + 1 + tile::WALK_COPY_OFFSET);
 
         if t.tile_type == TILE_TYPE_DESTROYED && !collapsing {
             draw_rectangle_lines(
@@ -1025,7 +1026,7 @@ mod tests {
 
     #[test]
     fn the_real_bank_layout_covers_every_measured_cell() {
-        const _: () = assert!(BANK_REAL_CELLS <= TILE_CELLS);
+        const _: () = assert!(BANK_REAL_CELLS < TILE_CELLS);
         assert_eq!(BANK_COLS * BANK_ROWS, BANK_REAL_CELLS);
     }
 

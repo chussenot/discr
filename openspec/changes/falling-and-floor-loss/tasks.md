@@ -4,9 +4,9 @@ Implements: arena-floor / "Every tile has its own floor cell"
 Depends on: none
 Validation: `mise run core-check`; `mise run app-check`
 
-- [ ] 1.1 Commit a memory extract of both banks with provenance as the expected layout
-- [ ] 1.2 Widen both banks, the seed/trace readers and the oracle's trace output; old fixtures still load
-- [ ] 1.3 Test that tile 8's collapse clears cell 16; correct `docs/disc-notes.md`; all gates hold
+- [x] 1.1 Commit a memory extract of both banks with provenance as the expected layout
+- [x] 1.2 Widen both banks, the seed/trace readers and the oracle's trace output; old fixtures still load
+- [x] 1.3 Test that tile 8's collapse clears cell 16; correct `docs/disc-notes.md`; all gates hold
 
 ## 2. Collapse on the struck side
 

@@ -131,7 +131,7 @@ fn replay(r: &Record) -> Outcome {
     for (t, hp) in st.tiles_far.iter_mut().zip(&r.hp) {
         *t = tile(hp);
     }
-    for (t, hp) in st.tiles.iter_mut().zip(&r.hp[16..]) {
+    for (t, hp) in st.tiles.iter_mut().skip(1).zip(&r.hp[17..]) {
         *t = tile(hp);
     }
     for (d, &(x, y, z, vx, vy, dk, active, own)) in st.discs.iter_mut().zip(&r.discs) {

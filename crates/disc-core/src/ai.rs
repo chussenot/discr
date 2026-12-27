@@ -334,10 +334,11 @@ impl<'a> Call<'a> {
 
     /// The hp word at `$7596 + 8*index + 2`. The two banks are contiguous, so
     /// an index past player 2's runs on into player 1's, as it does on the ST.
+    /// Player 1's entry 0 is player 2's entry 16, so it is skipped.
     fn hp_at(&self, index: i16) -> Option<i16> {
         let i = usize::try_from(index).ok()?;
         let (far, near) = (&self.state.tiles_far, &self.state.tiles);
-        far.iter().chain(near).nth(i).map(|t| t.hp)
+        far.iter().chain(&near[1..]).nth(i).map(|t| t.hp)
     }
 
     /// Player 2's floor cell, `$759e + 8*cell + 2` -- one cell into its bank.

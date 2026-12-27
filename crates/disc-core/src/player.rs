@@ -1231,11 +1231,9 @@ fn column(world_x: i16) -> u16 {
 /// The floor grid cell a player at `(world_x, world_y)` stands on.
 ///
 /// ST `$f836`/`$f838`/`$f842`: `column(X) + 8`, plus 4 when `$6ca6 > 14`. The
-/// result is at most `4 + 8 + 4 = 16` -- which is one PAST the 16-cell bank
-/// (`TILE_CELLS`, discr-ovl.5): the far-right far-row cell reads the word at
-/// `$7696`, past `$7616`'s end. The value is a compared field in its own
-/// right; everything that uses it as an index goes through `.get`, which
-/// reads past-the-bank as blocked.
+/// result is at most `4 + 8 + 4 = 16`, the bank's last entry ([`TILE_CELLS`]):
+/// `$7696` for player 1 and `$7616` for player 2. Index uses go through `.get`
+/// because the field itself can be seeded with any word.
 fn grid_cell(world_x: i16, world_y: i16) -> u16 {
     GRID_CELL_BASE
         + column(world_x)
@@ -2436,9 +2434,8 @@ const fn reach_anim(who: PlayerId) -> Anim {
 /// its only consumer is the animation tail, which holds the current cell while
 /// the spot is blocked (`$f78e`, `$f9a4`, `$b170`, `$b386`).
 ///
-/// Cell 16 (far row, rightmost column) is one past this 16-cell bank. The ST
-/// reads the word there (`$7696` for player 1, `$7616` for player 2), which is
-/// 1 in the seed, so it reads as floor here.
+/// Cell 16 (far row, rightmost column) is the bank's last entry, tile 8's walk
+/// copy: `$7696` for player 1, `$7616` for player 2 (see [`TILE_CELLS`]).
 #[must_use]
 pub fn walk_probe(
     player: &Player,
@@ -2466,7 +2463,7 @@ pub fn walk_probe(
         return true;
     }
     // $f63e / $b01e: tst.w on that player's OWN bank.
-    own_bank.get(cell).is_none_or(|t| t.walkable())
+    own_bank.get(cell).is_some_and(|t| t.walkable())
 }
 
 /// `$cc02`/`$cc10`: is the cell over there one this player could stand on?
@@ -2803,7 +2800,7 @@ fn step_inner(
 mod tests {
     use super::*;
 
-    /// All 16 cells walkable, as the floor is before any disc lands.
+    /// Every entry walkable, as the floor is before any disc lands.
     const FLOOR: [Tile; TILE_CELLS] = [Tile {
         tile_type: 1,
         hp: 4,
@@ -2901,11 +2898,11 @@ mod tests {
         // reads it is further down the handler. p1_walk frame 100 is the frame
         // that tells the two models apart, and it says the player moves.
         //
-        // The destination cell here is 16 -- since discr-ovl.5 that is one
-        // PAST the 16-cell bank, so the probe reads it as blocked without any
-        // cell having to be destroyed, and the step still happens.
+        // The destination cell here is 16, tile 8's walk copy.
+        let mut tiles = FLOOR;
+        tiles[16].tile_type = TILE_TYPE_DESTROYED;
         let mut p = walking(2, 117);
-        run(&mut p, press(DirBits::RIGHT), &FLOOR);
+        run(&mut p, press(DirBits::RIGHT), &tiles);
         assert_eq!(p.world_x, 120, "the step is not gated on the probe");
         assert_eq!((p.facing, p.grid_cell), (FACING_RIGHT, 16));
     }
@@ -2942,8 +2939,8 @@ mod tests {
         assert!(!walk_probe(&p1, PlayerId::One, 7, &FLOOR));
 
         // Cell 16 -- from X = 117 probing right, 141 -> column 4 -> 12, +4 --
-        // is one PAST the 16-cell bank. The ST's tst.w there reads $7696 (or
-        // $7616 for player 2), which holds 1 in the seed.
+        // is tile 8's walk copy, the bank's last entry: standable while the
+        // tile is intact, not once it is gone.
         let at_the_edge = Player {
             world_x: 117,
             world_y: 18,
@@ -2951,16 +2948,19 @@ mod tests {
             ..Player::default()
         };
         assert!(walk_probe(&at_the_edge, PlayerId::One, 141, &FLOOR));
+        let mut holed = FLOOR;
+        holed[16].tile_type = TILE_TYPE_DESTROYED;
+        assert!(!walk_probe(&at_the_edge, PlayerId::One, 141, &holed));
         // $f826: 152 is inside, 153 is off the floor.
         assert!(walk_probe(&at_the_edge, PlayerId::One, 152, &FLOOR));
         assert!(!walk_probe(&at_the_edge, PlayerId::One, 153, &FLOOR));
         // ...unless the player is already standing on 16 -- the own-cell
         // shortcut fires before the bank read, exactly as on the ST.
-        let standing_past = Player {
+        let standing_on_it = Player {
             grid_cell: 16,
             ..at_the_edge
         };
-        assert!(walk_probe(&standing_past, PlayerId::One, 141, &FLOOR));
+        assert!(walk_probe(&standing_on_it, PlayerId::One, 141, &holed));
 
         // Player 2 at its own depth takes the far row through the OTHER test:
         // $b004 adds 4 when world_y <= $3a, where $f624 adds it when > $e.

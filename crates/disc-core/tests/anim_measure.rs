@@ -153,25 +153,23 @@ struct Frame {
     player: [TracePlayer; 2],
     disc: [TraceDisc; DISC_SLOTS],
     #[serde(deserialize_with = "grid_column")]
-    grid: [(u16, i16); TILE_CELLS],
+    grid: Vec<(u16, i16)>,
     #[serde(default)]
     banks: Vec<(u16, i16)>,
 }
 
-fn grid_column<'de, D>(de: D) -> Result<[(u16, i16); TILE_CELLS], D::Error>
+fn grid_column<'de, D>(de: D) -> Result<Vec<(u16, i16)>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
     let pairs = Vec::<(u16, i16)>::deserialize(de)?;
-    if pairs.len() != TILE_CELLS && pairs.len() != TILE_CELLS + 1 {
+    if pairs.len() != TILE_CELLS && pairs.len() != TILE_CELLS - 1 {
         return Err(serde::de::Error::invalid_length(
             pairs.len(),
-            &"16 tile cells (or 17 in a pre-discr-ovl.5 trace)",
+            &"17 tile bank entries (or 16 in an older trace)",
         ));
     }
-    let mut grid = [(0, 0); TILE_CELLS];
-    grid.copy_from_slice(&pairs[..TILE_CELLS]);
-    Ok(grid)
+    Ok(pairs)
 }
 
 impl Frame {
@@ -259,8 +257,16 @@ impl Frame {
                 damage: t.dmg.unwrap_or(0),
             };
         }
-        for (tile, &(tile_type, hp)) in st.tiles.iter_mut().zip(&self.grid) {
+        // As disc-tools' seed(): entry 0 is `tiles_far[16]`, and a 16-pair
+        // trace lacks near entry 16.
+        for (tile, &(tile_type, hp)) in st.tiles.iter_mut().zip(&self.grid).skip(1) {
             *tile = Tile { tile_type, hp };
+        }
+        if self.grid.len() < TILE_CELLS && st.tiles[8].walkable() {
+            st.tiles[16] = Tile {
+                tile_type: 1,
+                hp: 1,
+            };
         }
         for (tile, &(tile_type, hp)) in st.tiles_far.iter_mut().zip(&self.banks) {
             *tile = Tile { tile_type, hp };
@@ -461,7 +467,8 @@ fn checks(expected: &Frame, got: &GameState) -> Vec<Check> {
         }
     }
 
-    for (n, (&(tile_type, hp), g)) in expected.grid.iter().zip(&got.tiles).enumerate() {
+    let near = expected.grid.iter().zip(&got.tiles).enumerate().skip(1);
+    for (n, (&(tile_type, hp), g)) in near {
         push(
             format!("tiles[{n}].tile_type"),
             tile_type.into(),

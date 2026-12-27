@@ -65,3 +65,15 @@ destroying all tiles as a win condition unless it falls out of the above.
 - What enters states 24/25 other than the limit clamp, and what do 28 and 26 do?
 - Which hook runs during a fall (`$138e4`, `$1334a`, `$14324`, `$1455c`) and
   does any of it affect game state beyond drawing?
+
+## Findings (group 1)
+
+- The shared words are stored once, as `tiles_far[16]`; `tiles[0]` is unused.
+- They are written by match setup (`$9e92`, far entry 16) and, by code reading
+  only, by the far-wall collapse of tile 8 (`$a15a` claims `$75d6 + 64`). No
+  recorded run writes them. The second answers part of the first open question:
+  the far claim targets `$75d6 + d5`, the far walk copy (group 2 to record).
+- Cell 16 now exists, so until group 2 a far destroy of tile 8 clears the near
+  bank's cell 16, as far destroys of other tiles already clear near copies.
+- Traces with a 16-pair `grid` do not record near entry 16; they are seeded
+  (1,1) while tile 8 stands. Group 3's fixtures need the 17-pair form.

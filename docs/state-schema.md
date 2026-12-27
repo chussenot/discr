@@ -15,9 +15,10 @@ disagree, the notes win and this file is the bug.
   model, listed so nobody has to rediscover that the omission was deliberate.
 * **ST address** -- absolute for singletons, `base + n*stride + offset` for the
   arrays. `$6ca0` is player 1, `$6d20` player 2 (same layout, stride `$80`);
-  discs are 8 records of stride `$42` from `$6e3e`; tiles are 16 cells of
-  stride 8 from `$7616` -- the near bank; the far bank is 16 more from `$7596`
-  (`$7596 + 16*8 = $7616`), compared as `tiles_far[n]` since discr-ovl.3
+  discs are 8 records of stride `$42` from `$6e3e`; tiles are 17 entries of
+  stride 8 from `$7616` -- the near bank; the far bank is 17 from `$7596`,
+  its last being the near bank's first (`$7596 + 16*8 = $7616`),
+  compared as `tiles_far[n]` since discr-ovl.3
   (Part 12).
 * **status**
   * `compared` -- tracecheck must assert this field matches the ST.
@@ -115,13 +116,14 @@ Notes on individual rows:
 * `tiles[n].tile_type` -- `{0,1,2}`; 0 = destroyed = unwalkable, and the
   movement code `tst.w`s it as its walkability gate. `$a354` clears it when HP
   reaches 0.
-* `tiles[n].*` -- **n is 0..15**: a bank is 16 cells (Part 10, discr-ovl.5),
-  so 32 tile checks per frame. The three committed fixtures predate that and
-  carry a 17-pair grid column; the 17th pair is the word past the bank's end
-  (`$7696`, reads `(1,1)`, never a tile) and tracecheck parses and drops it. A
-  regenerated fixture emits exactly 16. Note `grid_cell` still *reads* 16 on
-  the far-right far-row cell -- the index goes one past the bank on the ST
-  too; the value is compared as a value, not used as a tile row.
+* `tiles[n].*` -- **n is 1..16**: cell numbers. Entry 0 is the far bank's
+  entry 16 (`$7616`) and is compared as `tiles_far[16]`; `disc-core` leaves
+  `tiles[0]` unused. The trace's `grid` column is 17 pairs from `$7616`, and
+  `banks` 33 pairs from `$7596` (far 0..16, near 1..16). Older traces carry
+  `banks` with 32 pairs, and some a `grid` of 16: those have no entry 16 for
+  the near bank, so tracecheck seeds it (1,1) while tile 8 stands and does not
+  compare it. Retracted: discr-ovl.5's "the 17th pair is past the bank, never a
+  tile" (`docs/disc-notes.md`, "There are TWO 16-cell tile banks").
 * `players[n].energy` -- **added in Part 10d.** `player+$76`, the word the
   strike at `$11178` subtracts the striking disc's `+$16` from, clamped to 0 at
   `$111c6`, at which point `$111ca` sets `$6cac` and the player is out. Player 1
@@ -135,7 +137,7 @@ Notes on individual rows:
   clear are the same code (`disc::disc_cell`, `tile::damage`) already used
   for the near bank -- `disc::step`'s far-wall branch calls them against
   `tiles_far` instead of duplicating them. The oracle has emitted this
-  column since Part 10e (`banks`, both bank's 16 cells each); this bead is
+  column since Part 10e (`banks`); this bead is
   the first to seed *and compare* it rather than only seed it. Same known
   gap as `tiles[n].hp` above (bit 7, discr-dc0) applies identically here --
   `tests/fixtures/farbank.ndjson` hits exactly that gap at its own
@@ -205,7 +207,7 @@ that used to cover both players uniformly. Player 1's copies are compared now
 (above); player 2's are folded into `players[1].*`, which grows from 5 fields
 to 8 rather than gaining a row of its own -- the same shape `disc_cap` used
 when it lost its standalone waiver in discr-st8. Before that: the far wall's
-tile grid and the far bank's 16 cells, both `waived:discr-ovl.3`, moved up to
+tile grid and the far bank's cells, both `waived:discr-ovl.3`, moved up to
 the Compared table above as `tiles_far[n].tile_type`/`tiles_far[n].hp`; and
 `players[n].disc_cap`'s standalone waiver row is gone (discr-st8, Part
 12/round), folded into the compared `players[0].disc_cap` and the general
@@ -326,7 +328,7 @@ Why each waiver or exclusion:
   is modelled, because `bonus_6d9a` is 0 on every frame of both fixtures.
 * **The far wall's grid is COMPARED as of Part 12, discr-ovl.3.** `$9f5e` is
   `$a24c` with `$7596` substituted for `$7616` (and `$6d1c` for `$6d9a`), so
-  the second 16-cell bank is the same code, not a second mechanism: `disc-core`
+  the second bank is the same code, not a second mechanism: `disc-core`
   already carried `tiles_far`, the oracle already emitted the column
   (`banks`, Part 10e), and this bead is what connects the two --
   `tiles_far[n].tile_type`/`tiles_far[n].hp` are now compared rows, and

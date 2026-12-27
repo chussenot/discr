@@ -105,6 +105,9 @@ fn not_in_trace(f: &Frame) -> Vec<&'static str> {
         v.push("tiles_far[n].tile_type (banks $7596)");
         v.push("tiles_far[n].hp (banks $7596)");
     }
+    if f.grid.len() < TILE_CELLS {
+        v.push("tiles[16] (walk copy at $7696)");
+    }
     v
 }
 
@@ -227,44 +230,36 @@ struct Frame {
     ai_6da1: u8,
     player: [TracePlayer; 2],
     disc: [TraceDisc; DISC_SLOTS],
-    /// 16 cells of `[tile_type, hp]` from `$7616` -- the near bank.
-    ///
-    /// The three committed fixtures predate Part 10e's discovery that a bank
-    /// is 16 cells and carry a 17-pair column; the 17th pair is the first
-    /// word past the bank's end (`$7696`, which reads `(1,1)` -- it is not a
-    /// tile). That pair is parsed and DROPPED here so pre-discr-ovl.5 traces
-    /// still load; a regenerated fixture emits exactly 16
-    /// (`oracle/disc-oracle.c`). Only the 16 real cells are seeded, compared
-    /// or resynced.
+    /// `[tile_type, hp]` pairs from `$7616`: the near bank's entries 0..16
+    /// (17 pairs, `$7616`..`$7696`). Entry 0 is the far bank's entry 16 and is
+    /// compared there. Traces minted between discr-ovl.5 and this layout carry
+    /// 16 pairs, without entry 16.
     #[serde(deserialize_with = "grid_column")]
-    grid: [(u16, i16); TILE_CELLS],
-    /// Both banks, 16 cells each: `$7596` then `$7616`. Part 10e carried it
-    /// (seeding `tiles_far`); Part 12 (discr-ovl.3) is the first to compare
-    /// it -- `checks()` reads the first 16 pairs (`$7596`'s) against
-    /// `got.tiles_far`. Absent on a trace minted before Part 10e; empty here
-    /// via `#[serde(default)]`, and `not_in_trace` reports the gap instead of
+    grid: Vec<(u16, i16)>,
+    /// Pairs from `$7596`: the far bank's entries 0..16, then the near bank's
+    /// from entry 1. New traces carry 33; older ones 32, which stops after
+    /// near entry 15. Either way the first [`TILE_CELLS`] pairs are the far
+    /// bank. Absent on a trace minted before Part 10e; empty here via
+    /// `#[serde(default)]`, and `not_in_trace` reports the gap instead of
     /// comparing against nothing.
     #[serde(default)]
     banks: Vec<(u16, i16)>,
 }
 
-/// Deserialize [`Frame::grid`]: exactly 16 pairs from a regenerated trace, or
-/// 17 from a committed pre-discr-ovl.5 one, whose trailing non-tile pair is
-/// dropped. Any other width is a malformed trace, not a tolerable variant.
-fn grid_column<'de, D>(de: D) -> Result<[(u16, i16); TILE_CELLS], D::Error>
+/// Deserialize [`Frame::grid`]: 16 or 17 pairs. Any other width is a malformed
+/// trace, not a tolerable variant.
+fn grid_column<'de, D>(de: D) -> Result<Vec<(u16, i16)>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
     let pairs = Vec::<(u16, i16)>::deserialize(de)?;
-    if pairs.len() != TILE_CELLS && pairs.len() != TILE_CELLS + 1 {
+    if pairs.len() != TILE_CELLS && pairs.len() != TILE_CELLS - 1 {
         return Err(serde::de::Error::invalid_length(
             pairs.len(),
-            &"16 tile cells (or 17 in a pre-discr-ovl.5 trace)",
+            &"17 tile bank entries (or 16 in an older trace)",
         ));
     }
-    let mut grid = [(0, 0); TILE_CELLS];
-    grid.copy_from_slice(&pairs[..TILE_CELLS]);
-    Ok(grid)
+    Ok(pairs)
 }
 
 #[derive(Deserialize)]
@@ -535,16 +530,27 @@ impl Frame {
                 damage: t.dmg.unwrap_or(0),
             };
         }
-        for (tile, &(tile_type, hp)) in st.tiles.iter_mut().zip(&self.grid) {
+        // Entry 0 is not the near bank's to hold: it is `tiles_far[16]`.
+        for (tile, &(tile_type, hp)) in st.tiles.iter_mut().zip(&self.grid).skip(1) {
             *tile = Tile { tile_type, hp };
         }
-        // The far bank, $7596's 16 cells, from the Part 10e column ($7596
-        // comes first, so the zip against the 16-cell array takes exactly the
-        // far bank). A trace recorded before it has none, and the array stays
-        // all-zero, which makes every cell read as destroyed -- visible
-        // rather than silent. `checks()` now compares this seed against the
-        // trace's own recorded values every tick (discr-ovl.3); it is never
-        // fed or resynced mid-run, the same as `tiles`.
+        // A 16-pair trace did not record near entry 16. While tile 8's record
+        // stands its walk copy is in place (the copy is only cleared after the
+        // record is destroyed), and every recorded one reads (1,1). It is
+        // seeded so the floor is whole and is never compared.
+        if self.grid.len() < TILE_CELLS && st.tiles[8].walkable() {
+            st.tiles[16] = Tile {
+                tile_type: 1,
+                hp: 1,
+            };
+        }
+        // The far bank, $7596's 17 entries, from the Part 10e column ($7596
+        // comes first, so the zip takes exactly the far bank; its entry 16 is
+        // the word at $7616). A trace recorded before it has none, and the
+        // array stays all-zero, which makes every cell read as destroyed --
+        // visible rather than silent. `checks()` compares this seed against
+        // the trace's own recorded values every tick (discr-ovl.3); it is
+        // never fed or resynced mid-run, the same as `tiles`.
         for (tile, &(tile_type, hp)) in st.tiles_far.iter_mut().zip(&self.banks) {
             *tile = Tile { tile_type, hp };
         }
@@ -738,7 +744,8 @@ fn checks(expected: &Frame, got: &GameState) -> Vec<Check> {
         }
     }
 
-    for (n, (&(tile_type, hp), g)) in expected.grid.iter().zip(&got.tiles).enumerate() {
+    let near = expected.grid.iter().zip(&got.tiles).enumerate().skip(1);
+    for (n, (&(tile_type, hp), g)) in near {
         push(
             format!("tiles[{n}].tile_type"),
             tile_type.into(),
@@ -747,8 +754,8 @@ fn checks(expected: &Frame, got: &GameState) -> Vec<Check> {
         push(format!("tiles[{n}].hp"), hp.into(), g.hp.into());
     }
 
-    // Part 12 (discr-ovl.3): the far bank, $7596's 16 cells -- `banks`' first
-    // 16 pairs (Part 10e's ordering; see `seed()` above). Absent on a trace
+    // Part 12 (discr-ovl.3): the far bank, $7596's 17 entries -- `banks`' first
+    // 17 pairs (Part 10e's ordering; see `seed()` above). Absent on a trace
     // minted before that (`not_in_trace` reports it instead, and this loop
     // is simply empty rather than comparing against a phantom column).
     for (n, (&(tile_type, hp), g)) in expected
@@ -1193,9 +1200,41 @@ mod tests {
         assert_eq!(st.frame, 6949);
         assert_eq!(st.players[0].world_x, 117);
         assert_eq!(st.discs[0].world_z, 20);
-        // The committed fixture's grid column is 17 pairs wide; the 17th is
-        // the non-tile word past the bank, parsed and dropped (discr-ovl.5).
-        assert_eq!(st.tiles.len(), 16);
+        // The committed fixture's grid column is 17 pairs wide: its last is
+        // tile 8's walk copy. Entry 0 belongs to the far bank.
+        assert!(st.tiles[16].walkable() && st.tiles_far[16].walkable());
+        assert_eq!(st.tiles[0], Tile::default());
+    }
+
+    /// The banks as the original holds them (`tests/fixtures/banks.ndjson`,
+    /// `$7596`..`$769e`), read through both trace layouts.
+    #[test]
+    fn seeding_places_every_bank_entry_where_the_original_has_it() {
+        let text = include_str!("../../../tests/fixtures/banks.ndjson");
+        let rec: serde_json::Value = serde_json::from_str(text).unwrap();
+        let mem = rec["mem"].as_str().unwrap();
+        assert_eq!(rec["win_lo"], 0x7596);
+        let word = |i: usize| u16::from_str_radix(&mem[i..i + 4], 16).unwrap();
+        // Entry `i` counted from $7596: 16 hex digits each, type then hp.
+        let st_entry = |i: usize| (word(16 * i), word(16 * i + 4) as i16);
+        let all: Vec<_> = (0..33).map(st_entry).collect();
+        let tile = |i: usize| Tile {
+            tile_type: all[i].0,
+            hp: all[i].1,
+        };
+
+        let mut f = golden().swap_remove(0);
+        for (grid, banks) in [(17, 33), (16, 32)] {
+            f.grid = all[16..16 + grid].to_vec();
+            f.banks = all[..banks].to_vec();
+            let st = f.seed();
+            for (n, t) in st.tiles_far.iter().enumerate() {
+                assert_eq!(*t, tile(n), "far {n} ({grid} wide)");
+            }
+            for (n, t) in st.tiles.iter().enumerate().skip(1) {
+                assert_eq!(*t, tile(16 + n), "near {n} ({grid} wide)");
+            }
+        }
     }
 
     #[test]
@@ -1260,19 +1299,18 @@ mod tests {
         assert_eq!(
             names.len(),
             // Part 10 added discs[n].vel_y and discs[n].damage, so 9 per disc
-            // slot here (this golden trace has every column). The tile term is
-            // 32 since discr-ovl.5: 16 real cells, two fields each -- the old
-            // 17th pair compared a non-tile and is no longer a check at all.
-            // A second TILE_CELLS * 2 in Part 12 (discr-ovl.3): golden.ndjson
+            // slot here (this golden trace has every column). The near bank is
+            // entries 1..16, two fields each (entry 0 is the far bank's 16).
+            // A further TILE_CELLS * 2 in Part 12 (discr-ovl.3): golden.ndjson
             // carries `banks` (Part 10e emitted it long before this bead used
-            // it), so the far bank's 16 cells are compared too. discr-st8
+            // it), so the far bank's 17 entries are compared too. discr-st8
             // (Part 12/round) added discs_out/disc_cap for BOTH players (8
             // each). discr-rxx.1 (Part 12) added anim_cursor, x_delta and the
             // four hit_box words for PLAYER 1 ONLY -- 14 for player 0, still
             // 8 for player 1, since player 2's copies stay fed rather than
             // compared (a fed field can never appear in `checks()`, the same
             // reason `throw_dir_kind`/`throw_damage`/`reach` do not either).
-            1 + 14 + 8 + DISC_SLOTS * 9 + TILE_CELLS * 2 + TILE_CELLS * 2,
+            1 + 14 + 8 + DISC_SLOTS * 9 + (TILE_CELLS - 1) * 2 + TILE_CELLS * 2,
             "one check per compared field instance"
         );
     }

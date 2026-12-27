@@ -697,24 +697,19 @@ static void emit_frame(FILE *out, long frame)
                 (rd16(b + 0x12) << 16) | rd16(b + 0x14), (int16_t)rd16(b + 0x16),
                 (int16_t)rd16(b + 0x0c), (int16_t)rd16(b + 0x0e));
     }
-    /* The near bank: 16 cells of stride 8 from $7616 (discr-ovl.5).  This
-     * column was 17 cells wide before Part 10e established that a bank is 16;
-     * the old 17th entry was the first word past $7616's end ($7696, reads
-     * (1,1) -- not a tile).  tracecheck still parses-and-drops a 17-wide
-     * column so the committed fixtures load; anything regenerated from here
-     * emits the honest 16. */
+    /* A tile bank is 17 entries of stride 8: 0 unused, 1..8 hit points, 9..16
+     * walk copies.  "grid" is the near bank, $7616..$769d.  Its entry 0 is the
+     * far bank's entry 16 (the same words). */
     fprintf(out, "],\"grid\":[");
-    for (i = 0; i < 16; i++) {
+    for (i = 0; i < 17; i++) {
         unsigned b = 0x7616 + i * 8;
         fprintf(out, "%s[%u,%u]", i ? "," : "", rd16(b), rd16(b + 2));
     }
-    /* Part 10e: BOTH banks, 16 cells of stride 8 each, contiguous from $7596.
-     * $7596 is the bank player 2's code and $9f5e index; $7616 is player 1's
-     * and $a24c's. Carried since Part 10e; Part 12 (discr-ovl.3) is the first
-     * to compare the first 16 pairs ($7596's) against disc-core's tiles_far --
-     * see crates/disc-tools/src/main.rs's checks(). */
+    /* Both banks from $7596, the shared entry once: far 0..16, then near
+     * 1..16.  $7596 is the bank player 2's code and $9f5e index; $7616 is
+     * player 1's and $a24c's. */
     fprintf(out, "],\"banks\":[");
-    for (i = 0; i < 32; i++) {
+    for (i = 0; i < 33; i++) {
         unsigned b = 0x7596 + i * 8;
         fprintf(out, "%s[%u,%u]", i ? "," : "", rd16(b), rd16(b + 2));
     }

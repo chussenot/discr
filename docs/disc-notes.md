@@ -53,7 +53,7 @@ disc record -- $6e3e, 8 records, stride $42
   +$1a  long  -> $4a46
   +$3e  long  -> this disc's sub-record in the array at $704e (stride $1e)
 
-tile grid cell -- $7616, 17 cells, stride 8
+tile grid cell -- $7616, 17 entries, stride 8 (0 unused; the far bank at $7596 overlaps it at 0)
   +$00  word  occupancy / owner, {0,1,2}; tst.w'd as a walkability gate
   +$02  word  per-cell property, {1,4,5}
   +$04  long  zero
@@ -1102,6 +1102,22 @@ stays open for them.
 
 ## There are TWO 16-cell tile banks, not one 17-cell grid (Part 10)
 
+**Partly retracted (falling-and-floor-loss 1).** There are two banks, but each
+has **17** entries of 8 bytes: 0 unused, 1..8 hit points, 9..16 walk copies.
+They overlap by one entry. The far bank's 16 is `$7616`, the same words as the
+near bank's 0; the near bank's 16 is `$7696`. Both are tile 8's walk copy:
+
+* seed memory, `tests/fixtures/banks.ndjson`: both read `(1,1)`;
+* match setup `$9e92`-`$9ec6` copies 16 entries from `$6296` to `$759e` and to
+  `$761e`, so it writes `$7616` and `$7696`;
+* the floor check `$10f68`/`$c7b6` tests `$761e`/`$759e + 8*(cell-1)` for cells
+  up to 16, and the drawing loop at `$122e6` reads 8 entries from `$765e`;
+* a destroy claims the struck cell + 8 (`$a3a6 lea $7656`, far `$a15a lea
+  $75d6`), which for tile 8 is `$7696` or `$7616`.
+
+The far-wall claim is read from the code; no recording has made it. In
+`disc-core` the shared entry is `tiles_far[16]` and `tiles[0]` is unused.
+
 `$9f5e` reading `$7596` where `$a24c` reads `$7616` put a second grid on the
 board; entry 0 of the AI table pins down the layout. `$7596 + 16 * 8 = $7616`,
 so the two banks are adjacent and identically shaped, and the seed reads them as
@@ -1115,7 +1131,8 @@ The indices that address them come out at:
 | a player's `grid_cell` (`$f836`) | 9..16 | `$7616` for player 1 |
 | player 2's own cell (`$e104`) | `$6d30 - 9`, so 0..7 | `$759e`, i.e. `$7596` one cell in |
 
-**This makes `disc-core`'s `TILE_CELLS = 17` wrong.** A bank is 16 cells; the
+**Retracted, see the head of this section** (kept as the record of the
+reasoning): **This makes `disc-core`'s `TILE_CELLS = 17` wrong.** A bank is 16 cells; the
 17th (`$7616 + 16*8` = `$7696`) is the first word past the end of the near bank
 and has never been part of the grid. It happens to read `(1,1)`, so nothing has
 ever noticed. Every tile event ever observed was at index 6, 7, 8 or 14, all
@@ -3680,7 +3697,7 @@ equals(2) -> circle(1) -> gone -- which is exactly the per-tile HP byte
 project measured; and lemniscate tiles are indestructible, matching the
 type-word gate. It also states the arena as 2x4 floor + 2x4 back-wall
 tiles per player with wall tile N destroying floor tile N -- the two
-16-cell banks (`$7616`/`$7596`) read as 2x(2x4) per side. Win conditions
+banks (`$7616`/`$7596`) read as 2x(2x4) per side. Win conditions
 per the manual: drain the life meter, or destroy all standable tiles --
 the second is the round-end condition discr-st8's decode bounded but no
 fixture crosses. `docs/loriciel-formats.md` documents the file formats

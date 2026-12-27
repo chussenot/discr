@@ -9,16 +9,22 @@
 /// ST `$aa50`: the round initialiser stores 8 disc records.
 pub const DISC_SLOTS: usize = 8;
 
-/// Number of cells in ONE tile bank (stride 8).
+/// Number of entries in ONE tile bank (stride 8): entry 0 is unused, 1..8 are
+/// the eight tiles' hit-point records and 9..16 their walk copies, so a bank is
+/// addressed by cell number.
 ///
-/// There are TWO adjacent 16-cell banks, not one 17-cell grid: `$7596` (far,
-/// player 2's) and `$7616` (near, player 1's), with `$7596 + 16*8 = $7616`.
-/// See docs/disc-notes.md:1103, "There are TWO 16-cell tile banks" (Part 10).
-/// This was 17 until discr-ovl.5: the old 17th word (`$7696`, the first word
-/// past the near bank) happens to read `(1,1)` but was never a tile. Note the
-/// index arithmetic still *reaches* 16 -- a player on the far-right far-row
-/// cell has `grid_cell` 16, one past the bank, and the ST reads `$7696` there.
-pub const TILE_CELLS: usize = 16;
+/// There are two banks, `$7596` (player 2's) and `$7616` (player 1's), and
+/// `$7596 + 16*8 = $7616`: **the far bank's entry 16 and the near bank's entry
+/// 0 are the same words**. The near bank's entry 16 is `$7696`. Expected
+/// layout: `tests/fixtures/banks.ndjson`.
+///
+/// In this crate the shared entry is stored once, as
+/// [`crate::GameState::tiles_far`]`[16]`. `tiles[0]` is a placeholder that the
+/// simulation never reads or writes, so there is no second copy to disagree.
+///
+/// Retracted: discr-ovl.5 set this to 16 on the reading that `$7696` "is not a
+/// tile". It is tile 8's walk copy (`$10f16` indexes `$761e + 8*(cell-1)`).
+pub const TILE_CELLS: usize = 17;
 
 /// Lowest walkable player world X.
 ///
@@ -459,7 +465,7 @@ pub struct DiscSlot {
 
 /// One floor grid cell.
 ///
-/// ST `$7616`, 17 cells, stride 8.
+/// ST `$7596` / `$7616`, 17 entries each, stride 8.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Tile {

@@ -1,6 +1,7 @@
 //! Floor grid damage and destruction. Owned by bead `discr-qcb` (I4).
 //!
-//! ST `$7616`, 17 cells of stride 8, `{+$00 type, +$02 hp}`.
+//! ST `$7596` and `$7616`, 17 entries of stride 8 each, `{+$00 type, +$02 hp}`
+//! (see [`TILE_CELLS`] for the entry the two banks share).
 //!
 //! ```text
 //! $a31c  sub.w  ($0016,a5),d6      ; HP -= the striking disc's damage (+$16)
@@ -565,6 +566,28 @@ mod tests {
         );
         assert_eq!(events, vec![Event::TileDestroyed { cell: 3 }]);
         assert_eq!(hit(2, 4, i16::MAX).0.hp, 0);
+    }
+
+    #[test]
+    fn destroying_tile_8_removes_walk_copy_16() {
+        // Entry 16 exists in the original (tests/fixtures/banks.ndjson) and is
+        // the eighth tile's walk copy: $a3a6 claims $7656 + 8*8 = $7696.
+        let mut tiles = [Tile {
+            tile_type: 1,
+            hp: 1,
+        }; TILE_CELLS];
+        let mut collapse: [Option<Collapse>; COLLAPSE_SLOTS] = Default::default();
+        let mut events = Vec::new();
+        damage(&mut tiles, 8, 3, &mut collapse, &mut events);
+        for _ in 0..=COLLAPSE_FRAMES + 1 {
+            assert!(tiles[16].walkable(), "the copy outlives the collapse");
+            collapse_step(&mut collapse, &mut tiles, &mut events);
+            if !tiles[16].walkable() {
+                break;
+            }
+        }
+        assert!(!tiles[16].walkable());
+        assert_eq!(tiles[16].hp, 1, "$14bb8 clears the type only");
     }
 
     #[test]
