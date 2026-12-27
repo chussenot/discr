@@ -242,7 +242,9 @@ BONUS_CODE1_FULL_MIN_AGREE = "46"
 # each pair takes $6c5d from the trace after each frame (--resync rng), under
 # recorded and under own pacing; own pacing is the limit, at frame 283.
 # bonus_code1 stopped at an unexplained aim on frame 21 until the walk stopped
-# storing a floor cell of its own (bd discr-1e1.1.1.13): 100 ticks since.
+# storing a floor cell of its own (bd discr-1e1.1.1.13): 100 ticks since, and
+# 1024 once the replay stopped running a 00:00 clock on a trace with no clock
+# columns (bd discr-1e1.1.2.25): the round's last rows are what stop it.
 MATCH_IDLE = "tests/fixtures/match_idle.ndjson"
 # Since player 1 catches its own disc (player-one-offense group 4) and the
 # powers take effect: 577 (388 before). Since the barrier turns discs back
@@ -250,8 +252,8 @@ MATCH_IDLE = "tests/fixtures/match_idle.ndjson"
 MATCH_IDLE_COMPUTED_MIN_AGREE = "928"
 MATCH_IDLE_DRAWS_MIN_AGREE = "928"
 MATCH_IDLE_OWN_MIN_AGREE = "282"
-BONUS_CODE1_COMPUTED_MIN_AGREE = "100"
-BONUS_CODE1_DRAWS_MIN_AGREE = "100"
+BONUS_CODE1_COMPUTED_MIN_AGREE = "1024"
+BONUS_CODE1_DRAWS_MIN_AGREE = "1024"
 # Two windows of the sound-log runs (their provenance files), computed
 # opponent, each to its last row: player two's floor probe and stored cell
 # (holds37, 39 ticks before), and a disc meeting a player in the victory

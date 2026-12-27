@@ -271,3 +271,13 @@ lines and the gate allows the late first line for the ST recordings alone.
 What differs in the recordings is when things happen: the idle and walk
 matches end at VBL 630 and 687, so their late frames were placed again on the
 same points of the match, and the HUD programmes reach fewer states.
+
+## Findings (tools5, bd discr-1e1.3.2.18): the late raster split is real
+
+Hatari, idle match, 630 frames (`raster_split_hatari.ndjson`): the Timer B
+handler's write lands after the line's picture has ended on line 40 in 5 frames
+and on line 125 (colour 15) in 23; the oracle, 599 frames from the same seed,
+9 and 22. The interrupt waits for the instruction it lands in. The gate's
+allowance for `_st` recordings (`compose::gate`, `late_split`) stays as it is;
+the oracle's timing was not changed. Measured as register writes on the idle
+match, not as screenshots of the 12 captures.

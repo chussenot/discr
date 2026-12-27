@@ -146,10 +146,14 @@ Gated: 6 ticks computed (stops at the bonus gate's draw, row 7), 20 with
 `mise.toml` numbers: `BONUS_CODE1_MIN_AGREE` and `_FULL_MIN_AGREE` are 46 (not
 in `core-check`; a fed replay stops at row 47, the tile placed, on
 `tiles[5].hp`; the 27 and 17 above are history). Computed
-(`--computed-opponent`, with or without `--resync rng`): 100 ticks, gated in
-`core-check`; it stops at row 101 on `bonus.held[1].frames`. This replaces the
-"6 ticks computed, 20 resynced" of the section above (bd discr-1e1.1.1.13: the
-walk had stored a floor cell of its own).
+(`--computed-opponent`, with or without `--resync rng`): 1,024 ticks, gated
+in `core-check`; it stops at row 1025 on `players[0].world_x`, after the round.
+It stopped at row 101 on `bonus.held[1].frames` until the replay stopped giving
+a trace with no clock columns a 0:00 clock (bd discr-1e1.1.2.25): that ended
+time every 50th frame and skipped the power's count, which the recording's
+`code_6d9c` shows the original never does here (708 rows with a timed power,
+none held). This replaces the "6 ticks computed, 20 resynced" of the section
+above (bd discr-1e1.1.1.13: the walk had stored a floor cell of its own).
 
 **Seed not available (bd discr-1e1.8).** The seed named above (`seeds/match_challenge.seed`,
 sha256 `bcfdb425...`) is not on disk any more, and `seeds/MANIFEST.md` cannot

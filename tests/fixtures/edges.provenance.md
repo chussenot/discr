@@ -34,6 +34,11 @@ pass) was added to the oracle for these: player 2's byte in a two-player trace.
 | `gap_fall_right_p2.ndjson` | 100 | `97bb0f9e41e7e36c8fd4bead2ecf3369e9fdda99e5b3f4b31b51899bb2512fbd` | `85654d16836f952c3fa4e414b4242cd79b862fb8e163bc8f137c2f912107d6f7` |
 | `gap_wall.ndjson` | 240 | `4d823bd61cf83af9b2bd1fd30187523de3470d00c22de5592a0ded897cbdb7bd` | `9750f151eb326ea75046bb33b542274a6f821449bdf4938fc481fc00df09dc1b` |
 
+`edge_probes.py` also drops `barrier_6e17`, `pos_6e36` and `life_6e38`, which
+the oracle has written only since these files were recorded (`26fe20c`): with
+them dropped the command above writes all 17 `gap_*` and `hit_*` files byte for
+byte (checked, bd discr-1e1.1.2.16).
+
 ## What they show
 
 | fixtures | shows |

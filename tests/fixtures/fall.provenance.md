@@ -55,7 +55,9 @@ dropped:
 ```python
 import json, sys
 DROP = ("state_sha256", "rng_6c5d", "latch_id", "latch_prio",
-        "mint_6e3a", "gate_6e3c", "code_6d9e", "code_6d9c")
+        "mint_6e3a", "gate_6e3c", "code_6d9e", "code_6d9c",
+        # columns the oracle has written only since these were recorded
+        "pass_joy2", "barrier_6e17", "pos_6e36", "life_6e38")
 for l in open(sys.argv[1]):
     d = json.loads(l)
     for k in DROP: d.pop(k, None)
@@ -67,6 +69,11 @@ for l in open(sys.argv[1]):
 |---|---|---|
 | `fall_p1.ndjson` | 322 | `8032f535cd52da0f99c44ad593654f093d192f94c16c7a67b5fcff90a7419849` |
 | `fall_p2.ndjson` | 311 | `31849a1359d16b6df17822633376387ce77511da2eed0eab271c3db522e614f7` |
+
+Today's oracle also writes `pass_joy2` (since `359a60e`) and `barrier_6e17`,
+`pos_6e36`, `life_6e38` (since `26fe20c`). With those four dropped, as above,
+the recipe writes both committed files byte for byte (checked, bd
+discr-1e1.1.2.16); every other column was already equal.
 
 ## What they show
 

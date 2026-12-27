@@ -207,9 +207,11 @@ impl Surroundings {
 }
 
 /// Draws after which the VBL lands on a `$da0e` loop that cannot end without
-/// it, when no recording says. The ST makes as many as fit in what is left of
-/// the video frame: 1,344 to 2,008 recorded.
-const SPIN_DRAWS: u32 = 256;
+/// it, when no recording says: the median of the five times it happens in play
+/// (`tests/fixtures/spins_in_play_st.ndjson`, 1,657 to 1,746). The ST makes as
+/// many as fit in what is left of the video frame, at 80 cycles each, so any one
+/// call's count depends on where in the frame it began.
+const SPIN_DRAWS: u32 = 1698;
 
 /// `$3a` = 58, player 2's own row split. Distinct from `disc::DISC_FAR_ROW_Y`
 /// (70, `$a25a`) and from player 1's [`P1_ROW_SPLIT`].
@@ -1406,6 +1408,31 @@ mod tests {
 
     /// `$da0e` with a stride of 0 never leaves a bad nibble on its own: only
     /// the VBL's `addq` gets it out, and `$6ab5` stays where that left it.
+    /// [`SPIN_DRAWS`] is the median of the spins recorded in play, and each of
+    /// those is what is left of its video frame when the loop starts: 160,256
+    /// cycles at 80 a draw, less 4 draws' worth of interrupts.
+    #[test]
+    fn the_spin_count_is_the_recorded_median() {
+        let text = include_str!("../../../tests/fixtures/spins_in_play_st.ndjson");
+        let field = |line: &str, key: &str| -> u32 {
+            let from = line.split_once(&format!("\"{key}\":")).expect(key).1;
+            let digits: String = from.chars().take_while(char::is_ascii_digit).collect();
+            digits.parse().expect(key)
+        };
+        let mut draws: Vec<u32> = text
+            .lines()
+            .map(|line| {
+                let n = field(line, "draws");
+                let left = (160_256 - field(line, "loop_at") + 40) / 80;
+                assert!((4..=5).contains(&(left - n)), "{line}");
+                n
+            })
+            .collect();
+        draws.sort_unstable();
+        assert_eq!(draws.len(), 5);
+        assert_eq!(SPIN_DRAWS, draws[draws.len() / 2]);
+    }
+
     #[test]
     fn a_spinning_blind_throw_ends_with_a_vbl() {
         let number = (1..=18)

@@ -255,3 +255,48 @@ Own pacing under this schedule stays the owner decision above
   because the set-up replay lacked `tracecheck`'s before-the-draw allowance for
   `discs[n].active`. With it all twelve seeds replay to the last row; prefixes
   of 6 and 21 are gated. No simulation change.
+
+## Findings (tools5, bd discr-1e1.1.2.25): the replay's clock on an old trace
+
+A trace with no `clock` columns was seeded with 0:00, running, so the replay
+ran out of time on every 50th frame and `$8230` did not count the timed powers
+there. The columns are now replaced by the longest clock the record holds
+(`CLOCK_NOT_RECORDED`): not a measurement, only "it has not run out", which the
+recording shows itself (`bonus_code1.ndjson`, `code_6d9c` counts on all 708
+rows that hold a timed power). `bonus_code1` computed: 100 -> 1,024 ticks, gate
+raised. No other gated run changes. Its `_st` twin has the clock columns;
+nothing was re-recorded.
+
+## Findings (tools5, bd discr-1e1.1.2.26): the oracle's wipe is not over-charged
+
+* The CPU time of the wipe's step is right. From one seed, entered at `$97ea`,
+  `$120ac` to `$12100` takes 319,972 cycles on the oracle and 319,996 on Hatari,
+  with the same histogram of per-line times (1,592 and 1,600 cycles; only the
+  lines an interrupt lands in differ, by 4). No instruction timing was changed.
+* The 320,450-320,740 and 26-27 VBLs come from the run, not the CPU. In
+  `match_whole_st*` the palette fade never ends and takes about 5,000 cycles of
+  a VBL every third frame, for two reasons: (a) without `--palette-out` a palette
+  read is unstubbed and returns 0 (`oracle/README.md`, Colours); (b)
+  `match_probes.from_setup` resumes a mid-round seed at `$963e` with `$6c4a`
+  still `$ff`, which the game's own exit clears (`$97f4`), so the VBL rewrites
+  colours 12-15 above the fade's target. Each alone keeps the fade running; with
+  both removed the same run has one finished fade and a 20-VBL wipe.
+* Not changed (the orchestrator decides): answering palette reads under `st`
+  timing alone moves only `state_sha256` in the run tried (every decoded column
+  equal); clearing `$6c4a` in the recipe changes the recordings made from
+  set-up (`in_match` from row 0, and their pacing), so they would not
+  regenerate identically.
+
+## Findings (tools5, bd discr-1e1.1.2.16): the recording drift
+
+* `fall_p1`, `fall_p2`, the 13 `gap_*` and 4 `hit_*` files differed from their
+  recipes only by columns added to the oracle since (`pass_joy2`, `359a60e`;
+  the barrier's three, `26fe20c`). Every other value was equal. The recipes now
+  drop them and write the committed bytes (`fall.provenance.md`,
+  `scripts/edge_probes.py`).
+* `handover`, `farbank`: the seed they were recorded from is gone (`$6ab4` 6331
+  and 6312 against 7198 today). Written in their provenance.
+* `anim_measure` is not a recording: it is `disc-core`'s test over ten of them.
+  It fails on a regenerated `handover` (row 37, `tiles[4].hp`), which is the
+  seed difference above.
+* No legacy fixture was regenerated, replaced or deleted.

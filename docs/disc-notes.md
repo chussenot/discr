@@ -4783,9 +4783,16 @@ three, and the first step comes a VBL later. Steps are swapped in at 3, 5, ..,
 after the last step, at 20 to 28. Time up, knock-out and fall as poked give 20
 (no sample left); Escape during a sound gives more. Other interrupts in the
 wipe can add a frame too: once, a step with no sample took 3 (Escape's own
-key going up, probably). The oracle under ST timing gives 3 VBLs a step with no
-sample (26-27 in all): its step is 320,450-320,740 cycles, just over two frames,
-where Hatari's fits. Hatari is the authority here. Then:
+key going up, probably). The 26-27 VBLs of the `match_whole_st*` recordings are not the
+original's, and not the oracle's CPU time either (**retracted**: that the
+oracle overcounts a step; from one seed it draws a step in 319,972 cycles,
+Hatari in 319,996). Their seed is resumed at set-up with `$6c4a` still set from
+the interrupted round, so the dissolve's fade runs with the colour bands on and
+never ends (the VBL rewrites colours 12-15 above their target), about 5,000
+cycles every third VBL, all match and through the wipe. Without
+`--palette-out` it never ends even with `$6c4a` clear, the palette reads
+returning 0. With `$6c4a` cleared and the reads answered the oracle gives 20
+(bd discr-1e1.1.2.26; the recordings are unchanged). Then:
 
 * the winner's screen `$942c`: portrait (144,41), name (144,82), rank
   (134,27), `WINNER` (record `$605a`) at (134,96), the mode's label at

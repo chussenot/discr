@@ -222,3 +222,14 @@ stride byte `$6ab5`. Probes on the AI's four `add.b $6ab5` sites, `--timing st`:
 * Retracted: ai.rs's "stride + 1 lives only as long as the call" (pacing3,
   discr-1e1.1.2.5). It is restored at the next frame by the frame counter, not
   at the call's end.
+
+## Findings (tools5, bd discr-1e1.1.1.17): the spin's draw count
+
+The count is what is left of the frame when the loop starts:
+`(160,256 - loop_at) / 80`, less 4 or 5 draws of interrupts, on all five spins
+in play recorded in `spins_in_play_st.ndjson` (opponent 18 from set-up, input
+seeds 1, 2, 4, 8; the training recipe's stage 3): 1,657, 1,698, 1,698, 1,705,
+1,746. `loop_at` is the cost of everything run since the VBL, which the
+simulation does not compute, so `SPIN_DRAWS` is one value: their median, 1,698
+(it was 256, chosen). A game with no recording now draws what the ST draws in
+the middle case; a replay still declares its own count.

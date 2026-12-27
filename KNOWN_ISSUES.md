@@ -53,13 +53,13 @@ What the game does differently from the original.
   (`reports/main-loop-pacing.md` §8.2). A fitted cycle model still misplaces 10
   of those 4,310 with its inputs read from the oracle (§8.3); an exact one is
   estimated at about 1,000 annotated basic blocks. Decision above.
-* **Blind-throw spin** (`$da0e`, discr-1e1.1.1.17). The opponent redraws until
-  the VBL changes the stride. The stick, the stride and the lost frame are
-  computed; the number of draws before the VBL is CPU time and sets the
-  generator's high nibble. A game with no recording takes 256 (`SPIN_DRAWS`),
-  a chosen value; recorded counts run from 985 to 2,008. A draw costs 80
-  cycles, and the oracle matches Hatari only to −280..+352 cycles an
-  iteration. A replay is given the count (`<trace>.vbl.json`).
+* **Blind-throw spin** (`$da0e`). The opponent redraws until the VBL changes
+  the stride. The stick, the stride and the lost frame are computed; the number
+  of draws before the VBL is CPU time (what is left of the frame, at 80 cycles a
+  draw) and sets the generator's high nibble. A game with no recording takes
+  1,698 (`SPIN_DRAWS`), the median of five spins in play, 1,657 to 1,746
+  (`spins_in_play_st.ndjson`); the original's count differs from call to call.
+  A replay is given the count (`<trace>.vbl.json`).
 * **The black while loading from the floppy** between front screens is not
   reproduced: 96 to 276 VBLs on Hatari, varying between runs
   (`front_fades.ndjson`). The fades and the shorter blacks are the original's.
@@ -98,8 +98,10 @@ What is true only against the oracle, or never compared.
   the host's input timing. The 2026-12-27 recordings differed in 0 of 395, 0 of
   395, 0 of 255 and 1 of 396 frames (§8.5). Whether the whole task passes today
   is not established. The original differential seed is lost.
-* **Raster split one line late** in 12 ST-timing frame captures
-  (discr-1e1.3.2.18): not looked for on Hatari.
+* **Raster split one line late** in 12 ST-timing frame captures: Hatari's
+  handlers write after the line's picture too (5 of 630 idle frames on line 40,
+  23 on line 125; `raster_split_hatari.ndjson`). The 12 pictures themselves were
+  not compared.
 * **Frame colours** come from the oracle's palette record, not from Hatari
   (the two-player palette and the front screens do).
 * **Sound**: four sites that start a sample are code-read only (`$bf5e`,
@@ -156,7 +158,7 @@ tests, which is compared exactly: a VBL between two draws is declared
   | `farbank` | 281 of 294 | the same (`tiles[8].hp`) |
   | `match_idle`, own pacing | 282 of 928 | no cost model |
   | `match_idle_st`, own pacing | 39 of 632 | no cost model |
-  | `bonus_code1`, computed, with and without `--resync rng` | 100 of 1099 | the trace has no clock columns, so the replay skips the power timers on the 50th frame (discr-1e1.1.2.25) |
+  | `bonus_code1`, computed, with and without `--resync rng` | 1,024 of 1099 | after the round (`players[0].world_x`) |
 
 ## Tooling
 
@@ -165,9 +167,14 @@ tests, which is compared exactly: a VBL between two draws is declared
 * Several fixtures come from seeds that no longer exist and cannot be rebuilt
   (`golden`, `tile_damage`, `p1_walk`, `handover`, `bonus`, `farbank`,
   `bonus_code1`; see each provenance file).
-* `handover`, `farbank`, `fall_p1`, `fall_p2`, `gap_wall` and `anim_measure` do
-  not regenerate from today's recipes even with legacy timing
-  (discr-1e1.1.2.16).
+* `handover` and `farbank` cannot be regenerated (their seed is gone). The
+  fall, gap and hit recipes write the committed files again.
+* **The `match_whole_st*` pacing is not a real match's.** Their seed is resumed
+  at set-up with `$6c4a` still set and without `--palette-out`, so the palette
+  fade never ends and costs about 5,000 cycles every third VBL: the wipe takes
+  26-27 VBLs for the original's 20. Fixing the recipe and the palette reads
+  changes these recordings (the `whole10` and `whole376` runs of
+  `reports/main-loop-pacing.md` §8.2 are made the same way). Not done.
 * **Seeds must not be minted mid-press.** A seed frozen while a key is held
   bakes `$6c58 = $80` into the image. `seed_relay.py` waits for the byte to
   settle, `seed()` records it as `joystick_6c58`, and relay refuses to mint

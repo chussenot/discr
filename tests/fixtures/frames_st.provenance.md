@@ -52,3 +52,8 @@ interrupt waits for the instruction it lands in, and the oracle gives a whole
 line to the colours of the write. `compose::gate` accepts either edge one line
 late, for the `_st` recordings only; every other line, and every pixel, is
 compared exactly.
+
+**Checked on Hatari** (bd discr-1e1.3.2.18, `raster_split_hatari.provenance.md`):
+on the idle match the real handlers' writes also land after the line's picture,
+on line 40 in 5 of 630 frames and on line 125 in 23. The 12 pictures themselves
+were not compared.

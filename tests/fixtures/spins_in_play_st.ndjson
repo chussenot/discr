@@ -1,0 +1,5 @@
+{"recipe":"opponent 18, input seed 1","vbl":7712,"routine_at":22412,"loop_at":24092,"draws":1698}
+{"recipe":"opponent 18, input seed 2","vbl":7712,"routine_at":25636,"loop_at":27316,"draws":1657}
+{"recipe":"opponent 18, input seed 4","vbl":7712,"routine_at":21836,"loop_at":23516,"draws":1705}
+{"recipe":"opponent 18, input seed 8","vbl":7712,"routine_at":22424,"loop_at":24104,"draws":1698}
+{"recipe":"st_record.py training","vbl":6944,"routine_at":18560,"loop_at":20240,"draws":1746}

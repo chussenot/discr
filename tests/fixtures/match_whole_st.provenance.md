@@ -23,8 +23,13 @@ Two things differ from the legacy recording:
 * **The first row is mid set-up** (`outer` 0): set-up is long enough for a VBL
   to fall inside the first iteration before it opens. The replay takes that
   row as the set-up frame, and the second iteration runs two passes.
-* **The screen wipe** takes 26 or 27 VBLs, not 20 (`disc-app`'s `WIPE_VBLS`
-  was measured under legacy timing).
+* **The screen wipe** takes 26 or 27 VBLs, not 20. **Not the original's**
+  (bd discr-1e1.1.2.26): the seed is resumed at set-up with `$6c4a` still set,
+  and the run has no `--palette-out`, so the palette fade never ends and costs
+  about 5,000 cycles every third VBL, through the whole match as well as the
+  wipe. The pacing of these recordings (which iterations take two frames) is
+  that of this state, not of a match reached through the game's own exit. The
+  game's rules as recorded are not affected by it, as far as the replay shows.
 
 Replayed from `GameState::new_match` by `disc-tools`
 (`computed::training_stages::whole_matches_under_st_timing_replay_from_set_up`):

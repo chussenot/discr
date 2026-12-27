@@ -97,6 +97,14 @@ const SCHEMA_COMPARED: usize = 42;
 const SCHEMA_WAIVED: usize = 10;
 /// `docs/state-schema.md`, "Waived and excluded": 5 rows marked `excluded:`.
 const SCHEMA_EXCLUDED: usize = 5;
+/// The clock of a trace with no clock columns. Such a trace does not say how
+/// much time was left, only, by being a match in play, that it had not run out:
+/// its timed powers count on every frame (`bonus_code1.ndjson`, `code_6d9c`),
+/// which `$8230` does not reach on the frame the clock finds 0:00. 0:00 here
+/// would end time every 50th frame and skip that frame's count, so the replay
+/// takes the longest clock the record holds, which no window reaches. Nothing
+/// compares it: the clock rows are listed as not in the trace.
+const CLOCK_NOT_RECORDED: [u8; 4] = [9, 9, 5, 9];
 /// serde default for [`Frame::updates`]: a trace recorded before Part 11f has no
 /// column, and every such trace ran exactly one pass per frame.
 const fn one() -> u16 {
@@ -759,7 +767,7 @@ impl Frame {
         // its whole life ahead of it, and no barrier is out.
         st.rng = self.rng_6c5d.unwrap_or(0);
         st.match_record.clock_running = self.clock_run.is_none_or(|r| r != 0);
-        st.match_record.clock = self.clock.unwrap_or_default();
+        st.match_record.clock = self.clock.unwrap_or(CLOCK_NOT_RECORDED);
         st.match_record.clock_sub = self.clock_sub.unwrap_or_default();
         st.match_record.time_up = self.time_up.is_some_and(|t| t != 0);
         st.match_record.in_match = self.in_match.is_some_and(|m| m != 0);
@@ -1803,6 +1811,17 @@ mod tests {
                 assert_eq!(*t, tile(16 + n), "near {n} ({grid} wide)");
             }
         }
+    }
+
+    /// A trace with no clock columns: the clock does not run out in it, so
+    /// `$8230` is reached on every frame and the timed powers never miss one.
+    #[test]
+    fn a_trace_without_a_clock_never_runs_out_of_time() {
+        let f = golden();
+        assert!(f[0].clock.is_none(), "golden has no clock columns");
+        let mut record = f[0].seed().match_record;
+        assert!((0..1100).all(|_| record.clock_tick()));
+        assert!(!record.time_up);
     }
 
     #[test]

@@ -22,10 +22,14 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from oracle_timing import LEGACY  # noqa: E402  reports/main-loop-pacing.md section 7
 
 L, R = 0x04, 0x08
-# Columns tracecheck does not read, dropped to keep the fixtures small.
+# Columns dropped: those tracecheck did not read when the fixtures were
+# recorded, and the barrier's three, which the oracle has written only since
+# (26fe20c). With them dropped this writes the committed files byte for byte.
+# st_record.py puts its own list here for the `_st` set, which keeps them.
 DROP = (
     "state_sha256", "rng_6c5d", "latch_id", "latch_prio",
     "mint_6e3a", "gate_6e3c", "code_6d9e", "code_6d9c",
+    "barrier_6e17", "pos_6e36", "life_6e38",
 )
 P = ({"x": 0x6CA2, "cell": 0x6CB0, "bank": 0x7616},
      {"x": 0x6D22, "cell": 0x6D30, "bank": 0x7596})

@@ -114,3 +114,10 @@ recording is used as it is.
 The oracle commands above pass `--timing legacy`: the timing this recording was
 made under (`reports/main-loop-pacing.md` §7). Its game rules are the
 original's; its schedule of long iterations is not a real ST's.
+
+**What differs today (bd discr-1e1.1.2.16).** The recipe was run with the seed
+now on disk (`e0132ceb...`, `--timing legacy`): same 450 rows, another capture
+(row 0 `$6ab4` = 7198, the recording's 6331), so every row's players, discs,
+floor and `$6ab4` differ. The recipe and the oracle are not the cause: no other
+capture of this round can give these bytes. The new run also has columns the
+recording predates (`$6c5d`, the clock, the score, the barrier and others).
