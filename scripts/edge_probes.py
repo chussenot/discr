@@ -36,6 +36,12 @@ def run(p1x, p2x, holes, script, frames):
     return {"x": (p1x, p2x), "holes": holes, "script": script, "frames": frames}
 
 
+def struck(base, *discs):
+    """Run `base` again with a disc per player aimed at it. discs: (x, z, dk,
+    owner byte), in slots 0 and 1, at height 81 and damage 1."""
+    return {**RUNS[base], "discs": discs, "frames": 70}
+
+
 def walk(joy, stop, start=5):
     """Both players hold `joy` from frame `start` and let go at frame `stop`."""
     return [(start, joy, joy), (stop, 0, 0)]
@@ -70,6 +76,17 @@ RUNS = {
 }
 
 
+# A disc arriving while each player jumps or stumbles (discr-1e1.2.2.10).
+RUNS |= {
+    "hit_jump_left": struck("gap_jump_left", (40, 81, -3, 0), (30, 19, 1, 0xFF)),
+    "hit_jump_right": struck("gap_jump_right", (30, 57, -3, 0), (80, 39, 1, 0xFF)),
+    "hit_stumble_left": struck("gap_stumble_left", (70, 45, -3, 0),
+                               (70, 19, 1, 0xFF)),
+    "hit_stumble_right": struck("gap_stumble_right", (30, 57, -3, 0),
+                                (30, 34, 1, 0xFF)),
+}
+
+
 def pokes(r):
     out = [(0x6DA0, "00"), (0x6DA1, "00"), (0x6E3C, "7fff"),
            # the disc in play: inactive, and back in player 2's hand
@@ -82,6 +99,14 @@ def pokes(r):
         out.append((p["cell"], f"{cell_of(x):04x}"))
     for who, cell in r["holes"]:
         out.append((P[who]["bank"] + 8 * cell, "0000"))
+    if "discs" in r:
+        # keep the slots in play: drop the two pokes that retire the disc
+        out = [p for p in out if p[0] not in (0x6E4E, 0x6D8A)]
+        for i, (x, z, dk, own) in enumerate(r["discs"]):
+            a = 0x6E3E + 0x42 * i
+            out += [(a, f"{x:04x}0051{z:04x}00000000{dk & 0xffff:04x}"),
+                    (a + 0x10, f"ff{own:02x}"), (a + 0x12, "00000000"),
+                    (a + 0x16, "0001")]
     return out
 
 

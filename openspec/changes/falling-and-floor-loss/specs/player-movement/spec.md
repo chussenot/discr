@@ -44,12 +44,35 @@ Evidence: code-read - $f690-$f6a6, $f7dc, $105f4, $106b2; measured - stumble wit
 - **THEN** the player falls as recorded
 
 ### Requirement: Drops in depth and diagonally
-Depth and diagonal movement SHALL treat missing floor and the front and back
-limits like sideways movement does: jump a single gap, otherwise stumble, and
-fall if the direction stays held.
+Moving in depth SHALL stop at a hole straight ahead and at the back or front
+limit, undoing the step onto a hole. If the direction is still held when the
+stop ends, the player SHALL fall, except at the limit away from the opponent
+(row 2 for player 1, row 69 for player 2), where the player only returns to
+idle.
 
-Evidence: unknown - $fbbc, $fdf6-$fe2e, $fdd8, $10ac4, $10b7a, $10cb6 read only in part
+Evidence: measured - $fbb2, $fe76, $b594, $b83a, $10ac4, $10b7a, $c3bc, $c478; drop_limit_*, drop_back_p1, drop_front_p2, drop_hole_*
 
-#### Scenario: Measure depth drops
-- **WHEN** the original is recorded walking off the back and front limits and over holes in depth and diagonally, and the recording is committed as a fixture
-- **THEN** this requirement is revised to match it
+#### Scenario: Release at the edge
+- **WHEN** the direction is released before the stop ends
+- **THEN** the player returns to idle on the sound side of the edge
+
+#### Scenario: Keep pushing
+- **WHEN** the direction is held until the stop ends, at a hole or at the edge facing the opponent
+- **THEN** the player moves one row over and falls
+
+### Requirement: Diagonal drops
+Moving in depth with the stick also pushed sideways, a player reaching a hole
+SHALL jump diagonally if the cell one column and one row on is sound. Without
+one, the step SHALL be undone and the player stumble sideways, or stop in depth
+when only the row changed. Passing a side limit SHALL stumble. The cells the
+original tests, its mistakes included, are kept.
+
+Evidence: measured - $fcdc-$100c0, $b6be-$ba98, $10cb6, $10d48, $c5aa, $c622; drop_jump_*, drop_bug_*, drop_block_*, drop_column_four, drop_side_limit
+
+#### Scenario: Landing cell sound
+- **WHEN** the diagonal cell is sound
+- **THEN** the player crosses the hole and the floor is checked again on landing
+
+#### Scenario: Player 2 reads the wrong words
+- **WHEN** player 2 moves up and left from the far row onto a hole
+- **THEN** whether it jumps depends on player 1's hit-point records, not on the cell it lands on

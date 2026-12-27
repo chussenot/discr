@@ -46,3 +46,13 @@ pass) was added to the oracle for these: player 2's byte in a two-player trace.
 | `gap_wall` | X 8 and 152 with the floor intact: stumble, never a fall |
 
 All are reproduced on every row with nothing waived (`mise run core-check`).
+
+## `hit_*.ndjson` (discr-1e1.2.2.10)
+
+    python3 -I scripts/edge_probes.py --seed seeds/match_challenge.seed \
+        --oracle oracle/disc-oracle --work DIR --out tests/fixtures \
+        hit_jump_left hit_jump_right hit_stumble_left hit_stumble_right
+
+Oracle only. The `gap_*` runs of the same name with one disc per player poked
+into slots 0 and 1. Both players are struck in the named state: 21 and 22 keep
+it, 13 and 14 end in the knock-down (11, or 12 in `hit_stumble_left`).

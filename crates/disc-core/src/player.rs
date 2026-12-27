@@ -67,10 +67,12 @@ use crate::{
     TILE_TYPE_DESTROYED, Tile, WALK_STEP, WALK_X_MAX, WALK_X_MIN,
 };
 
+mod depth;
 mod offense;
 mod opponent;
 #[cfg(test)]
 mod replay;
+pub use depth::{STATE_DIAG_DOWN, STATE_DIAG_UP, STATE_EDGE_DOWN, STATE_EDGE_UP};
 pub use opponent::{
     STATE_SHIELD_LEFT, STATE_SHIELD_RIGHT, STATE_SHIELD_SWING, STATE_SHIELD_UP, seq, shield_swing,
     shield_watch,
@@ -1586,11 +1588,12 @@ anims! {
 
 /// Every transcribed sequence: [`ANIMS`], the entrance's, then the
 /// opponent-only ones.
-fn all_anims() -> impl Iterator<Item = &'static Anim> {
+pub fn all_anims() -> impl Iterator<Item = &'static Anim> {
     ANIMS
         .iter()
         .chain(&crate::match_setup::ANIMS)
         .chain(seq::ANIMS)
+        .chain(depth::ANIMS)
         .chain(offense::ANIMS)
 }
 
@@ -2269,23 +2272,16 @@ fn jump(player: &mut Player, who: PlayerId, step: i16) {
 /// $fbde  btst #3 / #2               ; one unit right or left, X in 8..152
 /// ```
 ///
-/// Player 1's limits are only partly the original's. **Not implemented:** at
-/// the row limit the ST enters state 24 or 25, at the X limit state 14 or 13,
-/// and next to a hole 24, 29 or 30. All of those are the falling and gap-jump
-/// states; here the player is held at the limit and stays in 5 or 6. The hole
-/// cases are not tested at all. The `bclr` is the input latch, which this
-/// function does not own.
-///
-/// Player 2's copy (`$b550` / `$b7f6`) has the same shape, with its own row
-/// limits `$45` / `$32` and X from the same 8..152. Its fire press never
-/// reaches this function: [`step_inner`] sends it to `$ad82`. The limits are
-/// held the same way, for the same reason.
+/// The move itself, what stops it and what it jumps is in [`depth`]. Player
+/// 2's fire press never reaches this function: [`step_inner`] sends it to
+/// `$ad82`.
 fn vertical(
     player: &mut Player,
     who: PlayerId,
     input: Input,
     down: bool,
     own_bank: &[Tile; TILE_CELLS],
+    other_bank: &[Tile],
 ) {
     // $fb74-$fb8c / $fe38-$fe50: `$f306`, with no row moved this frame. The
     // shield (DOWN) is not implemented, so it only runs the tail.
@@ -2298,55 +2294,13 @@ fn vertical(
         }
         return;
     }
-    let (held, step) = if down {
-        (DirBits::DOWN, -1)
-    } else {
-        (DirBits::UP, 1)
-    };
+    let held = if down { DirBits::DOWN } else { DirBits::UP };
     if !input.dir.has(held) {
         player.state_index = STATE_IDLE;
         enter_anim(player, idle_anim(who));
         return;
     }
-    if who == PlayerId::One {
-        depth_step(player, input.dir, down);
-    } else {
-        depth_step_p2(player, input.dir, step);
-    }
-    // The tail's own `$f202` / `$ac78` fallback: a spent sequence lands on
-    // idle. No move on the ST lasts long enough to get there (24 frames against
-    // at most 23 rows), but a player held on a limit row does.
-    run_out(player, who);
-}
-
-/// One frame of player 2's movement in states 5 and 6. ST `$b594`-`$b7ee`.
-fn depth_step_p2(player: &mut Player, dir: DirBits, step: i16) {
-    let row = player.world_y + step;
-    player.world_y = row.clamp(RISE_Y_FLOOR_P2, STRUCK_Y_CEILING_P2);
-    if player.world_y == row {
-        if dir.has(DirBits::RIGHT) {
-            player.world_x = (player.world_x + 1).min(WALK_X_MAX);
-        } else if dir.has(DirBits::LEFT) {
-            player.world_x = (player.world_x - 1).max(WALK_X_MIN);
-        }
-    }
-}
-
-/// One frame of player 1's movement in states 5 and 6. ST `$fbb2`-`$fcf8` and
-/// `$fe76`-`$ffbc`.
-fn depth_step(player: &mut Player, dir: DirBits, down: bool) {
-    let row = player.world_y + if down { -1 } else { 1 };
-    player.world_y = row.clamp(DEPTH_ROW_MIN, DEPTH_ROW_MAX);
-    // $fbc0 / $fe84: the clamping frame leaves before the sideways step.
-    if player.world_y == row {
-        if dir.has(DirBits::RIGHT) {
-            player.world_x = (player.world_x + 1).min(WALK_X_MAX);
-        } else if dir.has(DirBits::LEFT) {
-            player.world_x = (player.world_x - 1).max(WALK_X_MIN);
-        }
-    }
-    // $10f16 rewrites $6cb0 from the position every frame.
-    player.grid_cell = grid_cell(player.world_x, player.world_y);
+    depth::move_in_depth(player, who, input.dir, down, own_bank, other_bank);
 }
 
 /// State 11, knocked down. ST `$10554` for player 1, `$be54` for player 2.
@@ -3640,6 +3594,19 @@ pub fn step(
     who: PlayerId,
     input: Input,
     own_bank: &[Tile; TILE_CELLS],
+    events: &mut Vec<Event>,
+) {
+    step_on(player, who, input, own_bank, &[], events);
+}
+
+/// [`step`] with the other player's bank, which player 2's diagonal jump reads
+/// by mistake (see [`depth`]).
+pub fn step_on(
+    player: &mut Player,
+    who: PlayerId,
+    input: Input,
+    own_bank: &[Tile; TILE_CELLS],
+    other_bank: &[Tile],
     _events: &mut Vec<Event>,
 ) {
     // $10eb2 / $10ec0: `tst.b $6cab; bpl` -- a player whose end sequence has
@@ -3752,9 +3719,12 @@ pub fn step(
         // -- state 24 -- hands over to state 31 with a draw hook.
         // See bd discr-75o.
         // Depth movement -- see [`vertical`].
-        STATE_UP => vertical(player, who, input, false, own_bank),
-        STATE_DOWN => vertical(player, who, input, true, own_bank),
-        24 => {} // $10ac4: the hover atop a rise. -> 31 when it completes.
+        STATE_UP => vertical(player, who, input, false, own_bank, other_bank),
+        STATE_DOWN => vertical(player, who, input, true, own_bank, other_bank),
+        STATE_EDGE_UP => depth::edge(player, who, input.dir, false),
+        STATE_EDGE_DOWN => depth::edge(player, who, input.dir, true),
+        STATE_DIAG_UP => depth::diagonal(player, who, false),
+        STATE_DIAG_DOWN => depth::diagonal(player, who, true),
         STATE_WON => end_sequence(player),
         STATE_FALLING => falling(player),
         // States 16 and 17 used to sit here under bd discr-rf9, "never observed

@@ -253,7 +253,7 @@ impl Picture {
 pub struct Art {
     /// The floors and walls.
     pub tiles: TileArt,
-    /// One frame per animation cell of `disc_core::player::ANIMS`, keyed by
+    /// One frame per animation cell of every transcribed sequence, keyed by
     /// the cell's ST address (`Player::anim_cursor`).
     pub sprites: HashMap<u32, Picture>,
 }
@@ -281,7 +281,7 @@ impl Art {
             sheets.push(resident_span(image, name)?);
         }
         let mut sprites = HashMap::new();
-        for anim in disc_core::player::ANIMS {
+        for anim in disc_core::player::all_anims() {
             for cell in 0..anim.holds.len() as u32 {
                 let cursor = anim.start + 6 * cell;
                 if sprites.contains_key(&cursor) {
@@ -560,6 +560,11 @@ mod tests {
                 ..Input::default()
             };
             state.tick([p1, Input::default()]);
+            // A stick held at the far edge now walks off it: start over once
+            // someone is out, so the run keeps wandering.
+            if state.players.iter().any(|p| p.down) {
+                state = crate::round::Match::fresh_round_state();
+            }
             for p in &state.players {
                 let known = |c| art.sprites.contains_key(&c);
                 past_the_end += u32::from(!known(p.anim_cursor));

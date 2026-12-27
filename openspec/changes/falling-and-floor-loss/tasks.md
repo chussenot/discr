@@ -44,6 +44,6 @@ Implements: player-movement / "Drops in depth and diagonally"
 Depends on: 4, player-one-offense#1
 Validation: `mise run core-check`
 
-- [ ] 5.1 Disassemble the rest of states 5, 6, 24, 25, 29, 30 and record each case; commit fixtures
-- [ ] 5.2 Revise the requirement, then implement
-- [ ] 5.3 Gate the fixtures
+- [x] 5.1 Disassemble the rest of states 5, 6, 24, 25, 29, 30 and record each case; commit fixtures
+- [x] 5.2 Revise the requirement, then implement
+- [x] 5.3 Gate the fixtures

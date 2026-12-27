@@ -600,6 +600,8 @@ impl Frame {
                 round_over: false,
                 down: false,
                 end_done: false,
+                // `player+$34` has no trace column; a jump writes it on entry.
+                diag_step: 0,
             };
         }
         if let Some(flags) = self.end_flags {

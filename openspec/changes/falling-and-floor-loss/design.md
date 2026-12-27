@@ -62,7 +62,8 @@ destroying all tiles as a win condition unless it falls out of the above.
 ## Open Questions
 
 - ~~Does the far-wall destroy claim a far walk copy?~~ Yes, see Findings (group 2).
-- What enters states 24/25 other than the limit clamp, and what do 28 and 26 do?
+- ~~What enters states 24/25 other than the limit clamp?~~ A hole, see
+  Findings (group 5). What 28 does is still open; 26 is the winner's.
 - ~~Which hook runs during a fall and does any of it affect game state?~~ See
   Findings (group 3).
 
@@ -91,7 +92,11 @@ destroying all tiles as a win condition unless it falls out of the above.
   `tiles[0]` is still never written.
 - Read, not modelled: a slot whose `+$02` word is non-zero takes `$14aa4`
   (far) / `$14c80` (near), which writes that word back into the walk copy. Both
-  claims store 0. Who stores non-zero is not traced.
+  claims store 0. No other writer was found (discr-1e1.2.2.7): the only
+  instructions in `$8000`-`$20000` of the seed that address either pool are the
+  two claims (`$a13a`, `$a388`), the two advances (`$a1f0`, `$a4be`) and the
+  round's clear of the busy bytes (`$a20a`). Code read and a word scan only; a
+  write through a register pointing elsewhere would not show. Not modelled.
 
 ## Findings (group 3)
 
@@ -123,6 +128,21 @@ destroying all tiles as a win condition unless it falls out of the above.
   player 2 units over the edge and loads its own sequences. The won flag is
   still set only once the falling handler has run.
 - A stumble at X 8 / 152 never falls (discr-1e1.2.2.6 is this change's).
-- Not measured: a disc hitting a player in state 13, 14, 21 or 22.
-  `player::hit_test` groups 21 / 22 with the walks and leaves 13 / 14 to the
-  knockdown arm.
+- A disc hitting a jumper (21, 22) leaves the state; one hitting a stumbler
+  (13, 14) knocks it down (`tests/fixtures/hit_*.ndjson`, discr-1e1.2.2.10), as
+  `player::hit_test` already did.
+
+## Findings (group 5)
+
+- `tests/fixtures/drop_*.ndjson` (oracle only, poked seeds) replay to their last
+  row. Not compared with Hatari.
+- States 24 / 25 are entered by the row limit and by a hole straight ahead; the
+  pass that enters them runs the tail (the sideways stumble's does not).
+- Only the edge facing the opponent gives way: player 1 falls off row 25 and
+  never off row 2, player 2 off row 50 and never off row 69.
+- Diagonal jumps: 18 passes, 2 units of X each. Player 1 moves a row per pass,
+  player 2 a row per cell of the sequence, without clamps.
+- **ST bugs** kept: player 2's up-left test reads player 1's hp records 1 to 3
+  (`cell + 3` for `cell - 5`); its down tests read its own hp records, not the
+  walk copies; player 1's up-right from cell 12 or the far row stumbles sideways
+  without asking whether only the row changed.

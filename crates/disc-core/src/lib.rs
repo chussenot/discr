@@ -231,7 +231,7 @@ impl GameState {
             .then(|| player::shield_watch(p, &self.discs))
             .flatten();
         let was = p.state_index;
-        player::step(p, who, input, own_bank, events);
+        player::step_on(p, who, input, own_bank, &self.tiles, events);
         if let Some(anim) = swing {
             player::shield_swing(p, anim);
         }

@@ -4057,3 +4057,27 @@ is mid-throw (cursor `$45ea`), and the harness gave player 2 cell 0 with no
 hold. A replay must take both players' cell from the recorded cursor and the
 hold from the leading frames that share it.
 
+
+## Movement in depth: what stops it (falling-and-floor-loss group 5)
+
+`$fbb2`-`$100fc` (player 1, states 5 and 6) and `$b594`-`$ba98` (player 2),
+read whole and recorded in `tests/fixtures/drop_*.ndjson` (oracle only).
+
+* One row a pass. Past the limit (25 / 2, 69 / 50): clamp, state 24 (up) or 25
+  (down), with the tail run on the new sequence.
+* The stick sideways adds one X unit; past 8 / 152 the sideways stumble (14,
+  13), the row step kept.
+* A hole in a new cell, straight ahead: the row step is undone, state 24 / 25.
+  Diagonal: if the cell the handler tests is sound, state 29 / 30, a jump of 18
+  passes with `$6cd4` = 2 or -2; if not, 24 / 25 when only the row changed,
+  else the X step is undone and the player stumbles.
+* 24 and 25 (`$10ac4`, `$10b7a`, `$c3bc`, `$c478`) fall when the direction is
+  still held at the end of the sequence, except player 1 on row 2 and player 2
+  on row 69.
+* **ST bugs.** Player 2 up-left from the far row tests `cell + 3`, which past
+  the bank's end is player 1's hp records 1 to 3, where `cell - 5` was meant;
+  player 2 moving down tests its own hp records. Player 1 up-right from cell 12
+  or the far row stumbles sideways without the row-only test.
+
+**Retractions.** The `$aae8` call in states 5 and 6 is the side wall's impact
+effect, not an aerial attack. States 24, 25, 29 and 30 are now recorded.

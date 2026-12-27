@@ -76,6 +76,10 @@ tag or index.
 | `bonus.held[1].uses` | `u16` | `$6d9e` | compared |
 | `bonus.held[1].frames` | `u16` | `$6d9c` | compared |
 
+`players[n].diag_step` (`player+$34`, `$6cd4` / `$6d54`) has no trace column: a
+diagonal jump writes it when it starts, so only a replay seeded mid-jump would
+miss it.
+
 39 compared fields. The end flags, `finished`, `score` and the clock come from their
 columns (both players, never resynced), the bonus rows from `gate_6e3c`,
 `mint_6e3a`, `bonus_6d9a`, `code_6d9e` and `code_6d9c`; a trace recorded before

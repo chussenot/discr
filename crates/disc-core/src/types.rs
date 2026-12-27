@@ -258,6 +258,9 @@ pub struct Player {
     /// The hit test reads them as `x in [px - 8 + b0, px - 8 + b0 + 8 + b1]`
     /// and `y in [99 + b2, 99 + b2 + b3]` (`$110fc`-`$1112c`).
     pub hit_box: [i16; 4],
+    /// ST `player+$34` (`$6cd4` / `$6d54`): the X step of a diagonal jump
+    /// (states 29 and 30), written when it starts.
+    pub diag_step: i16,
     /// ST `player+$76` (`$6d16` / `$6d96`): the energy a strike subtracts from.
     ///
     /// `$11178`-`$111c6`: `d5 = $6d16`, minus the striking disc's `+$16` unless
