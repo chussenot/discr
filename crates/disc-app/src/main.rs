@@ -63,7 +63,7 @@ use macroquad::prelude::*;
 use audio::Sfx;
 use backdrop::Backdrop;
 use controls::Controllers;
-use flow::{Session, WIPE_VBLS};
+use flow::Session;
 use frame::LineColours;
 use front::show::Show as FrontShow;
 use gfx::{Art, SpriteAtlas};
@@ -72,7 +72,7 @@ use opening::{Movie, Show};
 use screen::Canvas;
 use status::{Name, StatusArt};
 use tiles::TileArt;
-use transition::{Dissolve, Masks};
+use transition::{Dissolve, Masks, Wipe};
 
 /// One PAL VBL. ST video is 50 Hz and `$8198` runs once per frame.
 const TICK_SECS: f64 = 1.0 / 50.0;
@@ -112,9 +112,9 @@ impl Clock {
 enum Phase {
     /// The match runs.
     Playing,
-    /// It has a result; this many VBLs of the original's screen wipe are left
-    /// before the result is applied.
-    Wipe(u8),
+    /// It has a result; the original's screen wipe runs before the result is
+    /// applied.
+    Wipe(Wipe),
     /// The result is applied and the winner's screen or the victory picture is
     /// up, until fire.
     Result,
@@ -261,15 +261,15 @@ impl MatchState {
                 }
                 self.sfx.play_events(&events);
                 if self.cur.result().is_some() {
-                    self.phase = Phase::Wipe(WIPE_VBLS);
+                    self.phase = Phase::Wipe(Wipe::new(self.sfx.busy()));
                 }
             }
-            Phase::Wipe(left) => {
+            Phase::Wipe(mut wipe) => {
                 self.idle_vbl();
-                if left > 1 {
-                    self.phase = Phase::Wipe(left - 1);
-                } else {
+                if wipe.vbl(self.sfx.busy()) {
                     self.apply_result();
+                } else {
+                    self.phase = Phase::Wipe(wipe);
                 }
             }
             // [`MatchState::card_vbl`] runs the screen.
@@ -408,8 +408,8 @@ impl MatchState {
             return dissolve.draw(masks, court());
         }
         match self.phase {
-            Phase::Wipe(left) => {
-                if let Some(step) = transition::wipe_step(WIPE_VBLS - left) {
+            Phase::Wipe(wipe) => {
+                if let Some(step) = wipe.step() {
                     let mut frame = court();
                     masks.wipe(&mut frame, step);
                     return frame;
@@ -484,6 +484,9 @@ struct Menus {
     /// key goes down, cleared when any key comes up (`$8378`, `$83aa`). The
     /// credits look at it, once a VBL, while a card is held.
     key_down: bool,
+    /// The space bar is down since the credits or the title: it is the ST's
+    /// keyboard, not a joystick's fire, until it goes up.
+    typed: bool,
     /// The screen on show, its fade and its animation.
     show: FrontShow,
     /// The game chosen, while its last screen fades out.
@@ -501,7 +504,33 @@ impl Menus {
             pads: Controllers::menus(),
             escape: false,
             key_down: false,
+            typed: false,
         }
+    }
+
+    /// The title has been left with the keys of `down` still held. A joystick
+    /// keeps its byte through the load: a fire held is seen by the first card
+    /// (`credits_held.ndjson`). The space bar is the ST's keyboard, whose byte
+    /// only a key going down sets, so Space held from the title is nothing.
+    fn leave_title(&mut self, down: impl Fn(controls::Key) -> bool) {
+        self.typed = down(controls::Key::Space);
+    }
+
+    /// This render frame's joysticks ([`Controllers::poll`]). On the credits,
+    /// and while still held after them, Space is a key and no fire: a key
+    /// leaves the credits and the menus read none but Escape.
+    fn poll(
+        &mut self,
+        down: impl Fn(controls::Key) -> bool,
+        pressed: impl Fn(controls::Key) -> bool,
+    ) {
+        let space = controls::Key::Space;
+        let credits = self.menu.page() == Page::Credits;
+        self.typed = down(space) && (self.typed || credits);
+        let typed = self.typed || credits;
+        let joystick = |k: controls::Key| !(typed && k == space);
+        self.pads
+            .poll(|k| joystick(k) && down(k), |k| joystick(k) && pressed(k));
     }
 
     /// This render frame's keyboard: whether any key went down or came up,
@@ -696,9 +725,7 @@ async fn run(assets: Assets) {
                     session.vbl = session.vbl.wrapping_add(1);
                     if opening_vbl(show, &assets.movie, skip, &sfx) {
                         let mut menus = Menus::new(Menu::credits(true), *session);
-                        // The original's joystick bytes start empty: a fire
-                        // still held from the title is no report.
-                        menus.pads.settle(|k| is_key_down(k.code()));
+                        menus.leave_title(|k| is_key_down(k.code()));
                         next_screen = Some(Screen::Menu(Box::new(menus)));
                         break;
                     }
@@ -706,9 +733,7 @@ async fn run(assets: Assets) {
                 canvas.show(show.picture(&assets.movie));
             }
             Screen::Menu(menus) => {
-                menus
-                    .pads
-                    .poll(|k| is_key_down(k.code()), |k| is_key_pressed(k.code()));
+                menus.poll(|k| is_key_down(k.code()), |k| is_key_pressed(k.code()));
                 menus.keyboard(
                     get_last_key_pressed().is_some(),
                     !get_keys_released().is_empty(),
@@ -786,6 +811,7 @@ async fn run(assets: Assets) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flow::WIPE_VBLS;
     use disc_core::PlayerId;
 
     /// A render clock that is neither 50 Hz nor even must still produce exactly
@@ -1638,7 +1664,7 @@ mod tests {
 
     /// The keys down from now on, those not down before as new presses.
     fn hold(menus: &mut Menus, before: &[Key], keys: &[Key]) {
-        menus.pads.poll(
+        menus.poll(
             |k| keys.contains(&k),
             |k| keys.contains(&k) && !before.contains(&k),
         );
@@ -1758,7 +1784,9 @@ mod tests {
         menus.escape = true;
         menus.step_tick();
         assert_eq!(menus.menu.page(), Page::Credits);
-        tap(&mut menus, &[Key::Space], 10);
+        // Any key leaves them.
+        menus.escape = true;
+        menus.step_tick();
         assert_eq!(menus.menu.page(), Page::PlayerCount);
         for keys in [[Key::Space], [Key::Space], [Key::Right], [Key::Space]] {
             tap(&mut menus, &keys, 10);
@@ -1832,6 +1860,58 @@ mod tests {
                 ),
                 None => assert_eq!(left, None, "{line}"),
             }
+            checked += 1;
+        }
+        assert_eq!(checked, 6);
+    }
+
+    /// `tests/fixtures/credits_held.ndjson`: what is still held as the title is
+    /// left, or from a card to the menu after it. The credits read the fire and
+    /// leave it in the byte, so the menu takes it too unless it has gone up.
+    #[test]
+    fn a_fire_held_past_the_credits_chooses_on_the_menu() {
+        const CASES: &str = include_str!("../../../tests/fixtures/credits_held.ndjson");
+        // Colours that take the whole fade to go.
+        let colours = [0x777; 16];
+        let mut checked = 0;
+        for line in CASES.lines() {
+            let record: serde_json::Value = serde_json::from_str(line).expect("json");
+            let fire = record["device"] == "fire";
+            let keys: &[Key] = if fire { &[Key::Enter] } else { &[Key::Space] };
+            let length = record["held_vbls"].as_u64();
+
+            let mut menus = Menus::new(Menu::credits(true), Session::default());
+            if record["pressed"] == "title" {
+                // A press at the title is over, or not, when the card comes.
+                if length.is_none() {
+                    menus.leave_title(|k| keys.contains(&k));
+                    hold(&mut menus, keys, keys);
+                } else {
+                    menus.leave_title(|_| false);
+                }
+            }
+            while !menus.show.card_held() {
+                menus.shown_tick(&colours);
+            }
+            if record["pressed"] == "hold" {
+                hold(&mut menus, &[], keys);
+                if !fire {
+                    menus.keyboard(true, false, false);
+                }
+            }
+            for vbl in 0..600 {
+                if length == Some(vbl) && record["pressed"] == "hold" {
+                    hold(&mut menus, keys, &[]);
+                }
+                menus.shown_tick(&colours);
+            }
+            let then = match menus.menu.page() {
+                Page::Credits => None,
+                Page::PlayerCount => Some("player_count"),
+                Page::Character { seat: 0 } => Some("characters"),
+                page => panic!("{line}: {page:?}"),
+            };
+            assert_eq!(record["then"].as_str(), then, "{line}");
             checked += 1;
         }
         assert_eq!(checked, 6);

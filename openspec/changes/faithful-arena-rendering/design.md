@@ -254,3 +254,20 @@ Method: `tests/fixtures/players.provenance.md`; the code is
   the "seen and not fixed" note under misc3's heading. Recorded frames
   `rightwall_*` of `effect_frames.ndjson` (7 of them, marks at screen x 303 and
   307) differed by 59 to 134 pixels before and are exact now.
+
+## Findings (polish2: the frame captures under ST timing, bd discr-1e1.1.2.21)
+
+Every family of the whole-frame gate now has a recording under `--timing st`
+beside the legacy one (`scripts/st_capture.py`,
+`tests/fixtures/frames_st.provenance.md`). The app draws all of them with the
+same colour index at every pixel: the real schedule exercises no drawing rule
+the legacy captures did not.
+
+The only difference is in the colours: in 12 pictures the Timer B band at line
+40 or 125 starts one line late (oracle only; not looked for in Hatari). That is
+the interrupt's latency, not a state of the match, so the app keeps the nominal
+lines and the gate allows the late first line for the ST recordings alone.
+
+What differs in the recordings is when things happen: the idle and walk
+matches end at VBL 630 and 687, so their late frames were placed again on the
+same points of the match, and the HUD programmes reach fewer states.

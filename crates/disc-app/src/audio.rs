@@ -171,6 +171,13 @@ impl Sfx {
         self.voice.borrow().music
     }
 
+    /// Whether a sample is still playing (`$6c5b`). Its interrupts slow what
+    /// the program draws meanwhile, which the wipe after a match shows.
+    #[must_use]
+    pub fn busy(&self) -> bool {
+        self.voice.borrow().slot.busy()
+    }
+
     /// Cut whatever plays and free the voice.
     pub fn silence(&self) {
         let mut voice = self.voice.borrow_mut();

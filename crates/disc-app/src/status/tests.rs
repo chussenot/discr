@@ -9,6 +9,8 @@ use crate::frame::fixtures::{Record, records_of, sha256};
 // Lines 40 to 199 are not compared here: the fixture records the display
 // alone. Whole frames, display included, are `compose::gate`'s.
 const FIXTURE: &str = include_str!("../../../../tests/fixtures/hud_frames.ndjson");
+/// The same recipe under the oracle's ST timing (scripts/st_capture.py).
+const FIXTURE_ST: &str = include_str!("../../../../tests/fixtures/hud_frames_st.ndjson");
 /// Lines 0-39, the band the display is drawn in.
 const AREA: usize = 40 * WIDTH;
 
@@ -54,7 +56,11 @@ fn values(record: &Record) -> Values {
 }
 
 fn of_kind(kind: &str) -> Vec<Record> {
-    let all = records_of(FIXTURE);
+    of_kind_in(FIXTURE, kind)
+}
+
+fn of_kind_in(fixture: &'static str, kind: &str) -> Vec<Record> {
+    let all = records_of(fixture);
     all.into_iter()
         .filter(|r| r.field("kind") == kind)
         .collect()
@@ -100,7 +106,10 @@ fn the_display_area_equals_the_original_s_in_every_recorded_state() {
     let (art, backdrop) = (art(), backdrop());
     let records = of_kind("frame");
     assert_eq!(records.len(), 37);
-    for r in records {
+    // Under the ST's timing the same programmes run through fewer states.
+    let st = of_kind_in(FIXTURE_ST, "frame");
+    assert_eq!(st.len(), 30);
+    for r in records.into_iter().chain(st) {
         let mut frame = backdrop.frame();
         art.draw(&mut frame, &values(&r));
         assert_eq!(

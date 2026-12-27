@@ -285,13 +285,14 @@ impl Menu {
     /// the page's joystick that the page tests. It is cleared there.
     pub fn take_button(&self, pads: &mut Controllers) -> Option<Button> {
         if self.page == Page::Credits {
-            // Either joystick's fire.
-            let port = pads
+            // Either joystick's fire, tested and not cleared (`$956e`,
+            // `$9576`): the menu after it takes the same press if the fire has
+            // not gone up by then (`credits_held.ndjson`).
+            return pads
                 .ports()
                 .iter()
-                .position(|&byte| Button::Fire.is_set(byte))?;
-            pads.used_bit(port, Button::Fire.bit());
-            return Some(Button::Fire);
+                .any(|&byte| Button::Fire.is_set(byte))
+                .then_some(Button::Fire);
         }
         let port = self.joystick();
         // Both ports are sampled, so that neither saves up presses.

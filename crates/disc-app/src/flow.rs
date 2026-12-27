@@ -10,9 +10,11 @@ use disc_core::{GameState, MatchConfig};
 
 use crate::menu::Setup;
 
-/// Video frames from the match loop's exit (`$97ea`) to `$11782`: the screen
-/// wipe and one more VBL (`$97ee`-`$980e`). Measured on the idle match:
-/// `$6ab4` is `$1fa9` at `$97ea` and `$1fbd` at `$11782`, `$6c5d` unchanged.
+/// Video frames from the match loop's exit (`$97ea`) to `$11782` when no sample
+/// is playing: the screen wipe and one more wait (`$97ee`-`$980e`). Hatari:
+/// `wipe_hatari.ndjson`. A sample playing lengthens it, up to 28
+/// ([`crate::transition::Wipe`], which decides).
+#[cfg(test)]
 pub const WIPE_VBLS: u8 = 20;
 
 /// What the front end keeps from one match to the next, menus included: the
@@ -56,8 +58,8 @@ impl Session {
     }
 
     /// Apply the match `state` has finished, `$11782`: the generator as the
-    /// match left it and the frame counter's low byte. Call it [`WIPE_VBLS`]
-    /// ticks after the result appears.
+    /// match left it and the frame counter's low byte. Call it when the wipe
+    /// ([`crate::transition::Wipe`]) ends.
     ///
     /// `None` while the match has no result.
     pub fn finish(&mut self, state: &GameState) -> Option<Step> {

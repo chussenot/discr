@@ -482,6 +482,8 @@ pub(crate) mod tests {
     use crate::frame::fixtures::{Record, records, records_of, sha256};
 
     const RESTORE: &str = include_str!("../../../tests/fixtures/tile_restore.ndjson");
+    /// The same recipe under the oracle's ST timing (scripts/st_capture.py).
+    const RESTORE_ST: &str = include_str!("../../../tests/fixtures/tile_restore_st.ndjson");
     fn image() -> DiskImage {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/disch/DSC");
         DiskImage::open(path).expect("the tracked disk image")
@@ -621,8 +623,9 @@ pub(crate) mod tests {
     #[test]
     fn a_round_s_tiles_equal_the_original_s() {
         let (_, tiles) = assets();
-        let records = records_of(RESTORE);
-        assert_eq!(records.len(), 7);
+        let mut records = records_of(RESTORE);
+        records.extend(records_of(RESTORE_ST));
+        assert_eq!(records.len(), 14);
         for r in records {
             let ram = Ram {
                 lo: 0x7596,

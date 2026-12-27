@@ -203,3 +203,47 @@ Records: `screens_{results,tournament,championship,two_players}.ndjson` (group
 * Seen, not changed: the match's opening dissolve starts its colour fade with
   the counter at 0 (`transition::Dissolve`), while the recording's changes into
   a match show the first step two VBLs after the flag.
+
+## Findings (polish2: the length of the exit wipe, bd discr-1e1.4.1.22)
+
+* Hatari (`wipe_hatari.ndjson`, 12 exits, six endings): 20 VBLs
+  after a time-up, knock-out or fall with no sample left; up to 28 with a sample
+  playing all through (Escape as a sound starts). A step takes 2 VBLs, 3 while
+  the sample player interrupts it; the first comes at 3, or 4; the colours are
+  cleared 3 after the last. The app models exactly this (`transition::Wipe`,
+  `Sfx::busy`).
+* Not modelled: another interrupt pushing a step over (once in the 12
+  exits, after an Escape).
+* The 26-27 of the ST-timing oracle recordings is not the original's on Hatari:
+  the oracle counts a wipe step at just over two frames with no interrupt from
+  the sample player. A difference in the oracle's CPU time, not looked into
+  here.
+
+## Findings (polish2: the opening dissolve's colour fade, bd discr-1e1.4.1.23)
+
+* Not a bug; no behaviour changed. This retracts polish1's "Seen, not changed".
+  Hatari (`dissolve_hatari.ndjson`): the flag is set, the colours first step 3
+  VBLs later (the handler's two), and the first dissolve step, whose drawing
+  takes as long, is swapped in 3 or 4 VBLs after the flag. The app's dissolve
+  starts at that swap, so a counter already run down (0) puts the colour steps
+  where the original has them when the swap is at 3; at 4 the original's are
+  one VBL earlier. A counter of 2 would be 2 VBLs late.
+* The seed is read 31 VBLs after the first swap in every run (`IN_VBLS`).
+
+## Findings (polish2: what is held past the credits, bd discr-1e1.4.1.24)
+
+Hatari (`credits_held.ndjson`). This retracts polish1's "a key held from the
+title for the first half second is not counted" for what differed.
+
+* A key held from the title is not counted by the original either: `$6c56` is
+  only written when a key goes down.
+* Joystick fire held from the title is: `$6c58` keeps `$80`, and the first card
+  is left at its first look. The app had settled it away. A tap is not counted.
+* The credits `btst` the fire bit and leave it, so a fire still down when the
+  main menu reads it chooses ONE PLAYER. The app had consumed it.
+* In the app Space is also a fire key. On the credits, and while held past them
+  or the title, it is now a key only, as the ST's is.
+* Seen on Hatari, not reproduced: a release during the load after the title is
+  lost. Not measured: joystick 2; fire held from a result screen into the
+  credits of a two player game (the app settles it, the code suggests the
+  original would count it).

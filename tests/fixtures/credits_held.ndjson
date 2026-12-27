@@ -1,0 +1,6 @@
+{"case":"space_held_from_title","device":"key","pressed":"title","held_vbls":null,"result":"missed","left_at":null,"then":null}
+{"case":"fire_held_from_title","device":"fire","pressed":"title","held_vbls":null,"result":"left","left_at":9,"then":"characters"}
+{"case":"fire_tapped_at_title","device":"fire","pressed":"title","held_vbls":8,"result":"missed","left_at":null,"then":null}
+{"case":"space_held_from_hold","device":"key","pressed":"hold","held_vbls":null,"result":"left","left_at":74,"then":"player_count"}
+{"case":"fire_held_from_hold","device":"fire","pressed":"hold","held_vbls":null,"result":"left","left_at":63,"then":"characters"}
+{"case":"fire_tapped_in_hold","device":"fire","pressed":"hold","held_vbls":4,"result":"left","left_at":69,"then":"player_count"}

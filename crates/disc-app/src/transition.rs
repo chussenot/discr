@@ -21,18 +21,64 @@ const IN_STEP_VBLS: u8 = 4;
 /// VBLs from the dissolve's start to the loop's first iteration, which seeds
 /// the match (`$968a`).
 pub const IN_VBLS: u8 = 31;
-/// VBLs from the loop's exit to the wipe's first step on screen.
+/// VBLs from the loop's exit to the wipe's first step, and from one step to the
+/// next; one more each when a sample is playing, because its interrupts push a
+/// step's work over one more frame (`wipe_hatari.ndjson`).
 const WIPE_FIRST: u8 = 3;
-/// VBLs a step of the wipe stays.
 const WIPE_STEP_VBLS: u8 = 2;
+/// VBLs from the last step to the colours being cleared, sample or not: the
+/// program copies the screen back and waits for one more frame.
+const WIPE_LAST_VBLS: u8 = 3;
 
-/// The step of the wipe on screen `vbls` after the match loop was left, `None`
-/// while the match's last frame still stands. The last step is black, and
-/// stays until [`crate::flow::WIPE_VBLS`].
-#[must_use]
-pub fn wipe_step(vbls: u8) -> Option<u8> {
-    let into = vbls.checked_sub(WIPE_FIRST)?;
-    Some((into / WIPE_STEP_VBLS).min(STEPS - 1))
+/// The wipe that takes the court away once the match loop is left (`$97ea` to
+/// `$11782`): eight steps, then the colours cleared. 20 VBLs with no sample
+/// playing, up to 28 with one playing all through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wipe {
+    /// VBLs since the exit.
+    vbls: u8,
+    /// The VBL of the next step, or of the end after the last.
+    due: u8,
+    step: Option<u8>,
+}
+
+impl Wipe {
+    /// At the loop's exit, `sample` still playing or not.
+    #[must_use]
+    pub fn new(sample: bool) -> Self {
+        Self {
+            vbls: 0,
+            due: WIPE_FIRST + u8::from(sample),
+            step: None,
+        }
+    }
+
+    /// One VBL, `sample` playing or not. True once the colours are cleared and
+    /// the result is to be applied.
+    pub fn vbl(&mut self, sample: bool) -> bool {
+        self.vbls = self.vbls.saturating_add(1);
+        if self.vbls < self.due {
+            return false;
+        }
+        let step = self.step.map_or(0, |step| step + 1);
+        if step == STEPS {
+            return true;
+        }
+        self.step = Some(step);
+        self.due += if step + 1 == STEPS {
+            WIPE_LAST_VBLS
+        } else {
+            WIPE_STEP_VBLS + u8::from(sample)
+        };
+        false
+    }
+
+    /// The step on screen, `None` while the match's last frame still stands.
+    /// The last step is black.
+    #[must_use]
+    pub fn step(&self) -> Option<u8> {
+        self.step
+    }
 }
 
 /// The dissolve that opens a match: its colours fade in by the handler while
@@ -48,6 +94,10 @@ impl Dissolve {
     #[must_use]
     pub fn new() -> Self {
         Self {
+            // The flag is set 3 or 4 VBLs before the first step is swapped in,
+            // and the handler's first step is 3 VBLs after the flag: with the
+            // counter run down, that is this dissolve's first VBL
+            // (`dissolve_hatari.ndjson`).
             fade: Fade::from_black(),
             vbls: 0,
         }
@@ -210,7 +260,7 @@ pub(crate) mod tests {
     }
 
     /// The first step 3 VBLs after the exit, a step every 2, the colours gone
-    /// 20 after it.
+    /// 20 after it, when no sample plays.
     #[test]
     fn the_wipe_keeps_the_original_s_time() {
         let mut at = 0;
@@ -219,13 +269,108 @@ pub(crate) mod tests {
             at += vbls(&format!("out_step{step}"));
             shown.push((at, step));
         }
-        for (vbl, step) in shown {
-            let vbl = u8::try_from(vbl).expect("a few VBLs");
-            assert_eq!(wipe_step(vbl), Some(step), "{vbl}");
-            assert_ne!(wipe_step(vbl - 1), Some(step), "{vbl}");
+        let mut wipe = Wipe::new(false);
+        let mut vbl = 0;
+        for (due, step) in shown {
+            while vbl < due {
+                assert_ne!(wipe.step(), Some(step), "{vbl}");
+                assert!(!wipe.vbl(false));
+                vbl += 1;
+            }
+            assert_eq!(wipe.step(), Some(step), "{vbl}");
         }
-        assert_eq!(wipe_step(2), None);
-        assert_eq!(at + vbls("after0"), u64::from(crate::flow::WIPE_VBLS));
+        while !wipe.vbl(false) {
+            vbl += 1;
+        }
+        assert_eq!(at + vbls("after0"), vbl + 1);
+        assert_eq!(vbl + 1, u64::from(crate::flow::WIPE_VBLS));
+    }
+
+    /// Every ending measured: time up, knock-out, falls, Escape, and Escape as
+    /// a sample starts. A sample plays in an interval exactly when its
+    /// interrupts were counted in it.
+    #[test]
+    fn the_wipe_is_longer_while_a_sample_plays() {
+        let records = include_str!("../../../tests/fixtures/wipe_hatari.ndjson");
+        let mut lengths = std::collections::BTreeSet::new();
+        for line in records.lines() {
+            let record: serde_json::Value = serde_json::from_str(line).expect("json");
+            let numbers = |key: &str| -> Vec<u64> {
+                let list = record[key].as_array().expect(key);
+                list.iter().map(|v| v.as_u64().expect(key)).collect()
+            };
+            // The one record off the rule: a step pushed over a frame with no
+            // sample, the keyboard's interrupt as Escape went up
+            // (`wipe_hatari.provenance.md`).
+            if record["tag"] == "escape" && record["run"] == 1 {
+                assert_eq!(record["next"], 21);
+                continue;
+            }
+            let (steps, samples) = (numbers("steps"), numbers("samples"));
+            let playing = |interval: usize| samples[interval] != 0;
+            let mut wipe = Wipe::new(playing(0));
+            let mut got = Vec::new();
+            let mut vbls = 0;
+            loop {
+                // The interval that starts if this VBL makes a step.
+                let next = wipe.step().map_or(1, |step| usize::from(step) + 2);
+                let before = wipe.step();
+                let done = wipe.vbl(playing(next.min(8)));
+                vbls += 1;
+                if done {
+                    break;
+                }
+                if wipe.step() != before {
+                    got.push(vbls);
+                }
+            }
+            assert_eq!(got, steps, "{line}");
+            assert_eq!(Some(vbls), record["next"].as_u64(), "{line}");
+            lengths.insert(vbls);
+        }
+        assert!(
+            lengths.contains(&20) && lengths.contains(&28),
+            "{lengths:?}"
+        );
+    }
+
+    /// The colours of the opening dissolve, VBL by VBL: the run whose first
+    /// step is swapped 3 VBLs after the flag, as in `screens_transitions`. In
+    /// the runs where it takes 4 the colours are one VBL further on.
+    #[test]
+    fn the_opening_fade_keeps_the_original_s_time() {
+        let runs = include_str!("../../../tests/fixtures/dissolve_hatari.ndjson");
+        let run = runs
+            .lines()
+            .map(|l| serde_json::from_str::<serde_json::Value>(l).expect("json"))
+            .find(|r| {
+                let events = r["events"].as_array().expect("events");
+                events.iter().any(|e| e["swap"] == 0 && e["vbl"] == 3)
+            })
+            .expect("a run with the first swap at 3");
+        let events = run["events"].as_array().expect("events");
+        let (court, masks) = court();
+        let table = court.palette[HEIGHT - 1];
+        let mut dissolve = Dissolve::new();
+        let mut colour = String::from("0000");
+        // The app's first VBL is the one the first step is swapped in.
+        for vbl in 1..=u64::from(IN_VBLS) {
+            let seeds = dissolve.vbl(&table);
+            assert_eq!(seeds, vbl == u64::from(IN_VBLS));
+            for event in events.iter().filter(|e| e["vbl"] == vbl + 2) {
+                if let Some(value) = event["colour7"].as_str() {
+                    value.clone_into(&mut colour);
+                }
+                if let Some(step) = event["swap"].as_u64() {
+                    assert_eq!(vbl, 1 + 4 * step);
+                }
+                if event["seed"] == true {
+                    assert!(seeds);
+                }
+            }
+            let drawn = dissolve.draw(&masks, court.clone());
+            assert_eq!(format!("{:04x}", drawn.palette[0][7]), colour, "{vbl}");
+        }
     }
 
     /// The court's dots and colours, step for step, each at the VBL the

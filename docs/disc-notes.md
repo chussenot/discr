@@ -4209,8 +4209,8 @@ Versus, result and victory wait for fire (either joystick), with no time limit.
 * Two players: the result screen comes once a player leads by two wins: 2-0,
   or after 1-1 at 3-1.
 
-`$11782` is reached 20 VBLs after `$97ea` (the wipe, `$97ee`-`$980e`) with
-`$6c5d` unchanged: frames 906 and 926 of the idle match, `$6c5d` = `$3e` at
+`$11782` is reached 20 VBLs after `$97ea` (the wipe, `$97ee`-`$980e`; longer
+while a sample plays, "The exit" below) with `$6c5d` unchanged: frames 906 and 926 of the idle match, `$6c5d` = `$3e` at
 both, `$6ab4` `$1fa9` then `$1fbd` (oracle `--probe`; game-modes design,
 findings of group 3). So a draw made there uses the generator the match left
 and the exit's frame counter plus 20. `$11744`'s draw cannot hang: it rereads
@@ -4701,6 +4701,10 @@ player has more wins (`$6c9a - $6c98` positive: the left).
   key or fire is looked for only while a card is held: 200 times, VBLs 9 to
   208 from the card's first step, as levels (`$6c56`, the joystick bytes), so
   a tap that ends during the dissolve is missed (`credits_sampling.ndjson`).
+  The test does not clear the fire bit, so a fire still down when the menu
+  after the credits reads it chooses ONE PLAYER; fire held from the title is
+  seen at the first look, a key held from the title is not
+  (`credits_held.ndjson`).
 * The match is set up after the versus screen is left, so the time spent there
   seeds it (`$968a`).
 
@@ -4716,7 +4720,8 @@ the fade in is started, and eight steps follow, 4 VBLs each. Step `k` ORs the
 court masked by the sixteen words at `$ee6 + 32k` into the buffer not shown, so
 the screen holds steps `k`, `k-2`, ..; it is complete from step 4. Colours: the
 handler's fade from black, every line alike (the split starts with `$6c4a`,
-`$9658`). The match is seeded from `$6ab5` 2 VBLs after the last step
+`$9658`): the first colour step 3 VBLs after the flag, the first dissolve step
+swapped in 3 or 4 after it (`dissolve_hatari.ndjson`). The match is seeded from `$6ab5` 2 VBLs after the last step
 (`$968a`), so the dissolve is part of what seeds it: 31 VBLs from its start.
 **Retracted**: that a match opens with a plain fade.
 
@@ -4729,7 +4734,18 @@ credit cards' dissolve (`$11fa0`) is another routine and does take `row mod 16`.
 The wipe `$12092` draws the restore buffer alone, with the mask's pixels
 **cleared**, so players, discs and the display go at once and the court thins
 out to black: step 0 is on screen 3 VBLs after the exit, then one every 2, and
-the colours are cleared at 20 (`$9802`), where `$11782` runs. Then:
+the colours are cleared at 20 (`$9802`), where `$11782` runs.
+
+The length depends on the sample player (`wipe_hatari.ndjson`): a step's
+drawing fits two frames with little to spare, so while a sample plays it takes
+three, and the first step comes a VBL later. Steps are swapped in at 3, 5, ..,
+17 with no sample and 4, 7, .., 25 with one all through; the colours go 3 VBLs
+after the last step, at 20 to 28. Time up, knock-out and fall as poked give 20
+(no sample left); Escape during a sound gives more. Other interrupts in the
+wipe can add a frame too: once, a step with no sample took 3 (Escape's own
+key going up, probably). The oracle under ST timing gives 3 VBLs a step with no
+sample (26-27 in all): its step is 320,450-320,740 cycles, just over two frames,
+where Hatari's fits. Hatari is the authority here. Then:
 
 * the winner's screen `$942c`: portrait (144,41), name (144,82), rank
   (134,27), `WINNER` (record `$605a`) at (134,96), the mode's label at

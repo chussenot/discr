@@ -18,3 +18,21 @@ Times are VBLs from card 0's first dissolve step (`$12000`, D5 = 7).
 
 A card is looked at 200 times, once a VBL, from VBL 9 to 208, and `$6c56` and
 the joystick bytes are levels: a tap that ended before VBL 9 is never seen.
+
+## credits_held.ndjson -- what is still down when the credits are left
+
+bd discr-1e1.4.1.24 (polish2). Same emulator and script:
+
+    SDL_AUDIODRIVER=dummy xvfb-run -a python3 scripts/credits_sampling_hatari.py --held --work DIR
+
+`pressed` is `title` (the press that leaves the title) or `hold` (card 0 held);
+`held_vbls` null means never released. `result` and `left_at` as above (VBLs
+from card 0's first step), `then` which screen came: `characters` means the
+menu took the same press (ONE PLAYER) with no further input. Two runs a case,
+same `result` and `then`.
+
+Joystick fire held from the title is seen at the first look; a tap on the title
+is not. Space held from the title is not. The credits test the fire bit without
+clearing it. `$6c58` was watched in two further runs (not kept): written once,
+`$80`, at the press on the title, and a release while the program loads was
+never written. Joystick 2 (`$6c59`) was not measured.

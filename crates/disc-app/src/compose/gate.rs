@@ -12,6 +12,10 @@
 //! | `tile_restore.ndjson` ([`crate::tiles`]) | the whole restore buffer | colours: the buffer is not displayed |
 //! | `hud_frames.ndjson` ([`crate::status`]) | lines 0 to 39, pixels and colours | lines 40 to 199: the fixture records the status display alone |
 //!
+//! Each of these has a `*_st` twin, the same recipe under the oracle's ST
+//! timing, compared the same way but for the first line of a raster band
+//! (`SPLITS`).
+//!
 //! The colours are the program's own writes to the palette registers, as the
 //! oracle records them (`oracle/README.md`).
 //!
@@ -50,6 +54,16 @@ const BODIES: &str = fixture!("body_frames.ndjson");
 const EXCHANGED: &str = fixture!("exchanged_frames.ndjson");
 const TILE_FRAMES: &str = fixture!("tile_frames.ndjson");
 const PLAYERS: &str = fixture!("players.ndjson");
+
+// The same recipes under the oracle's ST timing (scripts/st_capture.py).
+const FRAMES_ST: &str = fixture!("frames_st.ndjson");
+const END_FRAMES_ST: &str = fixture!("end_frames_st.ndjson");
+const EFFECTS_ST: &str = fixture!("effect_frames_st.ndjson");
+const OVERLAPS_ST: &str = fixture!("overlap_frames_st.ndjson");
+const BODIES_ST: &str = fixture!("body_frames_st.ndjson");
+const EXCHANGED_ST: &str = fixture!("exchanged_frames_st.ndjson");
+const TILE_FRAMES_ST: &str = fixture!("tile_frames_st.ndjson");
+const PLAYERS_ST: &str = fixture!("players_st.ndjson");
 
 const OBJECTS: usize = 0x6E00;
 const DISCS: usize = 0x6E3E;
@@ -556,6 +570,36 @@ fn picture(dir: &str, name: &str) -> Option<Frame> {
     ))
 }
 
+/// The two lines where Timer B changes colours (`$81a6`, `$8350`), counted
+/// from the top. Under the ST's timing the handler can be held off by the
+/// instruction it interrupts, and the oracle then dates the writes, or the
+/// last of them (colour 15), one line later; which pictures that happens to
+/// depends on the CPU's load, not on the match.
+const SPLITS: [usize; 2] = [40, 125];
+
+/// Whether `frame` is shown with the recorded colours. With `late_split`, a
+/// recording under the ST's timing, either band may begin late on its first
+/// line; every other line must match as everywhere.
+fn colours_match(frame: &Frame, expected: &str, late_split: bool) -> bool {
+    // The colours of a band's first line that are still the band above's:
+    // none, all, or colour 15.
+    let late: &[(usize, usize)] = if late_split {
+        &[(0, 0), (0, 16), (15, 16)]
+    } else {
+        &[(0, 0)]
+    };
+    late.iter().any(|top| {
+        late.iter().any(|bottom| {
+            let mut shown = frame.clone();
+            for (line, &(from, to)) in SPLITS.into_iter().zip([top, bottom]) {
+                let above = shown.palette[line - 1];
+                shown.palette[line][from..to].copy_from_slice(&above[from..to]);
+            }
+            sha256(&shown.palette_bytes()) == expected
+        })
+    })
+}
+
 /// Compose every frame of `fixture` and compare it whole, pixels and the
 /// colours of every line. `two` marks the
 /// series match with exchanged sides. Returns how many there were.
@@ -594,7 +638,7 @@ fn gate(fixture: &'static str, dir: &str, two: bool) -> usize {
         }
         let frame = compose(&s, &state, &sprites, names);
         // The colours of every line, from the program's own palette writes.
-        if sha256(&frame.palette_bytes()) != r.field("palette_sha256") {
+        if !colours_match(&frame, r.field("palette_sha256"), dir.ends_with("_st")) {
             wrong.push(format!("{}: colours", r.name));
         }
         if sha256(&frame.pixels) != r.field("index_sha256") {
@@ -664,6 +708,21 @@ fn the_tile_frames_are_the_original_s() {
 #[test]
 fn the_player_frames_are_the_original_s() {
     assert_eq!(gate(PLAYERS, "players", false), 85);
+}
+
+/// The frames again, from recordings under the ST's own schedule of long
+/// iterations. `end_frames_st` and the idle frames past VBL 630 are taken at
+/// the same place in the match, not the same VBL (scripts/st_capture.py).
+#[test]
+fn the_st_timing_frames_are_the_original_s() {
+    assert_eq!(gate(FRAMES_ST, "frames_st", false), 8);
+    assert_eq!(gate(END_FRAMES_ST, "frames_st", false), 2);
+    assert_eq!(gate(EFFECTS_ST, "effects_st", false), 92);
+    assert_eq!(gate(OVERLAPS_ST, "effects_st", false), 39);
+    assert_eq!(gate(BODIES_ST, "bodies_st", false), 61);
+    assert_eq!(gate(EXCHANGED_ST, "exchanged_st", true), 31);
+    assert_eq!(gate(TILE_FRAMES_ST, "frames_st", false), 55);
+    assert_eq!(gate(PLAYERS_ST, "players_st", false), 72);
 }
 
 /// The pixels `draw` changes, whatever lies under them.

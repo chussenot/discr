@@ -26,8 +26,10 @@ Bead ids are in `bd`; this list is a snapshot.
   `scripts/vbl_draws.py`).
 * **The ST-timing recordings are oracle only**: none was compared with Hatari.
   Each `*_st` recording named for an effect shows it, asserted by a test
-  (`crates/disc-core/tests/st_effects.rs`, `p1_st.rs`). The front end's frame
-  captures are still under the legacy timing only.
+  (`crates/disc-core/tests/st_effects.rs`, `p1_st.rs`). The same holds for
+  the whole-frame captures under ST timing (`tests/fixtures/frames_st.provenance.md`):
+  their raster splits fall one line later than usual in 12 pictures, which the
+  gate accepts and nobody has compared with Hatari.
 * **`mise run oracle-check` differs in renderer scratch bytes** (`$733a`, the
   draw addresses at `$70b8`-`$70fb`) when a VBL lands inside the drawing, and
   its joystick differentials vary with the host's input timing
@@ -73,13 +75,9 @@ Bead ids are in `bd`; this list is a snapshot.
 * The black the original shows while it loads from the floppy between front
   screens (96-276 VBLs on Hatari, varying between runs) is not reproduced; the
   fades themselves are the original's (`front_fades.ndjson`).
-* The exit wipe lasts 20 VBLs, measured under the legacy timing; ST-timing
-  recordings show 26-27.
 * Opening music: the front end applies a sequencer tick at once; the original
   spreads it over the mixer's interrupts, 0.2 to 1.8 ms later (about 4 ms at
   the first). Nobody has listened to it (`original-audio` design, task 5.2).
-* Credits: a key held over from the title is not counted as the original
-  counts it (`credits_sampling.ndjson`).
 * The frame gates' colours come from the oracle only, not from Hatari.
 
 ### Tooling

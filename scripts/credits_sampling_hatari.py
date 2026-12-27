@@ -37,6 +37,18 @@ CASES = {
     "fire_held_into_hold": ("fire", ("step", 7), None),
     "fire_in_hold": ("fire", ("sample", 150), None),
 }
+# What a key or fire still down is worth, from the title on and from the
+# credits to the menu after them (bd discr-1e1.4.1.24), written to a fixture of
+# its own.  name: (device, when pressed: "title", which it leaves, or "hold",
+# card 0 being held; how long: None for good, else VBLs).
+HELD = {
+    "space_held_from_title": ("key", "title", None),
+    "fire_held_from_title": ("fire", "title", None),
+    "fire_tapped_at_title": ("fire", "title", 8),
+    "space_held_from_hold": ("key", "hold", None),
+    "fire_held_from_hold": ("fire", "hold", None),
+    "fire_tapped_in_hold": ("fire", "hold", 4),
+}
 # What is noted: (tag, condition).
 NOTED = (("key", "pc = $837c"), ("key_up", "pc = $83b0"),
          ("joy", "pc = $83b8"), ("sample", "pc = $9568"),
@@ -74,6 +86,47 @@ class Case:
             h.pad.keydown("Fire")
         else:
             h.pad.keyup("Fire")
+
+    def held(self, device, when, length):
+        """(log, whether the character grid came) for one of HELD."""
+        s = self.s
+        with s.h.start():
+            s.h.cmd("hatari-option --frameskips 0")
+            s.h.fast_forward(True)
+            s.boot()
+            done = s.arm("pc = $2e32 && d0 & $ffff = 5", [])
+            s.wait_file(done, 0x100, "title")
+            s.arm(STEP % (7, CARD0), ["evaluate #500007", "evaluate VBL"])
+            s.arm(STEP % (7, CARD1), ["evaluate #500100", "evaluate VBL"])
+            hold = s.arm("pc = $9568 && d1 & $ffff = 150", [])
+            # The loop of a grid of faces: reached only if ONE PLAYER or TWO
+            # PLAYERS has been chosen.
+            grid = s.arm("pc = $8e12", [])
+            for tag, cond in NOTED:
+                self.note(tag, cond)
+            if when == "hold":
+                s.key(SPACE, 0)
+                s.wait_file(hold, 0x100, "the hold")
+            # Real speed, so that the input lands where it is meant.
+            s.h.fast_forward(False)
+            if when == "title":
+                s.h.wait_frames(20)
+            self.send(device, True)
+            if length is not None:
+                s.h.wait_frames(length)
+                self.send(device, False)
+            s.h.fast_forward(True)
+            deadline = time.time() + 180
+            while True:
+                text = open(s.h.logpath, errors="replace").read()
+                if "@leave" in text or "#500100 (dec)" in text:
+                    break
+                if time.time() > deadline:
+                    raise collect.Timeout("neither exit nor card 1")
+                time.sleep(0.05)
+            s.h.wait_frames(600)
+            return (open(s.h.logpath, errors="replace").read(),
+                    os.path.exists(grid))
 
     def run(self, device, press, release):
         s = self.s
@@ -165,6 +218,34 @@ def record(name, device, text):
     return rec
 
 
+def held(a, disk, tos):
+    out = os.path.join(ROOT, "tests", "fixtures", "credits_held.ndjson")
+    records = []
+    for name, (device, when, length) in HELD.items():
+        runs = []
+        for i in range(a.runs):
+            work = os.path.join(os.path.abspath(a.work), name, "run%d" % i)
+            text, grid = Case(work, disk, tos).held(device, when, length)
+            _, hits = read(text)
+            left = [h for h in hits if h[0] == "leave"]
+            then = None
+            if left:
+                then = "characters" if grid else "player_count"
+            runs.append({"case": name, "device": device, "pressed": when,
+                         "held_vbls": length,
+                         "result": "left" if left else "missed",
+                         "left_at": left[0][1] if left else None,
+                         "then": then})
+            print(json.dumps(runs[-1]), flush=True)
+        key = lambda r: (r["result"], r["then"])
+        if len({key(r) for r in runs}) != 1:
+            sys.exit("credits_sampling_hatari: %s: the runs disagree" % name)
+        records.append(runs[0])
+    with open(out, "w") as f:
+        f.write("".join(json.dumps(r, separators=(",", ":")) + "\n"
+                        for r in records))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--work", required=True)
@@ -172,8 +253,12 @@ def main():
     ap.add_argument("--only")
     ap.add_argument("--out", default=os.path.join(
         ROOT, "tests", "fixtures", "credits_sampling.ndjson"))
+    ap.add_argument("--held", action="store_true",
+                    help="the HELD cases, into credits_held.ndjson")
     a = ap.parse_args()
     disk, tos = sh.asset(collect.DEF_DISK), sh.asset(collect.DEF_TOS)
+    if a.held:
+        return held(a, disk, tos)
     records = []
     for name, (device, press, release) in CASES.items():
         if a.only and name != a.only:
