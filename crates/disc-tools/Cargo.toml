@@ -17,6 +17,7 @@ name = "dscfs"
 path = "src/bin/dscfs.rs"
 
 [dependencies]
+disc-assets = { workspace = true }
 disc-core = { workspace = true, features = ["serde"] }
 clap = { version = "4", features = ["derive"] }
 serde = { workspace = true, features = ["std"] }

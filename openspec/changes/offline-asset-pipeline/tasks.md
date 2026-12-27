@@ -4,9 +4,9 @@ Implements: asset-formats / "Loaded content matches the original"; asset-formats
 Depends on: none
 Validation: `cargo test -p disc-assets && mise run core-check`
 
-- [ ] 1.1 Commit the reference hash file made with the Python decoder for all 34 files, marking those equal to seed RAM
-- [ ] 1.2 Create `crates/disc-assets`: directory parser and true-location rule; tests cover a flag-0 and a flag-1 entry and a truncated image
-- [ ] 1.3 Port the Ice! decoder; all packed files match their hashes; a cut container returns an error naming the file
+- [x] 1.1 Commit the reference hash file made with the Python decoder for all 34 files, marking those equal to seed RAM
+- [x] 1.2 Create `crates/disc-assets`: directory parser and true-location rule; tests cover a flag-0 and a flag-1 entry and a truncated image
+- [x] 1.3 Port the Ice! decoder; all packed files match their hashes; a cut container returns an error naming the file
 
 ## 2. Program segments and resident image
 

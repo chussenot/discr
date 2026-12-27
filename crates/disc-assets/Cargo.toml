@@ -1,0 +1,12 @@
+[package]
+name = "disc-assets"
+description = "Reads the original files of Disc (Loriciel, 1990) from the player's disk image."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+
+# Test-only: the byte-exact gate compares against SHA-256 reference values.
+[dev-dependencies]
+sha2 = "0.10"

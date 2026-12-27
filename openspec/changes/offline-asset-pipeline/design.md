@@ -60,3 +60,14 @@ when the seed is absent, compares each asset and the `$8000` code with seed RAM.
   through `DISCR_DSC`; tests that need it must then skip.
 - Owner: replace the decoy files in `assets/original/` with true contents, or delete them?
 - `disc.zip` / `.st` support for users without the adaptation: wanted?
+
+## Findings (group 1)
+
+- All 23 `Ice!` containers end with the output full and the stream consumed exactly down to the
+  12-byte header. `disc-assets` requires that, which is stricter than the original: without it a
+  depacked size raised by 2 in a header yields wrong bytes and no error.
+- None of the 23 sets the trailing bit for the bitplane rearrangement (`$344`). The Rust port of
+  that step is checked only against the Python decoder, on a made-up pattern.
+- The reference hashes are in `crates/disc-assets/tests/reference_hashes.txt`; the 19 files found
+  whole in seed RAM carry their address.
+
