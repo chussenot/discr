@@ -316,3 +316,200 @@ one pass per frame; the ST, and now the oracle, take two frames at iteration 38
 of the idle match. The earlier 282 rested on the oracle's schedule. Adopting new
 recordings lowers that gate until a cycle budget is modelled, so it is the
 owner's decision.
+
+## 8. Under ST timing (bd discr-1e1.1.2.18, .17, .15, .14)
+
+Sections 3, 5 and 6 above were measured on the legacy timing and are kept as
+they were. This section restates them under `disc-oracle --timing st` (§7).
+**One correction to §5**: `$12438` (with `$123ee`) draws and restores the
+*barrier* (`$6e17`), not the bonus icon; the bonus icon is `$1490c` / `$148c2`
+(`$6e16`).
+
+### 8.1 Against Hatari (§3)
+
+§7 replaces §3's table: with the ST's costs the oracle's schedule follows
+Hatari's on the runs compared, to about a sound interrupt. The passes(k) =
+span(k-1) rule is unchanged. What §3 says about not taking the oracle's
+schedule as the ST's now applies to legacy recordings only, and to iterations
+that end within a few hundred cycles of the frame.
+
+### 8.2 What makes an iteration long (§5)
+
+`scripts/pacing_cost_st.py`, fixture `pacing_cost_st.ndjson`, 4,317 iterations
+of seven runs; the first of each run is left out below (4,310). An iteration is
+long when the time from the VBL to `$9716` exceeds 160,256 cycles. The one
+apparent exception (`hold_right` 277, 8 cycles over, one frame) is within one
+instruction. *Work* is that time less the second VBL handler of a long
+iteration, so that long and short ones compare.
+
+| run | iterations | long | first long | within 500 / 1,000 / 2,000 / 5,000 of the frame | long ones that would fit without sample interrupts |
+|---|---|---|---|---|---|
+| idle | 584 | 24 | 38 | 0 / 1 / 1 / 5 | 16 |
+| training | 697 | 0 | - | 0 / 0 / 0 / 0 | - |
+| whole10 | 630 | 38 | 210 | 1 / 2 / 6 / 12 | 25 |
+| whole376 | 800 | 56 | 293 | 1 / 2 / 4 / 12 | 37 |
+| leftright | 508 | 89 | 38 | 3 / 4 / 5 / 16 | 46 |
+| hold_right | 541 | 56 | 38 | 3 / 3 / 7 / 11 | 24 |
+| rand9 | 550 | 26 | 38 | 0 / 1 / 4 / 9 | 12 |
+| all | 4,310 | 289 | | 8 / 13 / 27 / 65 | 160 |
+
+No iteration took more than two frames. Long ones come in spans: idle has
+three (38-41, 226-229, 259-274), the others four to eight.
+
+Work, in bins of 5,000 cycles (lower edge: iterations; every bin from 165,000
+up is long, none below 160,000 is):
+
+| | | | |
+|---|---|---|---|
+| 35k: 87 | 40k: 97 | 45k: 177 | 50k: 9 |
+| 55k: 84 | 60k: 773 | 65k: 31 | 70k: 80 |
+| 75k: 106 | 80k: 107 | 85k: 234 | 90k: 257 |
+| 95k: 226 | 100k: 188 | 105k: 176 | 110k: 223 |
+| 115k: 235 | 120k: 164 | 125k: 230 | 130k: 158 |
+| 135k: 137 | 140k: 85 | 145k: 69 | 150k: 48 |
+| 155k: 36 | 160k: 27 (23 long) | 165k: 31 | 170k: 22 |
+| 175k: 23 | 180k: 26 | 185k: 26 | 190k: 14 |
+| 195k: 30 | 200k: 16 | 205k: 30 | 210k: 13 |
+| 215k: 10 | 220k: 7 | 225k: 6 | 230k: 7 |
+| 235k: 1 | 240k: 3 | 255k: 1 | |
+
+Mean cycles by part:
+
+| part | 1 frame (4,021) | 2 frames (289) |
+|---|---|---|
+| all | 94,043 | 192,127 |
+| players and AI (`$10eac`, sprites) | 44,794 | 54,716 |
+| sample playback (Timer A) | 9,206 (33 irqs) | 32,673 (118) |
+| tiles and collapses | 2,972 | 24,608 |
+| update passes | 7,301 | 20,915 |
+| marks | 2,711 | 15,055 |
+| status panel | 13,521 | 14,183 |
+| discs | 3,329 | 12,824 |
+| barrier | 1,690 | 5,809 |
+| other | 2,438 | 4,697 |
+| bonus icon | 4,577 | 3,902 |
+| VBL handler | 1,134 | 2,236 |
+| Timer B, ACIA | 369 | 509 |
+
+A sample interrupt costs 276 cycles under ST timing (236 in §5), one every
+1,619. The conclusion of §5 stands: no single part decides, sound tips more
+than half of the long ones, and drawing depends on shapes.
+
+### 8.3 Would a cycle-budget model work (bd discr-1e1.1.2.14)
+
+Measured with `scripts/pacing_model.py`: a least-squares fit, outside the
+crates, of each routine's cycles on the counts that drive it (rows, width,
+shift, collapsing tiles, discs, ...), of the game logic on the state, and of
+the sample interrupt count on the samples' remaining length. Every feature is
+*read from the oracle* at the call, not predicted by the simulation, so this is
+an upper bound on what the simulation could do with the same model. Each run is
+predicted from a fit on the other six.
+
+| run | wrong (first) | cycles of error: mean / p50 / p95 / p99 / max |
+|---|---|---|
+| idle | 1 (40) | 717 / 603 / 1,569 / 7,157 / 11,070 |
+| training | 0 | 865 / 871 / 883 / 883 / 963 |
+| whole10 | 2 (308) | 983 / 469 / 5,266 / 10,884 / 12,803 |
+| whole376 | 1 (639) | 803 / 411 / 3,348 / 7,374 / 10,457 |
+| leftright | 3 (136) | 912 / 615 / 3,057 / 8,717 / 12,277 |
+| hold_right | 1 (400) | 785 / 460 / 2,536 / 8,768 / 11,228 |
+| rand9 | 2 (40) | 1,284 / 633 / 9,927 / 12,445 / 15,487 |
+| all | **10 of 4,310** (6 long missed, 4 false) | 900 / 617 / 2,643 / 10,255 / 15,487 |
+
+Fitting on all seven gives 9 wrong. With the real sample interrupt count: 9.
+With the game logic's real cycles: 4 (none missed). With both: 4, error p95
+477. The sample count is predicted exactly for 3,046 iterations and off by more
+than one for 297.
+
+* **Close to exact from state**: the drawing routines are linear in their loop
+  counts to within 16 cycles (one player-sprite path, `$141f6`, within 115),
+  given each sprite's rows, width, mirroring, `x & 15`, the shadow and disc
+  rows, mark rows and shift, collapse rows and columns. Those come from the
+  picture assets and projection tables, not from rule state alone.
+* **Not exact**: the update passes and AI (residuals up to 12,781 cycles),
+  which need a cost per branch taken; the VBL handler's fade and clock branches
+  (up to 2,875); the number of sample interrupts, which depends on the Timer A
+  phase (not in the seed) and on restarts.
+
+**What an exact model would take (an estimate, not measured work).** Over these
+runs the update passes (`$96be`-`$96d8`) executed about 3,450 distinct
+instructions with about 700 conditional branches, the rest of the frame about
+3,000 with 240. An exact model is on the order of 1,000 basic blocks of the
+simulation annotated with ST cycle costs, some 30 drawing-path formulas, the
+asset-dependent row and clipping data, and the sample lengths and phase. Even
+then it is exact against the oracle, which is within −280..+352 cycles of
+Hatari: 8 of 4,310 iterations end within 500 cycles of the limit, so a replay
+of a real ST could still part at about one iteration in 500. One wrong
+iteration desynchronises an own-paced replay.
+
+### 8.4 The keyboard delay (bd discr-1e1.1.2.17)
+
+`scripts/oracle_captures.py`, fixture `oracle_captures.ndjson`: 25
+differentials, and the frame cycle of every joystick write of `$6c58` (`$83b2`)
+in them.
+
+* **Arrivals are uniform over the frame**: 410 changes, 204 to 159,872,
+  quartiles 46,712 / 83,072 / 121,472, mean 82,305 (another 360 in a separate
+  session agree). The game reads the joystick (`$96c2`) at cycle 26,367 on
+  average, median 20,700, p99 89,508 (4,594 iterations on the oracle).
+* So no constant reproduces a session. For uniform arrivals the chance that a
+  change is consumed an iteration apart is, by delay: 10,000: 0.76; 30,000:
+  0.26; 40,000: 0.22; 60,000: 0.17; **80,128: 0.16**; 100,000: 0.16; 120,000:
+  0.17. Half a frame, the default, is already the optimum, and it **is not
+  changed**. §7.1's 40,000 suited one session.
+* What closes the gap is the arrival itself: an input script's `j`/`k` line
+  takes an optional fifth column, the frame cycle for that frame (new; without
+  it nothing changes, and `legacy` and `st` traces are byte-identical to the
+  previous build's on the idle match and `match_p2.script`).
+
+Runs with no differing frame:
+
+| programme | runs | 40,000 | 80,128 (default, before and after) | 100,000 | measured arrivals |
+|---|---|---|---|---|---|
+| sweep | 5 | 1 | 3 | 3 | 5 |
+| leftright | 5 | 4 | 4 | 4 | 5 |
+| rightfire | 7 | 2 | 4 (1 more differs in 1 frame) | 4 (+1) | 6 (+1) |
+| idle | 8 | 8 | 8 | 8 | 8 |
+
+The gate's own Hatari input is timed by the host, so its joystick differentials
+land on other frames each time it records them. Making the gate record and pass
+the arrivals would remove that; it changes a gate, so it is left to the owner.
+
+### 8.5 Every byte that differs (bd discr-1e1.1.2.15)
+
+The gate's four differentials as recorded on 2026-12-27 (400 frames; 260 for
+`leftright`, past which the game reads the floppy and the oracle stops), every
+frame compared: idle 0 of 395 frames differ, sweep 0 of 395, leftright 0 of 255,
+rightfire **1 of 396** (frame 247). The 25 captures with measured arrivals add
+one frame of one rightfire run.
+
+| address | written by | read by | game rule reads it | frames differing |
+|---|---|---|---|---|
+| `$70d6-7` | `$12894` (shadow record: draw address) | `$12856` (its restore) | no | 1 (gate rightfire) |
+| `$70f4-5` | `$12948` (same) | `$12856` | no | 1 (`rightfire_4`) |
+| `$70fa-b` | `$12942` (same) | `$1285c` | no | 1 (`rightfire_4`) |
+| `$70b8-9`, seen earlier (§7.1) | `$12948` | `$12856` | no | 0 today |
+| `$733a`, seen earlier (§7.1) | `$9dc4`, `$9df0`, `$9e14`, `$9e6a` (render list "drawn" mark) | `$9e4e` (the sorter) | no | 0 today |
+
+"Read by" is every instruction that read the byte in a read-watch (a patched
+scratch copy of the oracle) over 4,933 frames of the seven runs of §8.2, whole
+matches among them.
+
+**Can it be closed?** These are frames where the VBL cuts the drawing, so the
+sample shows one side of a write. In the gate's case the oracle's write comes
+about 700 cycles after the sample and Hatari's before it.
+
+* The seed does not record the Timer A phase, and could: a breakpoint at `$83d2`
+  after the capture gives the first handler's frame cycle (1,564 for the gate's
+  seed). `disc-oracle` has no option to read it.
+* It would not settle this. Trying it in a scratch build, the gate's two bytes
+  came and went with phase steps of 14 to 30 cycles, and the recorded phase did
+  not remove them; 12 captures with a phase set agreed exactly as without.
+  Instruction timing is only good to a few hundred cycles.
+
+**Recommendation** (the owner's decision, nothing changed here): let the differ
+ignore the shadow records' draw addresses (`$70b8`-`$70fb`, those words only)
+and the render list's "drawn" mark, in frames whose iteration was long, and
+report how many it ignored; and have `oracle_diff.py` record and replay the
+joystick arrivals. Recording the Timer A phase is not worth it on this
+evidence.

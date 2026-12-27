@@ -10,16 +10,31 @@ Bead ids are in `bd`; this list is a snapshot.
 
 ### Fidelity
 
-* **Own pacing** agrees with the original for 282 ticks of the idle match, then
-  needs a cycle-budget model: the original takes two frames when an iteration's
-  drawing and sound interrupts exceed one (`reports/main-loop-pacing.md` §5,
-  `tests/fixtures/pacing_cost.ndjson`). The game plays one pass per frame.
-  Owner decision, `reports/plan-2026-12.md`.
-* **`mise run oracle-check` does not pass** (discr-1e1.1.2.11): the oracle's
-  game state now follows Hatari on freshly minted seeds, but the gate stops at
-  the first differing byte, and two renderer scratch bytes (`$733a`, `$70b8`)
-  differ when a VBL lands inside the drawing (`reports/main-loop-pacing.md`
-  §7.1).
+* **Own pacing** agrees with the original for 39 ticks of the idle match under
+  ST timing (282 under the legacy timing), then needs a cycle-budget model: the
+  original takes two frames when an iteration's work exceeds one
+  (`reports/main-loop-pacing.md` §8, `tests/fixtures/pacing_cost_st.ndjson`:
+  289 of 4,310 iterations are long). The game plays one pass per frame. Owner
+  decision (discr-1e1.1.2.14).
+* **Comparisons loosened for a sampling cause** (the trace samples memory at
+  the VBL, which under ST timing can land inside an iteration):
+  `tracecheck` accepts `discs[n].active` one too high on a row that opens a
+  two-frame iteration when the next row shows the simulation's value; the ST
+  training tests skip a first row sampled before its pass, accept a mid-pass
+  value the next row confirms, and take the generator from the recording at
+  three draws. One of those three (`training_stage3_st`, row 489) is not a
+  sampling cause but the unmodelled blind-throw spin at `$da0e`, which happens
+  in natural play under ST timing.
+* **Some `*_st` recordings replay but do not show the effect they are named
+  for** (no shield in `power_shield_st`, no double damage in
+  `double_damage_st`, 0-1 in `match_score_st`, no tie in
+  `match_timeup_tie_st`): the recipes are timed in frames. The legacy files
+  are the evidence for those effects until the recipes are re-timed.
+* **`mise run oracle-check` differs in renderer scratch bytes** (`$733a`, the
+  draw addresses at `$70b8`-`$70fb`) when a VBL lands inside the drawing, and
+  its joystick differentials vary with the host's input timing
+  (discr-1e1.1.2.15; `reports/main-loop-pacing.md` §8.4, §8.5). The differ
+  stops at the first differing byte.
 * **Every oracle recording committed before the timing correction**
   (discr-1e1.1.2.6) was made under the legacy timing (`disc-oracle --timing
   legacy`). Its game rules are the original's; its schedule of long iterations
@@ -321,7 +336,9 @@ the VBL. Two measurements:
 * ACIA handler entry (`$8370`) is **uniform across the frame** -- 24 samples
   spread evenly from FrameCycles 15960 to 153184, deciles at roughly even
   spacing.
-* The game **consumes `$6c58` at ~23200 cycles (scanline ~45)**. Found by
+* The game **consumed `$6c58` at ~23200 cycles (scanline ~45)** in the run
+  first measured (the read moves with the load: median 20,700, p99 89,508 under
+  ST timing, `reports/main-loop-pacing.md` §8.4). Found by
   bisecting `--ikbd-delay` against the Hatari reference: frames of exact
   agreement step from 61 to 364 between 23125 and 23312, and the high plateau
   extends to at least 159000.
@@ -331,12 +348,12 @@ Queuing at the frame boundary therefore makes the player react one frame early
 `$6c58` itself matches, which is a confusing way for the bug to present. The
 default delay is half a frame (80128), in the middle of the measured plateau.
 
-**The residual is a genuine nondeterminism, not a modelling gap.** Because
-arrivals are uniform and consumption is at 14.5% into the frame, about **one
-real packet in seven lands before consumption and is acted on in the same
-frame**. No fixed delay reproduces that per-packet coin flip; disc-oracle
-trades it for reproducibility deliberately. It is one more reason input-heavy
-programmes desync sooner than idle ones.
+**The residual is a genuine nondeterminism, not a modelling gap.** Arrivals
+are uniform, so about **one real change in six is consumed an iteration apart**
+from any fixed delay's, half a frame being the best of them (§8.4). A script
+line can carry the measured arrival cycle instead
+(`scripts/oracle_captures.py`); without it, disc-oracle trades the coin flip
+for reproducibility deliberately.
 
 Neither of these is visible with an idle input script. Both appeared on the
 first frame of the first scripted joystick run.

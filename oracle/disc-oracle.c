@@ -387,11 +387,10 @@ static int ikbd_head = 0, ikbd_tail = 0;
  *     bisecting --ikbd-delay against the Hatari reference: agreement steps
  *     from 61 frames to 364 between 23125 and 23312.
  *
- * So any delay above ~23.3k reproduces the common case, and the plateau runs
- * to at least 159000.  Half a frame sits in the middle of it.  The residual
- * is real and unmodellable determinstically: ~14.5% of true arrivals land
- * before consumption and are acted on in the SAME frame, a per-packet coin
- * flip.  A fixed delay trades that for reproducibility on purpose. */
+ * Arrivals are uniform and the read moves with the load, so no one delay is
+ * right: half a frame is the fixed delay least often an iteration apart (about
+ * one change in six; reports/main-loop-pacing.md section 8.4). A script line
+ * can give a measured arrival instead. */
 #define IKBD_DELAY_DEFAULT 80128        /* half a PAL frame, inside the plateau */
 static uint8_t stage_q[64];
 static int stage_n = 0;
@@ -921,10 +920,13 @@ static void hexdigest(const uint8_t *p, size_t n, char out[65])
 }
 
 /* ---- input script ------------------------------------------------------
- *   j <frame> <joy1hex> <joy0hex>     joystick state at the start of <frame>
- *   k <frame> <scancode> <0|1>        key break(0)/make(1)
- * Lines starting with '#' are comments. */
-struct ev { long frame; int kind, a, b; };
+ *   j <frame> <joy1hex> <joy0hex> [<cycle>]   joystick state of <frame>
+ *   k <frame> <scancode> <0|1> [<cycle>]      key break(0)/make(1)
+ * <cycle> (decimal) is when in that frame the frame's packets arrive, counted
+ * like --ikbd-delay, which stands for it when absent: a measured Hatari
+ * arrival (reports/main-loop-pacing.md section 8).  The last one of a frame
+ * wins.  Lines starting with '#' are comments. */
+struct ev { long frame; int kind, a, b; long at; };
 static struct ev *evs; static int nev;
 
 static void load_script(const char *path)
@@ -935,14 +937,15 @@ static void load_script(const char *path)
     buf = slurp(path, &len);
     evs = malloc(cap * sizeof *evs);
     for (line = strtok_r(buf, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
-        long fr; int x, y; char k;
+        long fr, at = -1; int x, y; char k;
         while (*line == ' ') line++;
         if (*line == '#' || !*line) continue;
-        if (sscanf(line, "%c %ld %x %x", &k, &fr, &x, &y) != 4) {
+        if (sscanf(line, "%c %ld %x %x %ld", &k, &fr, &x, &y, &at) < 4) {
             fprintf(stderr, "bad script line: %s\n", line); exit(2);
         }
         if (nev == cap) { cap *= 2; evs = realloc(evs, cap * sizeof *evs); }
         evs[nev].frame = fr; evs[nev].kind = k; evs[nev].a = x; evs[nev].b = y;
+        evs[nev].at = at;
         nev++;
     }
     free(buf);
@@ -987,6 +990,7 @@ static int autopilot_joy(long frame)
 static void apply_events(long frame)
 {
     int i;
+    long at = ikbd_delay >= 0 ? ikbd_delay : IKBD_DELAY_DEFAULT;
     stage_n = 0;
     if (ap_on) {
         int joy = autopilot_joy(frame);
@@ -1002,6 +1006,7 @@ static void apply_events(long frame)
     }
     for (i = 0; i < nev; i++) {
         if (evs[i].frame != frame) continue;
+        if (evs[i].at >= 0) at = evs[i].at;
         if (evs[i].kind == 'j') {
             if (evs[i].a != joy1_state) { joy1_state = evs[i].a; stage_push(0xff); stage_push(joy1_state); }
             if (evs[i].b != joy0_state) { joy0_state = evs[i].b; stage_push(0xfe); stage_push(joy0_state); }
@@ -1009,8 +1014,7 @@ static void apply_events(long frame)
             stage_push(evs[i].b ? (evs[i].a & 0x7f) : (evs[i].a | 0x80));
         }
     }
-    stage_at = stage_n ? st_idle() + (ikbd_delay >= 0 ? ikbd_delay
-                                       : IKBD_DELAY_DEFAULT) : -1;
+    stage_at = stage_n ? st_idle() + at : -1;
 }
 
 /* ---- state emission ---------------------------------------------------- */

@@ -93,6 +93,9 @@ pre-execution.
     j <frame> <joy1 hex> <joy0 hex>    joystick state at the start of <frame>
     k <frame> <scancode> <0|1>         key break(0) / make(1)
 
+Both take an optional fifth column, decimal: the cycle of the frame at which
+its packets arrive, in place of `--ikbd-delay` (the last line of a frame wins).
+
 Joystick bits: `$01` up, `$02` down, `$04` left, `$08` right, `$80` fire.
 
 [Musashi]: https://github.com/kstenerud/Musashi
