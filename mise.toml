@@ -191,6 +191,13 @@ FALL_P2_MIN_AGREE = "310"
 # two destroyed tiles (round-rules 3). The whole recording.
 MATCH_SCORE = "tests/fixtures/match_score.ndjson"
 MATCH_SCORE_MIN_AGREE = "232"
+# The same four with nothing waived, so that player 2 is compared too
+# (live-opponent-animation group 3 made that possible). match_score stops at
+# frame 105 on players[1].world_x; a bead owns it.
+FARHIT_FULL_MIN_AGREE = "114"
+FALL_P1_FULL_MIN_AGREE = "321"
+FALL_P2_FULL_MIN_AGREE = "310"
+MATCH_SCORE_FULL_MIN_AGREE = "104"
 
 # The seventh fixture, minted in Part 12 (tests/fixtures/bonus_code1.
 # provenance.md): the first with the shared $6c5d PRNG stream columns
@@ -281,6 +288,10 @@ run = [
   "cargo run -q -p disc-tools --bin tracecheck -- $FALL_P1 --skip-waived --min-agree $FALL_P1_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $FALL_P2 --skip-waived --min-agree $FALL_P2_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_SCORE --skip-waived --min-agree $MATCH_SCORE_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $FARHIT --min-agree $FARHIT_FULL_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $FALL_P1 --min-agree $FALL_P1_FULL_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $FALL_P2 --min-agree $FALL_P2_FULL_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_SCORE --min-agree $MATCH_SCORE_FULL_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_fall_left_p1.ndjson --min-agree 99",
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_fall_left_p2.ndjson --min-agree 99",
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_fall_right_p1.ndjson --min-agree 99",
