@@ -69,3 +69,23 @@ players; a new oracle recording (seed + script) with provenance.
   opponent skip them? (Current behaviour: it does.)
 - Is state 19's entry (`$cc98`, hook `$a88a`) needed here? farbank reaches it
   at frame 48, beyond that fixture's gate.
+
+## Findings (group 1, discr-1e1.1.1.1)
+
+- The `d2` hold is the whole cause of the recorded drift. With player 2 unfed
+  and the hold in place, `anim_measure` matches all three player-2 animation
+  fields on every tick: p1_walk 274/274 (was stopping at f135), bonus to f151
+  (was f144), golden, tile_damage, and handover and farbank to their existing
+  non-animation boundaries. No later animation divergence appeared.
+- Player 1's right walk (`$2936`) and right turn (`$2f74`) were not transcribed
+  at all; they are now.
+- **ST bug**, kept: a hold that expires on a walk's last cell reloads the count
+  from past the terminator (0), which then wraps to `$ffff`.
+- Cell 16 is past the 16-cell bank and reads 1 in the seed (`$7696`, or
+  `$7616` for player 2), so `walk_probe` treats it as floor. banks17
+  (discr-1e1.2.2.1, 9ea405b) makes it a real 17th entry; take that at merge.
+- Walking past X 8 or 152 is not a clamp on the ST: `$f6ee` / `$f902` set X and
+  enter state 13 / 14 (player 2: `$b0ce` / `$b2e4`). disc-core still clamps and
+  keeps walking. Belongs to falling-and-floor-loss.
+- `docs/disc-notes.md` was leased by another agent; "The walk probe is not a
+  gate" (Part 11d) still needs a line saying its consumer is the cursor store.

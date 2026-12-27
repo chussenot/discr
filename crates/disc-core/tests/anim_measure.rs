@@ -634,3 +634,46 @@ fn measure_all_fixtures() {
         report(f);
     }
 }
+
+/// Player 1 walking to both edges of the floor (`p1_edges.provenance.md`): the
+/// cursor, hit box, position and state must equal the original's on every
+/// frame. Player 2, the discs and the tiles are copied from the trace after
+/// each tick, because the recording reaches a bonus placement this crate does
+/// not model (frame 37) and only player 1 is under test.
+#[test]
+fn player_one_holds_its_walk_cell_beside_the_edge() {
+    let text = std::fs::read_to_string(fixture("p1_edges.ndjson")).expect("p1_edges.ndjson");
+    let frames: Vec<Frame> = text
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("p1_edges.ndjson"))
+        .collect();
+    let first = &frames[0];
+    let mut state = first.seed();
+    state.players[0].anim_hold = frames
+        .iter()
+        .take_while(|f| f.player[0].anim == first.player[0].anim)
+        .count() as u16;
+    let (mut prev_joy, mut prev_ai) = (first.joy_6c58, first.ai_6da1);
+
+    for expected in &frames[1..] {
+        state.tick_frame(
+            &expected.passes(prev_joy, prev_ai),
+            usize::from(expected.outer),
+        );
+        let (want, got) = (&expected.player[0], &state.players[0]);
+        assert_eq!(
+            (got.anim_cursor, got.hit_box, got.world_x, got.state_index),
+            (want.anim, want.hit_box, want.x, want.state),
+            "frame {}: player 1 (cursor, hit box, x, state)",
+            expected.frame
+        );
+
+        let truth = expected.seed();
+        state.players[1] = truth.players[1];
+        state.discs = truth.discs;
+        state.tiles = truth.tiles;
+        state.tiles_far = truth.tiles_far;
+        (prev_joy, prev_ai) = expected.last_bytes(prev_joy, prev_ai);
+    }
+    assert_eq!(frames.len(), 169);
+}

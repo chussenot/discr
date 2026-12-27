@@ -348,6 +348,41 @@ const FRAMES_DEAD: [Frame; 16] = [
     },
 ];
 
+// ANIM_P1_TURN_RIGHT ($2f74): frame block at $28c4.
+const FRAMES_P1_TURN_RIGHT: [Frame; 1] = [Frame {
+    x_delta: 0,
+    hit_box: [-4, 11, -20, 18],
+}];
+
+// ANIM_P1_WALK_RIGHT ($2936): frame blocks at $1710, $1726, $173c, $1752,
+// $1768, $177e.
+const FRAMES_P1_WALK_RIGHT: [Frame; 6] = [
+    Frame {
+        x_delta: 0,
+        hit_box: [-5, 11, -19, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-8, 11, -20, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-8, 11, -20, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-5, 11, -19, 16],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-8, 11, -20, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-9, 11, -20, 17],
+    },
+];
+
 // ANIM_P1_WALK_LEFT ($2a8a): frame blocks at $1794, $17aa, $17c0, $17d6,
 // $17ec, $1802.
 const FRAMES_P1_WALK_LEFT: [Frame; 6] = [
@@ -925,6 +960,12 @@ anims! {
         "ST `$2d70`, loaded at `$f1a0`: out of energy. State 23 never leaves it.";
     ANIM_P1_WALK_LEFT = 0x2a8a, [4, 4, 4, 4, 4, 4], FRAMES_P1_WALK_LEFT,
         "ST `$2a8a`, loaded at `$f296`: player 1 walking left.";
+    ANIM_P1_WALK_RIGHT = 0x2936, [4, 4, 4, 4, 4, 4], FRAMES_P1_WALK_RIGHT,
+        "ST `$2936`, loaded at `$f2ea` (and by the turn that `$f2c0` queues): \
+         player 1 walking right.";
+    ANIM_P1_TURN_RIGHT = 0x2f74, [4], FRAMES_P1_TURN_RIGHT,
+        "ST `$2f74`, loaded at `$f2ce` and `$f9da`: player 1 turning into or \
+         out of a right walk. [`ANIM_TURN`] (`$2f7e`) is the left one.";
     ANIM_P2_IDLE      = 0x468c, [6, 6, 6, 6, 48, 6, 6, 6, 48, 6, 6, 6, 48, 6, 6, 6], FRAMES_P2_IDLE,
         "ST `$468c`: player 2 standing -- the same shape as player 1's.";
     ANIM_INTERCEPT    = 0x4612, [6, 6, 6, 6], FRAMES_INTERCEPT,
@@ -967,10 +1008,7 @@ anims! {
          as player 1's `$2a8a` (discr-rxx.2).";
     ANIM_P2_WALK_RIGHT = 0x434a, [4, 4, 4, 4, 4, 4], FRAMES_P2_WALK_RIGHT,
         "ST `$434a`, loaded at `$ad66` (skip-turn) and `$c284` (turn's own \
-         ending): player 2 walking right. Neither player 1's walk right nor \
-         player 2's own walk had a decoded address before this bead \
-         (discr-rxx.2) -- `walk()`'s per-frame tick gate stayed a no-op for \
-         both until now.";
+         ending): player 2 walking right.";
     ANIM_P2_TURN_LEFT = 0x4992, [4], FRAMES_P2_TURN_LEFT,
         "ST `$4992`, loaded at `$acf6`/`$c26e`-side dispatch: player 2's turn \
          transient off a LEFT walk. Player 2 has two of these where player 1 \
@@ -1033,15 +1071,14 @@ pub const fn idle_anim(who: PlayerId) -> Anim {
 }
 
 /// The sequence a walk in `dir` (`FACING_LEFT`/`FACING_RIGHT`) loads, per
-/// player. `None` where no address is decoded -- player 1 walking right, ST
-/// disassembly confirms (discr-rxx.2), still has none. Player 2's own two
-/// walks (`discr-rxx.2`) fill in the other previously-`None` half of this
-/// table; `walk()`'s per-frame tick gate and `idle()`/`turn()`'s dispatch
-/// sites all key off this one function so the three stay in lockstep.
+/// player. `None` for any other `dir`. `walk()`'s per-frame tick gate and
+/// `idle()`/`turn()`'s dispatch sites all key off this one function so the
+/// three stay in lockstep.
 #[must_use]
 pub const fn walk_anim(who: PlayerId, dir: u8) -> Option<Anim> {
     match (who, dir) {
         (PlayerId::One, FACING_LEFT) => Some(ANIM_P1_WALK_LEFT),
+        (PlayerId::One, FACING_RIGHT) => Some(ANIM_P1_WALK_RIGHT),
         (PlayerId::Two, FACING_LEFT) => Some(ANIM_P2_WALK_LEFT),
         (PlayerId::Two, FACING_RIGHT) => Some(ANIM_P2_WALK_RIGHT),
         _ => None,
@@ -1054,14 +1091,14 @@ pub const fn walk_anim(who: PlayerId, dir: u8) -> Option<Anim> {
 /// sites use the same table for a given `dir`, confirmed against
 /// `golden.ndjson` frames 7 (left, `$4992`) and 86 (right, `$4988`).
 ///
-/// Player 1 loads one table (`$2f7e`) for both directions (four ST sites:
-/// `$f27a`/`$f2ce`/`$f7c4`/`$f9e0`). Player 2 has two distinct one-cell
-/// tables instead (`discr-rxx.2`) -- a real per-player asymmetry, not a
-/// simplification.
+/// Each player has two one-cell tables, one per direction: `$2f7e` / `$2f74`
+/// for player 1 (`$f27a`, `$f7c4` left; `$f2ce`, `$f9da` right) and `$4992` /
+/// `$4988` for player 2.
 #[must_use]
 pub const fn turn_anim(who: PlayerId, dir: u8) -> Anim {
     match who {
-        PlayerId::One => ANIM_TURN,
+        PlayerId::One if dir == FACING_LEFT => ANIM_TURN,
+        PlayerId::One => ANIM_P1_TURN_RIGHT,
         PlayerId::Two if dir == FACING_LEFT => ANIM_P2_TURN_LEFT,
         PlayerId::Two => ANIM_P2_TURN_RIGHT,
     }
@@ -1099,6 +1136,20 @@ pub fn enter_anim(player: &mut Player, anim: Anim) {
 /// this frame's `x_delta`/`hit_box`), then the hold is decremented, then the
 /// cursor may advance.
 pub fn anim_tick(player: &mut Player) -> AnimStep {
+    anim_tail(player, false)
+}
+
+/// [`anim_tick`], with the walk handlers' own extra test. With `hold_cursor`
+/// set, an expired cell still reloads the hold count from the *next* cell but
+/// the advanced cursor is never stored (ST `tst.b d2; bne` at `$f78e`,
+/// `$f9a4`, `$b170`, `$b386`), so the walk keeps showing the current cell and
+/// the sequence cannot end.
+///
+/// **ST bug**, kept: when the current cell is the last one, the "next cell" is
+/// the zero terminator and the word after it is 0 in all four walk tables. The
+/// next `subq.w` wraps to `$ffff`, so the walk stays on that last cell for
+/// 65535 more passes even if the floor comes back.
+fn anim_tail(player: &mut Player, hold_cursor: bool) -> AnimStep {
     // The sequence is whichever one the handler that entered this state loaded.
     let Some(anim) = anim_for(player.anim_base) else {
         // A sequence this crate has not transcribed: hold, rather than invent a
@@ -1115,8 +1166,14 @@ pub fn anim_tick(player: &mut Player) -> AnimStep {
     }
 
     // $f1ee: subq.w #1,$6ce2.
-    player.anim_hold = player.anim_hold.saturating_sub(1);
+    // A word subtraction: a count of 0 wraps, it does not expire again.
+    player.anim_hold = player.anim_hold.wrapping_sub(1);
     if player.anim_hold > 0 {
+        return AnimStep::Holding;
+    }
+    if hold_cursor {
+        let next = usize::from(player.anim_cell) + 1;
+        player.anim_hold = holds.get(next).copied().unwrap_or(0);
         return AnimStep::Holding;
     }
     // $f1f4/$f1f6: six bytes on, and reload the hold from the new cell.
@@ -1197,20 +1254,22 @@ fn grid_cell(world_x: i16, world_y: i16) -> u16 {
 ///   the single direction bit (ST `$f650  cmp.b #$04,(a0)` and `$f864  cmp.b
 ///   #$08,(a0)`, each `bne`-ing past the write). It is a compare, not a `btst`,
 ///   so a diagonal does not walk. Bit 7 was already cleared by `bclr` above it.
-/// * The destination is probed [`PROBE_AHEAD`] units away and its cell's type
-///   word is `tst.w`'d as the walkability gate (`$f63e` / `$f852`); type 0 is a
-///   destroyed cell, and the player does not step onto it.
-/// * The probe index is clamped into the column table's domain rather than
-///   blocking the step. ST `$f612  cmp.w #$0008,d0 / blt` and `$f826  cmp.w
-///   #$0098,d0 / bgt` branch to the same "no cell" path as an unwalkable
-///   destination, but treating that as a stop would floor the walk 24 units
-///   short of each wall, and Part 4 measured the Left run reaching exactly 8
-///   and the Right run exactly 152.
+/// * The spot [`PROBE_AHEAD`] units ahead of the *old* X is probed
+///   ([`walk_probe`]). The answer never gates the step; a blocked spot only
+///   holds the animation cell (see [`anim_tail`]).
 /// * X is clamped to 8..152 (`WALK_X_MIN`..`WALK_X_MAX`) rather than only
 ///   stepping by 3. Same evidence: from idle X = 117 the Right run ended on
 ///   152, which is not 117 + 3n (150 + 3 = 153, clamped), and the Left run
 ///   ended on 8, which is not 117 - 3n (9 - 3 = 6, clamped).
-fn walk(player: &mut Player, who: PlayerId, input: Input, facing: u8, held: DirBits, step_x: i16) {
+fn walk(
+    player: &mut Player,
+    who: PlayerId,
+    input: Input,
+    facing: u8,
+    held: DirBits,
+    step_x: i16,
+    own_bank: &[Tile; TILE_CELLS],
+) {
     // ST $f5e2 / $f7f6: the handler sets $6ca9 on entry.
     player.facing = facing;
 
@@ -1229,25 +1288,21 @@ fn walk(player: &mut Player, who: PlayerId, input: Input, facing: u8, held: DirB
         return;
     }
 
-    // ST $f658 / $f86c: subq.w/addq.w #3, UNCONDITIONAL once the direction
-    // matches. The probe at $f60a does **not** gate it: the result goes into d2
-    // ($f64e st d2), is consumed further on, and a second lookup at $f65c runs
-    // on the NEW x. See [`walk_probe`], which computes that flag and which
-    // nothing here calls, because what reads d2 is not decoded.
-    // // UNKNOWN: see bd discr-75o.
+    // ST $f60a-$f64e: probe from the X and the cell as they stand BEFORE the
+    // step, and remember a blocked spot in d2.
+    let probe_x = player.world_x + step_x.signum() * PROBE_AHEAD;
+    let hold_cursor = !walk_probe(player, who, probe_x, own_bank);
+
+    // ST $f658 / $f86c: subq.w/addq.w #3, unconditional once the direction
+    // matches -- the probe does not gate it.
     player.world_x = (player.world_x + step_x).clamp(WALK_X_MIN, WALK_X_MAX);
 
     // ST $f65c onward: the cell in $6cb0 is recomputed from the new X.
     player.grid_cell = grid_cell(player.world_x, player.world_y);
 
-    // The handler's own fall-through to the shared tail -- but only while
-    // `anim_base` genuinely names the sequence this crate has data for.
-    // Player 1 walking right still has no decoded address (`// UNKNOWN: see
-    // bd discr-75o`); ticking a stale, unrelated `anim_base` there would
-    // apply a WRONG table's `x_delta`/`hit_box` rather than leaving them
-    // honestly unmodelled, so this stays a no-op for that one remaining
-    // combination. Player 2's own two walks are decoded now (discr-rxx.2),
-    // via the same [`walk_anim`] lookup [`idle`]/[`turn`] dispatch through.
+    // The handler's own fall-through to the tail -- but only while `anim_base`
+    // names this walk's own sequence; ticking an unrelated table would apply
+    // its `x_delta`/`hit_box`.
     //
     // A walk that outlasts its own table wraps back to its own cell 0 -- the
     // player is still walking, not handing off to anything more specific.
@@ -1264,7 +1319,7 @@ fn walk(player: &mut Player, who: PlayerId, input: Input, facing: u8, held: DirB
     // far.
     if let Some(anim) = walk_anim(who, facing)
         && player.anim_base == anim.start
-        && anim_tick(player) == AnimStep::Ended
+        && anim_tail(player, hold_cursor) == AnimStep::Ended
     {
         enter_anim(player, anim);
         anim_tick(player);
@@ -1385,12 +1440,9 @@ fn idle(player: &mut Player, who: PlayerId, input: Input, own_bank: &[Tile; TILE
         enter_turn(player, who, pending);
     } else {
         player.state_index = pending;
-        // `$f296` -- the skip-turn commit for player 1's left walk -- `lea
-        // $2a8a,a1` before falling into the shared tail (Part 10h). Player
-        // 2's own two walks (`$ad12`/`$ad66`) are the same shape, decoded in
-        // discr-rxx.2 -- see [`walk_anim`]. Player 1 walking right still has
-        // no decoded address (`// UNKNOWN: see bd discr-75o`), so that one
-        // combination alone leaves whatever was running.
+        // The skip-turn commit loads the walk's own sequence before falling
+        // into the shared tail: `$f296` / `$f2ea` for player 1, `$ad12` /
+        // `$ad66` for player 2 -- see [`walk_anim`].
         if let Some(anim) = walk_anim(who, pending) {
             enter_anim(player, anim);
         }
@@ -1408,10 +1460,7 @@ fn turn(player: &mut Player, who: PlayerId) {
     if anim_tick(player) == AnimStep::Ended {
         player.state_index = player.pending_state;
         // The turn's own sequence is spent, and landing in a walk state loads
-        // THAT state's sequence in turn (Part 10h names `$f296` for player 1's
-        // left walk; player 2's own two walks are the same shape, discr-rxx.2
-        // -- see [`walk_anim`]). Player 1 walking right still has no decoded
-        // address (`// UNKNOWN: see bd discr-75o`).
+        // THAT state's sequence in turn -- see [`walk_anim`].
         // Landing on idle is the SAME shape, not the asymmetric "reuse the
         // stale copy" this comment used to claim: that reading came from
         // `golden.ndjson` frame 71 (a STRUCK_DOWN player landing on idle,
@@ -2383,13 +2432,13 @@ const fn reach_anim(who: PlayerId) -> Anim {
 ///   could not step off it -- which is why switching to the right bank on its
 ///   own made two fixtures worse instead of better.
 ///
-/// **Nothing calls this**, and that is the finding. `$f64e st d2` puts the
-/// result in a flag, `$f650`'s direction compare gates the move instead, and the
-/// `subq.w #3` at `$f658` runs whatever the probe said. What consumes `d2` is
-/// further down the handler and is not decoded. This crate treated the probe as
-/// a gate for eleven parts; both committed fixtures agreed with it, because in
-/// neither does a walking player ever probe a destroyed cell.
-/// `// UNKNOWN (what reads d2): see bd discr-75o`.
+/// The answer is the walk handlers' `d2` flag. It does not stop the player:
+/// its only consumer is the animation tail, which holds the current cell while
+/// the spot is blocked (`$f78e`, `$f9a4`, `$b170`, `$b386`).
+///
+/// Cell 16 (far row, rightmost column) is one past this 16-cell bank. The ST
+/// reads the word there (`$7696` for player 1, `$7616` for player 2), which is
+/// 1 in the seed, so it reads as floor here.
 #[must_use]
 pub fn walk_probe(
     player: &Player,
@@ -2398,7 +2447,8 @@ pub fn walk_probe(
     own_bank: &[Tile; TILE_CELLS],
 ) -> bool {
     // $f612 / $aff2: off the arena is blocked, not clamped.
-    if !(8..crate::COLUMN_TABLE_LEN).contains(&probe_x) {
+    // $f826 / $b208: `cmp.w #$98; bgt` -- 152 itself is still on the floor.
+    if !(WALK_X_MIN..=WALK_X_MAX).contains(&probe_x) {
         return false;
     }
     let mut cell = usize::from(column(probe_x)) + GRID_CELL_BASE as usize;
@@ -2416,7 +2466,7 @@ pub fn walk_probe(
         return true;
     }
     // $f63e / $b01e: tst.w on that player's OWN bank.
-    own_bank.get(cell).is_some_and(|t| t.walkable())
+    own_bank.get(cell).is_none_or(|t| t.walkable())
 }
 
 /// `$cc02`/`$cc10`: is the cell over there one this player could stand on?
@@ -2629,29 +2679,11 @@ pub fn step(
     // self-wrap, `THROW_STATES`' release-gate ordering in `lib.rs`) are
     // fixed for both players.
     //
-    // What is NOT yet decoded is a further mechanic inside player 2's own
-    // walk handlers (`$b1d8`/`$b246` onward for the right walk, the mirror
-    // for left): a probe against the column tables that can substitute a
-    // "step over a hole" sequence (`$439a`) or hand off into a wall-approach
-    // parabola, gated on exact `world_x` -- and it measurably changes the
-    // per-cell hold timing on a walk long enough to matter. `golden.ndjson`
-    // and `tile_damage.ndjson`'s own walks are short enough to never surface
-    // it (2-3 ticks), and reconstruct at 100%; `p1_walk.ndjson` (frame 135,
-    // `ANIM_P2_WALK_RIGHT` cell 1->2) and `bonus.ndjson` (frame 144, cell
-    // 0->1) both have longer runs and both diverge by exactly one tick where
-    // this crate's `walk` does not yet model it. `// UNKNOWN: see bd
-    // discr-75o`.
-    //
-    // Per house rules this bead does not retire player 2's feed on a partial
-    // result: `main.rs`'s `feed_disc_inputs` keeps feeding these three
-    // fields for player 2 (unchanged), and this wrapper keeps the
-    // snapshot/restore that discards whatever `step_inner` computes for
-    // player 2 -- exactly as it did before this bead, so every currently
-    // established gate holds at its current number. Player 1 passes through
-    // untouched, and DOES benefit from the bug fixes above (they are real
-    // fixes to shared code, not player-2-specific hacks) -- verified not to
-    // regress player 1's own already-100% fixtures before landing (see
-    // `reports/part12-p2anim.md`).
+    // The walk's cell hold (`walk`, `anim_tail`) closed the last measured
+    // drift, at `p1_walk.ndjson` frame 135 and `bonus.ndjson` frame 144. The
+    // snapshot/restore below and `disc-tools`' feed of these three fields for
+    // player 2 are still in place: OpenSpec change `live-opponent-animation`
+    // removes both together once every reachable opponent state animates.
     let snapshot = (player.anim_cursor, player.x_delta, player.hit_box);
     step_inner(player, who, input, own_bank, events);
     if who == PlayerId::Two {
@@ -2722,8 +2754,24 @@ fn step_inner(
         // fixture's twenty-three frames in it match the sequence exactly.
         // // UNKNOWN: see bd discr-b6x.
         STATE_REACH => run_out(player, who),
-        1 => walk(player, who, input, FACING_LEFT, DirBits::LEFT, -WALK_STEP),
-        2 => walk(player, who, input, FACING_RIGHT, DirBits::RIGHT, WALK_STEP),
+        1 => walk(
+            player,
+            who,
+            input,
+            FACING_LEFT,
+            DirBits::LEFT,
+            -WALK_STEP,
+            own_bank,
+        ),
+        2 => walk(
+            player,
+            who,
+            input,
+            FACING_RIGHT,
+            DirBits::RIGHT,
+            WALK_STEP,
+            own_bank,
+        ),
         STATE_SLIDE_LEFT => slide_left(player, who),
         // Tier-1 states: the handler address is known, the behaviour is not.
         // Opaque pass-through -- moving a field we cannot justify would only
@@ -2894,18 +2942,18 @@ mod tests {
         assert!(!walk_probe(&p1, PlayerId::One, 7, &FLOOR));
 
         // Cell 16 -- from X = 117 probing right, 141 -> column 4 -> 12, +4 --
-        // is one PAST the 16-cell bank (discr-ovl.5). The ST's tst.w there
-        // reads $7696, the word past $7616's end, which happens to hold (1,1);
-        // disc-core keeps the bank honest at 16 cells and reads past-the-bank
-        // as blocked. Nothing consumes the probe's answer (discr-75o), so no
-        // observable behaviour hangs on the difference.
+        // is one PAST the 16-cell bank. The ST's tst.w there reads $7696 (or
+        // $7616 for player 2), which holds 1 in the seed.
         let at_the_edge = Player {
             world_x: 117,
             world_y: 18,
             grid_cell: 15,
             ..Player::default()
         };
-        assert!(!walk_probe(&at_the_edge, PlayerId::One, 141, &FLOOR));
+        assert!(walk_probe(&at_the_edge, PlayerId::One, 141, &FLOOR));
+        // $f826: 152 is inside, 153 is off the floor.
+        assert!(walk_probe(&at_the_edge, PlayerId::One, 152, &FLOOR));
+        assert!(!walk_probe(&at_the_edge, PlayerId::One, 153, &FLOOR));
         // ...unless the player is already standing on 16 -- the own-cell
         // shortcut fires before the bank read, exactly as on the ST.
         let standing_past = Player {

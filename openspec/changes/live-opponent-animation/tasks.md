@@ -4,9 +4,9 @@ Implements: player-movement / "Walk animation holds beside a drop"
 Depends on: none
 Validation: `mise run core-check`; `cargo test -p disc-core --test anim_measure`
 
-- [ ] 1.1 Record player 1 walking to both edges with the oracle; commit the trace and provenance
-- [ ] 1.2 Apply the hold in the walk for both players and directions; player 1's new trace matches on the cursor
-- [ ] 1.3 With player 2 temporarily unfed, p1_walk passes f135 and bonus f144; record the next divergence, if any, in the report
+- [x] 1.1 Record player 1 walking to both edges with the oracle; commit the trace and provenance
+- [x] 1.2 Apply the hold in the walk for both players and directions; player 1's new trace matches on the cursor
+- [x] 1.3 With player 2 temporarily unfed, p1_walk passes f135 and bonus f144; record the next divergence, if any, in the report
 
 ## 2. States the opponent can reach
 
