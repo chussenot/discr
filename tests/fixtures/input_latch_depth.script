@@ -1,0 +1,12 @@
+# input-devices 1.1: depth movement. Up (state 5) with fire, then down (state 6)
+# with fire. Both ports get the same reports. Seed: two-nodisc.
+j 29 01 01
+j 32 81 81
+j 34 01 01
+j 35 00 00
+j 42 02 02
+j 46 82 82
+j 49 02 02
+# down plus a direction, fire held
+j 51 86 86
+j 53 00 00

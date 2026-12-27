@@ -40,6 +40,30 @@ options screens.
 - Keyboard map by physical key position (Q W E / A D / Z X C + S; I O P / K ; / , . / +
   Enter; arrows).
 
+## Findings (task 1.1)
+
+Measured on the oracle only, with poked two-player states; see
+`tests/fixtures/input_latch.provenance.md`. Not compared with Hatari.
+
+- Consumption is the same on both sides. It happens in the four walk handlers only
+  (`$f606`, `$f81a`, `$fb90`, `$fe54`; `$afe6`, `$b1fc`, `$b572`, `$b818`: the only
+  `bclr #7,(A0)` in `$8000-$14000`), when fire is present, down is not held and
+  `discs_out` equals `disc_cap` (`cmp`/`bne`, so `discs_out > disc_cap` does not consume:
+  code-read).
+- It applies to fire alone (`$80`) too, and on the pass that also changes direction: the
+  byte is cleared first, then the player turns.
+- The turn state `$14` does not consume. A press made there is consumed by the walk
+  handler only if it is still there.
+- With down held, walking with fire goes to `$f306`/`$ad82` and the byte is kept.
+- From idle, fire with no disc to throw does nothing (`$f31e`, `bge`): the byte is kept
+  and no direction starts a walk while fire is present. A walk already under way goes on
+  because it has cleared the bit.
+- A one-player match ignores port 0 (only `$6c59` changes). Two players: `$6c97`=0 gives
+  player one `$6c58` and player two `$6c59`; `$6c97`≠0 exchanges them (`$10ed4`).
+- Keys: 22 key codes change only `$6c56`; `$19` pauses.
+- A report that arrives after a frame's pass is first used by the next pass. No frame of
+  the new fixtures has two passes; that case is still for group 2 to check.
+
 ## Risks / Trade-offs
 
 - The latch changes behaviour of existing states in the app; fixtures must still pass.
@@ -49,6 +73,7 @@ options screens.
 ## Open Questions
 
 - Can the original floppy release move players by keyboard? Only this dump was read.
-- Player two side: does `$abb2` consume fire under the same conditions? Addresses match,
-  conditions not traced (first task).
+- P is the pause key in this executable (scancode `$19`, `$8380`) and also a key of the
+  manual's second map, which the keyboard decision above keeps. Group 3 needs a choice:
+  pause moves to another key in the app, or the second map changes.
 - Owner: accept the sub-pass tap deviation; accept the `gilrs` dependency.

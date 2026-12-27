@@ -4,7 +4,7 @@ Implements: input / "Fire is used up by walking"; input / "Fire re-arms on any c
 Depends on: none
 Validation: `mise run oracle`; fixture regenerates byte-identical
 
-- [ ] 1.1 Oracle scripts for both players (two-player state: `$6da0`=0): walk plus fire, direction change with fire held, depth movement; commit fixtures and provenance
+- [x] 1.1 Oracle scripts for both players (two-player state: `$6da0`=0): walk plus fire, direction change with fire held, depth movement; commit fixtures and provenance
 
 ## 2. Fire latch in the simulation
 

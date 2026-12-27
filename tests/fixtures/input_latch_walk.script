@@ -1,0 +1,22 @@
+# input-devices 1.1: walking left, fire pressed and released, direction changed
+# with the button held. Both ports get the same reports. Seed: two-nodisc.
+j 29 04 04
+# fire during the turn state ($14), before the walk handler runs
+j 30 84 84
+j 31 04 04
+# fire while walking
+j 36 84 84
+j 39 04 04
+# fire again, then keep it down and add up: the report re-arms it
+j 41 84 84
+j 43 85 85
+# fire alone while still walking, then release
+j 48 81 81
+j 52 84 84
+j 56 80 80
+j 60 00 00
+# idle with no disc: press the button, then add directions
+j 68 80 80
+j 70 84 84
+j 74 88 88
+j 78 00 00

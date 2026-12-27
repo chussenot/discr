@@ -1,0 +1,6 @@
+# input-devices 1.1: the same press with a disc to throw. Seed: two, where
+# player two (port 0) has discs_out < disc_cap and player one has none.
+j 29 04 04
+j 36 84 84
+j 39 04 04
+j 44 00 00

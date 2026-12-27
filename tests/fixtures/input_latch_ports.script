@@ -1,0 +1,4 @@
+# input-devices 1.1: different reports on each port. Seeds: two and two-swapped.
+# port 1 ($6c58) says left while port 0 ($6c59) says right
+j 29 04 08
+j 37 00 00
