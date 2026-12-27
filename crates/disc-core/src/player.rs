@@ -67,6 +67,7 @@ use crate::{
     TILE_TYPE_DESTROYED, Tile, WALK_STEP, WALK_X_MAX, WALK_X_MIN,
 };
 
+mod offense;
 mod opponent;
 #[cfg(test)]
 mod replay;
@@ -1590,6 +1591,7 @@ fn all_anims() -> impl Iterator<Item = &'static Anim> {
         .iter()
         .chain(&crate::match_setup::ANIMS)
         .chain(seq::ANIMS)
+        .chain(offense::ANIMS)
 }
 
 /// The sequence a handler loaded, by its ST address.
@@ -2522,7 +2524,12 @@ fn intercept(player: &mut Player, who: PlayerId, input: Input) {
         // bra into the tail -- so the entering tick advances it once like
         // every other fresh dispatch.
         player.state_index = STATE_THROW_STANDING;
-        enter_anim(player, ANIM_AFTER_INTERCEPT);
+        // $108dc for player 1, $c1d4 for player 2.
+        let commit = match who {
+            PlayerId::One => offense::ANIM_P1_AFTER_INTERCEPT,
+            PlayerId::Two => ANIM_AFTER_INTERCEPT,
+        };
+        enter_anim(player, commit);
         anim_tick(player);
         return;
     }
@@ -2561,9 +2568,7 @@ const fn intercept_release(who: PlayerId) -> (u32, u32) {
 /// What is here is the part every handler shares: the animation runs, and the
 /// sequence ending drops the state back to 0.
 ///
-/// Not modelled: states 3 and 4 also slide the player one unit a frame during
-/// the wind-up and jump ten at one animation frame. `// UNKNOWN: see bd
-/// discr-b6x`.
+/// States 3 and 4 also move the thrower: see [`smashing`].
 fn throwing(player: &mut Player, who: PlayerId) {
     run_out(player, who);
 }
@@ -2614,18 +2619,16 @@ fn struck_up(player: &mut Player, who: PlayerId) {
 /// **between the integration and the write-back**, which is why it takes the
 /// three candidate coordinates and returns a possibly-modified `world_z`.
 ///
-/// Only the strike -- the disc hitting the player's body -- is modelled here.
-/// [`anticipate`] models a third path, the tail at `$112f4`-`$1147a` every
-/// non-crossing and non-strike falls into, which is what actually installs
-/// `$a71a`/`$a78e` (bd discr-ovl.1, CLOSED -- see [`anticipate`]'s doc).
-/// Two paths through this routine remain genuinely unmodelled:
+/// A disc that crosses the player's depth is offered first, if it is player 1's
+/// own, to the catch states 18, 19 and 27 (`$1100c`-`$1102c`, `offense.rs`),
+/// then to the body box. [`anticipate`] models the third path, the tail at
+/// `$112f4`-`$1147a` every non-crossing and non-strike falls into, which is what
+/// installs the steering hooks. An own disc that strikes knocks the player down
+/// and bounces but takes no energy (`$1116e`).
 ///
-/// * **states 7..10 are the racket** (`$11030`-`$11096`): the player is
-///   swinging, the disc is caught inside a second, wider box built from
-///   `$6cc6`/`$6cc8`, and `$110a6` adds `$6cc4` to its `vel_x`. Nothing found
-///   ties this path to a hook install; it is a separate, still-open swing
-///   mechanic. `// UNKNOWN: see bd discr-b6x`.
-/// * **the three owner-specific states** `$12`, `$13` and `$1b` (`$11012`).
+/// Not modelled here: **states 7..10 are the shield** (`$11030`-`$11096`), a
+/// second, wider box built from `$6cc6`/`$6cc8`, with `$110a6` adding `$6cc4`
+/// to the disc's `vel_x`. `// UNKNOWN: see bd discr-b6x`.
 ///
 /// The strike, transcribed:
 ///
@@ -2674,6 +2677,11 @@ pub fn hit_test(
     if !crossed {
         // $10fee/$10ff6/$11000/$11008 all branch to $112f4, the cascade.
         anticipate(player, PlayerId::One, disc, x_cand, z_cand, own_bank);
+        return z_cand;
+    }
+
+    // $1100c-$1102c: a disc of its own is first offered to the catch states.
+    if disc.aim == PlayerId::One && offense::catch_own(player, disc, x_cand) {
         return z_cand;
     }
 
@@ -2786,7 +2794,7 @@ pub const SMASH_SLIDE: i16 = 1;
 /// `$b4b6 addi.w #$a`.
 pub const SMASH_LUNGE: i16 = 0x0a;
 
-/// The animation cursor a left smash lunges on. ST `$b3fa cmpi.l #$4742`.
+/// The animation cursor player 2's left smash lunges on. ST `$b3fa cmpi.l #$4742`.
 pub const SMASH_LUNGE_LEFT_AT: u32 = 0x4742;
 
 /// And a right one. ST `$b4ac cmpi.l #$4708`.
@@ -3025,19 +3033,11 @@ pub const STATE_INTERCEPT: u8 = 0x12;
 /// ST state 27: reaching for a disc without moving (`$c6ec` entry 27).
 pub const STATE_REACH: u8 = 0x1b;
 
-/// ST state 19: player 1's own third catch/commit state, `$108f4`. Structurally
-/// identical to [`STATE_INTERCEPT`]'s commit (`$1089e`/`$c196`) -- same four
-/// gates, same shape of tail-load -- but it commits to [`STATE_THROW_LEFT`]
-/// (`$10940 move.b #$10,$6cae`) instead of [`STATE_THROW_STANDING`], and steps
-/// `world_x` the OPPOSITE direction (`$1092e addq.w #6`, not `subq.w #6`).
-///
-/// What selects state 19 over 18 or 27 is not decoded: [`anticipate`]'s X
-/// ladder only ever picks [`STATE_INTERCEPT`] or [`STATE_REACH`], so entering
-/// state 19 comes from a third branch this crate has not found yet -- which
-/// is exactly why `p2_hit_test`'s own note calls its mirror "not modelled, no
-/// fixture reaches state 19" (see [`p2_hit_test`]). No fixture and no Hatari
-/// probe has reached it on player 1 either.
-/// `// UNKNOWN (what enters state 19): see bd discr-75o`.
+/// ST state 19: stepping across to a disc on the RIGHT (`$108f4`), entered by
+/// [`anticipate`]'s right-hand branch (`$cc98` / `$1145c`). The mirror of
+/// [`STATE_INTERCEPT`]'s commit (`$1089e`/`$c196`): same four gates, but it
+/// commits to [`STATE_THROW_LEFT`] (`$10940 move.b #$10,$6cae`) and steps
+/// `world_x` the other way (`$1092e addq.w #6`).
 pub const STATE_CATCH19: u8 = 0x13;
 
 /// The two animation-cursor checkpoints state 19 commits on. ST
@@ -3222,19 +3222,20 @@ pub fn anticipate(
         }
     };
 
-    if step_across && who == PlayerId::Two && x_cand > pivot {
-        // $cc98-$ccb8: a disc on player 2's RIGHT is state 19, not 18. Player
-        // 1 has the same split ($1145c) and it is not modelled here.
-        disc.hook = SteerHook::AtP2Right;
+    if step_across && x_cand > pivot {
+        // $cc98-$ccb8 / $1145c-$11478: a disc on the RIGHT is state 19, not 18.
+        let (hook, anim) = match who {
+            PlayerId::One => (SteerHook::AtP1Right, offense::ANIM_P1_CATCH19),
+            PlayerId::Two => (SteerHook::AtP2Right, seq::ANIM_P2_CATCH19),
+        };
+        disc.hook = hook;
         player.state_index = STATE_CATCH19;
         player.threw_left = true;
-        enter_anim(player, seq::ANIM_P2_CATCH19);
+        enter_anim(player, anim);
     } else if step_across {
         // $cc1e-$cc34 / $113e2-$113fe.
-        if who == PlayerId::Two {
-            // $cc3a.
-            player.threw_left = false;
-        }
+        // $cc3a / $113fe.
+        player.threw_left = false;
         disc.hook = match who {
             PlayerId::One => SteerHook::AtP1,
             PlayerId::Two => SteerHook::AtP2Deep,
@@ -3466,24 +3467,22 @@ fn p2_throw_choice(player: &mut Player, input: Input, own_bank: &[Tile; TILE_CEL
 /// What player 1's fire did. See [`p1_throw_choice`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum P1Fire {
-    /// State 15 or 16 was entered and its tail already ran.
+    /// A throw state was entered and its tail already ran.
     Threw,
     /// Nothing was chosen: the caller runs the plain animation tail.
     Tail,
-    /// A walk with room ahead: the original starts a running throw (state 3 or
-    /// 4), which this crate does not model for player 1 yet.
-    Running,
 }
 
-/// Player 1's fire with a direction. ST `$f306`-`$f410`, plus the two no-room
-/// exits of `$f414` and `$f474`.
+/// Player 1's fire with a direction. ST `$f306`-`$f4d0`.
 ///
 /// ```text
 /// $f306  cmpi.b #$80,(a0) ; beq tail     ; fire ALONE does nothing
 /// $f30e  btst #$1,(a0) ; bne $f4d4       ; down+fire: the shield
 /// $f316  if $6d0a >= $6d0c -> tail       ; already at the disc cap
-/// $f322  if $6ca9 is 1 or 2 -> $f414 / $f474, probe 38 ahead; no room ->
-///        $f34e (from a left walk) or $f3b2 (from a right walk)
+/// $f322  if $6ca9 is 1 or 2 -> $f414 / $f474, probe 38 ahead
+/// $f458  room, left walk:  state 3, sequence $2d16, clr $6ca8
+/// $f4b8  room, right walk: state 4, sequence $2cdc, st  $6ca8
+///        no room -> $f34e (from a left walk) or $f3b2 (from a right walk)
 /// $f336  LEFT -> $f34e   RIGHT -> $f3b2   neither: $6ca8 clear -> $f34e
 /// $f34e  probe x+13: room -> state 15, else state 16
 /// $f3b2  probe x-13: room -> state 16, else state 15
@@ -3505,9 +3504,25 @@ fn p1_throw_choice(player: &mut Player, input: Input, own_bank: &[Tile; TILE_CEL
     let room = |player: &Player, ahead: i16| {
         can_stand(player, PlayerId::One, player.world_x + ahead, own_bank)
     };
+    // $f414 / $f474: a walk with room for the whole run starts a running throw.
+    let run = match player.facing {
+        STATE_WALK_LEFT if room(player, -SMASH_PROBE) => {
+            Some((STATE_SMASH_LEFT, false, offense::ANIM_P1_RUN_LEFT))
+        }
+        STATE_WALK_RIGHT if room(player, SMASH_PROBE) => {
+            Some((STATE_SMASH_RIGHT, true, offense::ANIM_P1_RUN_RIGHT))
+        }
+        _ => None,
+    };
+    if let Some((state, threw_left, anim)) = run {
+        player.state_index = state;
+        player.threw_left = threw_left;
+        enter_anim(player, anim);
+        // $f470 / $f4d0: bra $f1c4.
+        anim_tick(player);
+        return P1Fire::Threw;
+    }
     let probe_right = match player.facing {
-        STATE_WALK_LEFT if room(player, -SMASH_PROBE) => return P1Fire::Running,
-        STATE_WALK_RIGHT if room(player, SMASH_PROBE) => return P1Fire::Running,
         STATE_WALK_LEFT => true,
         STATE_WALK_RIGHT => false,
         _ if input.dir.has(DirBits::LEFT) => true,
@@ -3564,8 +3579,19 @@ fn smash_choice(player: &mut Player, walking: u8, own_bank: &[Tile; TILE_CELLS])
     false
 }
 
-/// The running smash, states 3 and 4. ST `$b3ee` and `$b4a0`, which are the
-/// same code mirrored.
+/// The animation cursor the lunge happens on: the fifth cell of the sequence.
+/// ST `$fa18` / `$faca` for player 1, `$b3fa` / `$b4ac` for player 2.
+const fn smash_lunge_at(who: PlayerId, left: bool) -> u32 {
+    match (who, left) {
+        (PlayerId::One, true) => 0x2d2e,
+        (PlayerId::One, false) => 0x2cf4,
+        (PlayerId::Two, true) => SMASH_LUNGE_LEFT_AT,
+        (PlayerId::Two, false) => SMASH_LUNGE_RIGHT_AT,
+    }
+}
+
+/// The running smash, states 3 and 4. ST `$b3ee` and `$b4a0` for player 2,
+/// `$fa0c` and `$fabe` for player 1: the same code mirrored.
 ///
 /// ```text
 /// $b4a0  cmpi.b #$4,$6d29 ; beq $b4c2   ; already committed -> skip the slide
@@ -3667,15 +3693,10 @@ pub fn step(
         && !input.dir.has(DirBits::DOWN)
         && player.discs_out != player.disc_cap
     {
-        match p1_throw_choice(player, input, own_bank) {
-            P1Fire::Threw => return,
-            P1Fire::Tail => {
-                run_out(player, who);
-                return;
-            }
-            // The running throw is not implemented: walk on.
-            P1Fire::Running => {}
+        if p1_throw_choice(player, input, own_bank) != P1Fire::Threw {
+            run_out(player, who);
         }
+        return;
     }
 
     match player.state_index {
@@ -3693,8 +3714,8 @@ pub fn step(
             opponent::shield(player, input);
         }
         15 | 16 => throwing(player, who),
-        STATE_SMASH_LEFT => smashing(player, who, -SMASH_SLIDE, SMASH_LUNGE_LEFT_AT),
-        STATE_SMASH_RIGHT => smashing(player, who, SMASH_SLIDE, SMASH_LUNGE_RIGHT_AT),
+        STATE_SMASH_LEFT => smashing(player, who, -SMASH_SLIDE, smash_lunge_at(who, true)),
+        STATE_SMASH_RIGHT => smashing(player, who, SMASH_SLIDE, smash_lunge_at(who, false)),
         // $c6ec entry 27, the reach: run the $466a sequence out and fall back.
         // Whether its handler does anything else is not decoded, but the
         // fixture's twenty-three frames in it match the sequence exactly.

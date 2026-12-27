@@ -467,6 +467,7 @@ fn hook_raw(h: disc_core::SteerHook) -> u32 {
         disc_core::SteerHook::AtP2Wide => 0xa7d8,
         disc_core::SteerHook::AtP2Deep => 0xa816,
         disc_core::SteerHook::AtP2Right => 0xa88a,
+        disc_core::SteerHook::AtP1Right => 0xa7cc,
     }
 }
 
@@ -478,6 +479,7 @@ fn steer_hook(raw: u32) -> disc_core::SteerHook {
         0xa7d8 => disc_core::SteerHook::AtP2Wide,
         0xa816 => disc_core::SteerHook::AtP2Deep,
         0xa88a => disc_core::SteerHook::AtP2Right,
+        0xa7cc => disc_core::SteerHook::AtP1Right,
         other => panic!("trace has an unknown disc+$12 hook: ${other:x}"),
     }
 }

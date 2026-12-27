@@ -66,8 +66,7 @@ fn disc(c: &[i64]) -> DiscSlot {
             0xa7d8 => SteerHook::AtP2Wide,
             0xa816 => SteerHook::AtP2Deep,
             0xa88a => SteerHook::AtP2Right,
-            // $a7cc, player 1's right-hand hook. Player 2 never reads it.
-            0xa7cc => SteerHook::None,
+            0xa7cc => SteerHook::AtP1Right,
             other => panic!("unknown hook ${other:x}"),
         },
         damage: h(10),

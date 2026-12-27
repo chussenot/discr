@@ -244,8 +244,12 @@ BONUS_CODE1_FULL_MIN_AGREE = "46"
 # recorded and under own pacing; own pacing is the limit, at frame 283.
 # bonus_code1 stops at an unexplained aim on frame 21.
 MATCH_IDLE = "tests/fixtures/match_idle.ndjson"
-MATCH_IDLE_COMPUTED_MIN_AGREE = "388"
-MATCH_IDLE_DRAWS_MIN_AGREE = "388"
+# Since player 1 catches its own disc (player-one-offense group 4) and the
+# powers take effect: 577 (388 before). It stops at frame 578 on
+# discs[1].world_z, where the ST turns a disc back at depth 41: the barrier's
+# deflection, not simulated yet (bonus-system group 6).
+MATCH_IDLE_COMPUTED_MIN_AGREE = "577"
+MATCH_IDLE_DRAWS_MIN_AGREE = "577"
 MATCH_IDLE_OWN_MIN_AGREE = "282"
 BONUS_CODE1_COMPUTED_MIN_AGREE = "20"
 BONUS_CODE1_DRAWS_MIN_AGREE = "20"

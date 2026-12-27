@@ -94,23 +94,53 @@ Code read, not measured:
 
 - `$f306` is also reached from states 5 and 6 and from the walks when
   `$6d0a != $6d0c`. From a walk with no room 38 units ahead it falls back to a
-  standing throw (left walk: probe right; right walk: probe left). With room
-  disc-core keeps walking until group 3 adds the running throw.
+  standing throw (left walk: probe right; right walk: probe left). The running
+  throw it starts with room is group 3's.
 - The `$6d1c == 2` speed (kind 5) is not implemented: the state has no bonus
   code to read (bonus-system).
 - The front end's `serve_workaround` only ever served player 2, not player 1.
   It stays until `live-opponent-animation` removes it.
-- disc-core's player 1 hit test has no own-disc branch yet: a returning disc
-  that strikes player 1 takes energy, where the original does not (group 4).
+- *Retracted by group 4:* this note said a returning disc takes player 1's
+  energy in disc-core. It did not: `hit_test` already docked only player 2's
+  discs. What was missing was the catch.
 - `tracecheck` cannot replay `p1_throw.ndjson` past frame 840 (a collapse under
   way at the first row), so the fixture is gated by
   `crates/disc-core/tests/p1_throw.rs`.
+
+## Findings (group 4, discr-1e1.2.1.4)
+
+Measured in `tests/fixtures/p1_catch.ndjson` (oracle only):
+
+- Player 1's own disc is caught in state 18 (`[x-26, x]`), 19 (`[x, x+26]`) and
+  27 (`[x-16, x+16]`); the slot retires and the count drops on the same row. A
+  miss in 18 or 19 loads `$2c1a` or `$2c46` and state 17.
+- A disc on the right selects state 19 (hook `$a7cc`, `$2c2a`, `$1145c`), which
+  answers the earlier open question.
+- State 18's commit loads `$2bdc` for player 1, not player 2's `$45f0`, which
+  disc-core used for both.
+- An own disc that hits player 1 knocks it down and takes no energy.
+- **Not fixed here:** the original counts a retired slot down in the render
+  pass, once per iteration (`$012582`, sometimes landing a row late);
+  `GameState::update` does it once per pass, so a slot can be free a row early.
+  The test does not compare the countdown byte.
+
+## Findings (group 3, discr-1e1.2.1.3)
+
+Measured in `tests/fixtures/p1_run.ndjson` (oracle only):
+
+- With room 38 units ahead, fire in a walk enters state 3 or 4 (`$2d16`,
+  `$2cdc`): one unit of slide a pass, a lunge of 10 on the fifth cell that also
+  ends the slide, and the release on the eighth cell with the stick as it then
+  is. `vel_x` is 2 each way, `vel_y` -5 with up.
+- With no room it is a standing throw: 15 after a left walk, 16 after a right
+  one.
+- The code read of group 2 held: the release constants for states 3 and 4 were
+  right.
 
 ## Open Questions
 
 - How does player 1 start a match: `$6d0c` is 0 in the seed, player 2's is 4.
   Is that the mode, the round or the roster? (round-rules)
-- Does anything select state 19 for player 1 (`$11390` onwards)?
 - State 28 (`$10c94`) and what enters state 26 are unread.
 - What catch assistance does fire give? The manual says it helps; the disc
   steering hooks are the candidate, unconfirmed.

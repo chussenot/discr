@@ -387,6 +387,9 @@ pub enum SteerHook {
     /// ST `$a88a` (+ `$a854`): home twelve units RIGHT of player 2, both axes.
     /// Installed with state 19 (`$cc98`).
     AtP2Right,
+    /// ST `$a7cc` (+ `$a758`): home twelve units RIGHT of player 1, both axes.
+    /// Installed with state 19 (`$1145c`).
+    AtP1Right,
 }
 
 /// One of the 8 disc records.

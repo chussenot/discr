@@ -88,7 +88,8 @@ pub const AIM_X_OFFSET: i16 = 0x13;
 /// -- [`crate::player::anticipate`], decoded and implemented, bd discr-ovl.1
 /// CLOSED -- not by anything in this module.
 pub const AIM_X_WIDE_OFFSET: i16 = 0x04;
-/// How far right of player 2 hook `$a88a` aims. ST `$a88e`.
+/// How far right of its player hooks `$a7cc` and `$a88a` aim. ST `$a7d0`,
+/// `$a88e`.
 pub const AIM_X_RIGHT_OFFSET: i16 = 0x0c;
 
 /// The player record's constant height reference, ST `player+$04` (`$6ca4`).
@@ -208,9 +209,8 @@ pub type ThrowState = (u8, i16, [(u32, i16); 2]);
 /// | 16 | `$10806` | `$2bc6` | `x + 3` | `$c0fe` | `$45da` | `x + 3` | 1 |
 ///
 /// 3 and 4 are the running throws, which leave with twice the sideways step;
-/// 15 and 16 are the standing throws. Player 1's 15 and 16 are measured
-/// (`tests/fixtures/p1_throw.ndjson`); its 3 and 4 are code-read and nothing
-/// enters them yet. The `move.w #$51,d0` that starts every parameter build
+/// 15 and 16 are the standing throws. Player 1's four are measured
+/// (`tests/fixtures/p1_throw.ndjson`, `p1_run.ndjson`). The `move.w #$51,d0` that starts every parameter build
 /// appears exactly eight times in the image, four per player.
 pub const THROW_STATES: [ThrowState; 4] = [
     (3, 2, [(0x2d40, -0x0b), (0x4754, -0x0b)]),
@@ -377,6 +377,11 @@ pub fn aim_for(hook: SteerHook, players: &[Player; 2]) -> (Option<i16>, Option<i
         // $a816: $6d22 - $13, falling through to $a854's $6d24 - $10.
         SteerHook::AtP2Deep => (
             Some(players[PlayerId::Two.index()].world_x - AIM_X_OFFSET),
+            Some(aim_y()),
+        ),
+        // $a7cc: $6ca2 + $c, into $a722, so the vertical block runs too.
+        SteerHook::AtP1Right => (
+            Some(players[PlayerId::One.index()].world_x + AIM_X_RIGHT_OFFSET),
             Some(aim_y()),
         ),
         // $a88a: $6d22 + $c, into $a81e, so the vertical block runs too.

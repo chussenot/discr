@@ -24,9 +24,9 @@ Implements: combat / "Player 1 running throw"; disc-flight / "Discs launched by 
 Depends on: 1, 2
 Validation: `mise run core-check`
 
-- [ ] 3.1 Record fire during each walk, with and without room ahead; commit fixture
-- [ ] 3.2 Transcribe the two sequences; implement chooser, slide, lunge and release
-- [ ] 3.3 Gate the fixture
+- [x] 3.1 Record fire during each walk, with and without room ahead; commit fixture
+- [x] 3.2 Transcribe the two sequences; implement chooser, slide, lunge and release
+- [x] 3.3 Gate the fixture
 
 ## 4. Catching and own-disc hits
 
@@ -34,9 +34,9 @@ Implements: combat / "Catching your own disc"; combat / "Own disc does no damage
 Depends on: 2
 Validation: `mise run core-check`
 
-- [ ] 4.1 Record a catch, a missed catch and an own-disc hit; commit fixture
-- [ ] 4.2 Add the three catch windows and the own-disc branch to player 1's hit test
-- [ ] 4.3 Gate the fixture
+- [x] 4.1 Record a catch, a missed catch and an own-disc hit; commit fixture
+- [x] 4.2 Add the three catch windows and the own-disc branch to player 1's hit test
+- [x] 4.3 Gate the fixture
 
 ## 5. Shield stance
 
