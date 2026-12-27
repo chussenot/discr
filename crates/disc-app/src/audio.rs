@@ -21,10 +21,10 @@
 //! measured at its start sites (`tests/fixtures/sound_starts.provenance.md`).
 //! `disc-core` does not report sounds yet (`original-audio` group 4), so the
 //! front end cues only what it can already see: [`event_cue`], [`state_cues`]
-//! and, in `main.rs`, the throw and the end of a round. Unheard for now:
+//! and, in `main.rs`, a victory and time up. Unheard for now:
 //! rebounds ([`Cue::Rebound`]), the bonus mark ([`Cue::Bonus`]), the parry
-//! (`disc-core` has [`Event::DiscReflected`] but never emits it in play), time
-//! up ([`Cue::TimeUp`], the app has no clock) and a hit on a player that
+//! (`disc-core` has [`Event::DiscReflected`] but never emits it in play)
+//! and a hit on a player that
 //! neither costs energy nor knocks them down. `DIC13` is never started by the
 //! original.
 //!
@@ -107,7 +107,6 @@ pub enum Cue {
     /// A player wins (`$f144`, `$abf0`).
     Victory(PlayerId),
     /// The match clock runs out (`$9792`).
-    #[allow(dead_code, reason = "the app has no match clock yet")]
     TimeUp,
 }
 

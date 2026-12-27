@@ -117,6 +117,22 @@ Fixtures `tests/fixtures/match_{timeup_*,keys}.*`. Oracle only.
 - **Not modelled**: the 20-VBL wipe before `$6c4a` clears, the time-up cue
   (`$6c9c`), escape's clear of the mode byte.
 
+## Findings (task group 5)
+
+- **The front end has no match rules.** `disc-app/src/round.rs` is gone. A
+  match is `GameState::new_match` to `GameState::result`; what follows is
+  `disc_core::career`, joined in `disc-app/src/flow.rs`. discr-nz3 (closed) and
+  its stand-ins (fresh-state constants, best-of rounds, the mid-round revive,
+  the app's round winner) are retired.
+- **Unattended matches end** from every start value 0..64 of the frame counter
+  within 6,000 ticks, against opponent 15 (app test
+  `an_unattended_challenge_match_reaches_game_over`, discr-1e1.2.3.6). This
+  compares the simulation with its own strictness requirement, not with the
+  original frame by frame.
+- The front end's front-end choices: the result is shown for 100 VBLs before
+  the next match starts, and a finished game waits for fire. The original's
+  result screens are `match-hud-and-screens`'.
+
 ## Goals / Non-Goals
 
 **Goals:** a match that starts and ends as the original's, decided in `disc-core`.

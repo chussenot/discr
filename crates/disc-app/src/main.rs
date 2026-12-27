@@ -1,20 +1,14 @@
 //! `disc-app` -- a playable macroquad front end over [`disc_core`].
 //!
 //! This crate owns **no game rules**. Everything here is clock, keyboard,
-//! menu/round bookkeeping and drawing; movement, clamping, disc steering
-//! and tile damage all live in `disc-core` (see `docs/state-schema.md`). If
-//! something needed here is not exposed by `disc-core`, that is a contract
-//! gap to be filed, not something to reimplement locally. One exception,
-//! because `disc-core` itself documents it as a gap it does not model, and one
-//! note:
+//! menu and drawing. A match is `disc-core`'s from setup
+//! ([`GameState::new_match`]) to result ([`GameState::result`]), and what
+//! follows it is [`disc_core::career::Career`]'s; [`flow`] joins the two. If
+//! something needed here is not exposed by `disc-core`, that is a contract gap
+//! to be filed, not something to reimplement locally.
 //!
-//! * [`round`] -- round/match bookkeeping. `disc-core::round`'s own module
-//!   docs say round init, round-over and win/loss are "not modelled here";
-//!   seeing a menu through to a match and a match through to game over
-//!   (discr-13v item 1) has to happen somewhere, and core is explicit that it
-//!   is not there.
-//! * Player 2 is driven by the original opponent AI, which the simulation runs
-//!   itself ([`GameState::opponent`]). The app adds no behaviour of its own.
+//! Player 2 is driven by the original opponent AI, which the simulation runs
+//! itself ([`GameState::opponent`]). The app adds no behaviour of its own.
 //!
 //! # Assets
 //!
@@ -40,24 +34,26 @@ mod audio;
 mod backdrop;
 mod compose;
 mod dump;
+mod flow;
 mod frame;
 mod gfx;
 mod hud;
 mod marks;
-mod round;
 mod screen;
 mod tiles;
 
 use std::mem;
 
-use disc_core::{DirBits, GameState, Input, Opponent, PlayerId};
+use disc_core::career::{GameType, Step};
+use disc_core::player::STATE_WON;
+use disc_core::{DirBits, GameState, Input, MatchConfig, PlayerId};
 use macroquad::prelude::*;
 
 use audio::{Cue, Sfx};
-use backdrop::{Backdrop, opponent_for};
+use backdrop::Backdrop;
+use flow::{BANNER_VBLS, Session, WIPE_VBLS};
 use frame::Fade;
 use gfx::{Art, SpriteAtlas};
-use round::{Match, Mode, Phase};
 use screen::Canvas;
 use tiles::{TileArt, WallHits};
 
@@ -155,16 +151,42 @@ impl Pad {
     }
 }
 
-/// One playable match: simulation state (the opponent included), its
-/// predecessor for interpolation, the clock, player 1's pad and the round/match
-/// bookkeeping.
+/// The game types the menu offers, in the original's order (`$916c`). Two
+/// players needs a second joystick.
+const GAME_TYPES: [GameType; 4] = [
+    GameType::Training,
+    GameType::Challenge,
+    GameType::Tournament,
+    GameType::Championship,
+];
+
+/// Where a game is between two ticks.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Phase {
+    /// The match runs.
+    Playing,
+    /// It has a result; this many VBLs of the original's screen wipe are left
+    /// before the result is applied.
+    Wipe(u8),
+    /// The result is applied and shown. With a next match, `hold` counts down
+    /// to it; without one, the player dismisses it.
+    Banner { step: Step, hold: u16 },
+    /// The game is over: back to the menu.
+    Menu,
+}
+
+/// One game in progress: its current match (the opponent included), the
+/// predecessor for the sounds and wall flashes, the clock and player 1's pad.
 struct MatchState {
     cur: GameState,
     prev: GameState,
+    session: Session,
+    kind: GameType,
+    phase: Phase,
+    /// A match began since the drawing last looked, so it opens from black.
+    opened: bool,
     clock: Clock,
     pad: Pad,
-    m: Match,
-    paused: bool,
     /// The original `.SPL` samples, silent by default -- see [`Self::with_sfx`].
     sfx: Sfx,
     /// The original floors and walls, unloaded by default -- see
@@ -177,22 +199,21 @@ struct MatchState {
     sprites: SpriteAtlas,
 }
 
-/// ST `$6c60`: which of the 15 roster opponents' rule tables player 2 plays
-/// by. 15 is the table the committed traces were captured against.
-const OPPONENT: u8 = 15;
-
 impl MatchState {
-    fn new(mode: Mode) -> Self {
-        let mut gs = Match::fresh_round_state();
-        gs.opponent = Some(Opponent::new(OPPONENT));
-        gs.seed_rng();
+    /// A new game of `kind`. A two player series is not offered, so every kind
+    /// in [`GAME_TYPES`] has a first match.
+    fn new(mut session: Session, kind: GameType) -> Self {
+        let config = session.start(kind).expect("a game type the menu offers");
+        let cur = GameState::new_match(config, session.vbl);
         MatchState {
-            cur: gs.clone(),
-            prev: gs,
+            prev: cur.clone(),
+            cur,
+            session,
+            kind,
+            phase: Phase::Playing,
+            opened: true,
             clock: Clock::default(),
             pad: Pad::default(),
-            m: Match::new(mode),
-            paused: false,
             sfx: Sfx::default(),
             gfx: TileArt::default(),
             wall_hits: WallHits::default(),
@@ -231,7 +252,7 @@ impl MatchState {
     /// Advance exactly one 50 Hz tick.
     fn step_tick(&mut self) {
         self.sfx.tick();
-        match self.m.phase {
+        match self.phase {
             Phase::Playing => {
                 self.prev = self.cur.clone();
                 let p1 = self.pad.take();
@@ -243,28 +264,113 @@ impl MatchState {
                 for cue in cues.chain(audio::state_cues(&self.prev.players, &self.cur.players)) {
                     self.sfx.play(cue);
                 }
-                self.m.observe(&mut self.cur.players);
-                if let Phase::RoundOver { winner, .. } | Phase::GameOver { winner } = self.m.phase {
-                    let who = [PlayerId::One, PlayerId::Two][winner];
-                    self.sfx.play(Cue::Victory(who));
+                self.end_cues();
+                if self.cur.result().is_some() {
+                    self.phase = Phase::Wipe(WIPE_VBLS);
                 }
             }
-            Phase::RoundOver { .. } => {
-                if self.m.observe(&mut self.cur.players) {
-                    let mut fresh = Match::fresh_round_state();
-                    // The VBL counter and the generator run on into the next
-                    // round; `$ce7e` starts the opponent's rules again.
-                    fresh.frame = self.cur.frame;
-                    fresh.rng = self.cur.rng;
-                    fresh.opponent = Some(Opponent::new(OPPONENT));
-                    self.prev = fresh.clone();
-                    self.cur = fresh;
-                    self.wall_hits = WallHits::default();
-                    self.m.start_round();
+            Phase::Wipe(left) => {
+                self.idle_vbl();
+                if left > 1 {
+                    self.phase = Phase::Wipe(left - 1);
+                } else {
+                    self.apply_result();
                 }
             }
-            Phase::GameOver { .. } => {}
+            Phase::Banner { step, hold } => {
+                self.idle_vbl();
+                if let Some(config) = step.next {
+                    if hold > 1 {
+                        self.phase = Phase::Banner {
+                            step,
+                            hold: hold - 1,
+                        };
+                    } else {
+                        self.open(config);
+                    }
+                }
+            }
+            Phase::Menu => {}
         }
+        self.session.vbl = self.cur.frame;
+    }
+
+    /// A tick after the match loop was left: only the frame counter moves.
+    fn idle_vbl(&mut self) {
+        self.cur.tick([Input::default(); 2]);
+    }
+
+    /// The sounds of a match's end: a victory sequence starts (`$f144`,
+    /// `$abf0`), time runs out (`$9792`).
+    fn end_cues(&self) {
+        for (i, who) in [PlayerId::One, PlayerId::Two].into_iter().enumerate() {
+            if self.cur.players[i].state_index == STATE_WON
+                && self.prev.players[i].state_index != STATE_WON
+            {
+                self.sfx.play(Cue::Victory(who));
+            }
+        }
+        if self.cur.match_record.time_up && !self.prev.match_record.time_up {
+            self.sfx.play(Cue::TimeUp);
+        }
+    }
+
+    /// `$11782`: update ratings and the game, and decide what follows. The
+    /// original shows no screen after training or an abandoned match, so
+    /// neither does this.
+    fn apply_result(&mut self) {
+        let step = self.session.finish(&self.cur).unwrap_or_default();
+        self.phase = if step.next.is_none() && step.screen.is_none() {
+            Phase::Menu
+        } else {
+            Phase::Banner {
+                step,
+                hold: BANNER_VBLS,
+            }
+        };
+    }
+
+    /// Set up the next match of the game.
+    fn open(&mut self, config: MatchConfig) {
+        self.cur = GameState::new_match(config, self.cur.frame);
+        self.prev = self.cur.clone();
+        self.wall_hits = WallHits::default();
+        self.phase = Phase::Playing;
+        self.opened = true;
+    }
+
+    /// Escape. In a match this is the original's abandon key; between matches
+    /// it gives up the rest of the game, after applying a result already won
+    /// or lost.
+    fn escape(&mut self) {
+        match self.phase {
+            Phase::Playing => {
+                self.cur.set_paused(false);
+                self.cur.abandon();
+            }
+            Phase::Wipe(_) => {
+                self.apply_result();
+                self.leave();
+            }
+            Phase::Banner { .. } | Phase::Menu => self.leave(),
+        }
+    }
+
+    /// Fire on a result with no next match: back to the menu.
+    fn dismiss(&mut self) {
+        if matches!(self.phase, Phase::Banner { step, .. } if step.next.is_none()) {
+            self.leave();
+        }
+    }
+
+    fn leave(&mut self) {
+        self.session.career.game = None;
+        self.phase = Phase::Menu;
+    }
+
+    /// The `P` key.
+    fn toggle_pause(&mut self) {
+        self.cur.set_paused(!self.cur.match_record.paused);
     }
 }
 
@@ -283,7 +389,15 @@ fn draw_match(ms: &MatchState, canvas: &Canvas, backdrop: &Backdrop, opening: &F
     let at = canvas.show(&frame);
 
     let left = at.x + 12.0;
-    draw_text(hud::score_line(&ms.m), left, at.y + 20.0, 20.0, LIGHTGRAY);
+    let record = &cur.match_record;
+    draw_text(
+        hud::title_line(ms.session.career.game.as_ref(), ms.kind, record.opponent),
+        left,
+        at.y + 20.0,
+        20.0,
+        LIGHTGRAY,
+    );
+    draw_text(hud::score_line(record), left, at.y + 40.0, 20.0, LIGHTGRAY);
     draw_text(
         format!(
             "discs out  P1 {}/{}   P2 {}/{}",
@@ -293,28 +407,33 @@ fn draw_match(ms: &MatchState, canvas: &Canvas, backdrop: &Backdrop, opening: &F
             cur.players[1].disc_cap
         ),
         left,
-        at.y + 40.0,
+        at.y + 58.0,
         16.0,
         GRAY,
     );
     for (i, player) in cur.players.iter().enumerate() {
         draw_text(
-            format!("P{} {}", i + 1, hud::energy_bar(player.energy, 5, 10)),
+            hud::energy_line(i, player.energy),
             left,
-            at.y + 58.0 + 16.0 * i as f32,
+            at.y + 74.0 + 16.0 * i as f32,
             14.0,
             LIGHTGRAY,
         );
     }
     draw_text(
-        "arrows: move   space: fire   P: pause   R: restart   Esc: menu",
+        "arrows: move   space: fire   P: pause   R: restart   Esc: abandon",
         12.0,
         screen_height() - 10.0,
         14.0,
         GRAY,
     );
-    if let Some(banner) = hud::phase_banner(ms.m.phase) {
-        let w = banner.len() as f32 * 12.0;
+    let banner = match ms.phase {
+        Phase::Banner { step, .. } => Some(hud::banner(record, &step)),
+        _ if record.paused => Some("PAUSED".to_string()),
+        _ => None,
+    };
+    if let Some(banner) = banner {
+        let w = measure_text(&banner, None, 24, 1.0).width;
         draw_rectangle(
             screen_width() * 0.5 - w * 0.5 - 10.0,
             screen_height() * 0.5 - 20.0,
@@ -330,18 +449,9 @@ fn draw_match(ms: &MatchState, canvas: &Canvas, backdrop: &Backdrop, opening: &F
             WHITE,
         );
     }
-    if ms.paused {
-        draw_text(
-            "PAUSED",
-            screen_width() * 0.5 - 40.0,
-            screen_height() * 0.5,
-            28.0,
-            WHITE,
-        );
-    }
 }
 
-fn draw_menu(selected: Mode) {
+fn draw_menu(selected: GameType) {
     clear_background(Color::new(0.05, 0.05, 0.08, 1.0));
     let cx = screen_width() * 0.5;
     draw_text(
@@ -351,26 +461,30 @@ fn draw_menu(selected: Mode) {
         48.0,
         WHITE,
     );
-    for (i, mode) in [Mode::Training, Mode::Challenge].into_iter().enumerate() {
+    for (i, kind) in GAME_TYPES.into_iter().enumerate() {
         draw_text(
-            hud::menu_option_line(mode, selected),
+            hud::menu_option_line(kind, selected),
             cx - 70.0,
             screen_height() * 0.5 + i as f32 * 32.0,
             28.0,
-            if mode == selected { YELLOW } else { GRAY },
+            if kind == selected { YELLOW } else { GRAY },
         );
     }
     draw_text(
         "up/down: select   space: start",
         cx - 110.0,
-        screen_height() * 0.7,
+        screen_height() * 0.8,
         16.0,
         GRAY,
     );
 }
 
 enum Screen {
-    Menu { selected: Mode },
+    Menu {
+        selected: GameType,
+        session: Session,
+        clock: Clock,
+    },
     Match(Box<MatchState>),
 }
 
@@ -386,8 +500,8 @@ fn disk_image_path() -> std::path::PathBuf {
 struct Assets {
     image: disc_assets::DiskImage,
     art: Art,
-    /// The training and the challenge match's, in that order.
-    backdrops: [Backdrop; 2],
+    /// One for each opponent number, from 1.
+    backdrops: Vec<Backdrop>,
 }
 
 /// Read and decode the image at `path`. The error names the path: there is no
@@ -397,8 +511,9 @@ fn load_assets(path: &std::path::Path) -> Result<Assets, String> {
     let image = disc_assets::DiskImage::open(path).map_err(|e| fail(e.to_string()))?;
     let art = Art::decode(&image).map_err(fail)?;
     let memory = image.resident_image().map_err(|e| fail(e.to_string()))?;
-    let backdrop = |mode| Backdrop::load(&image, &memory, opponent_for(mode)).map_err(fail);
-    let backdrops = [backdrop(Mode::Training)?, backdrop(Mode::Challenge)?];
+    let backdrops = (1..=18)
+        .map(|opponent| Backdrop::load(&image, &memory, opponent).map_err(fail))
+        .collect::<Result<_, _>>()?;
     Ok(Assets {
         image,
         art,
@@ -448,67 +563,83 @@ async fn run(assets: Assets) {
     let mut opening = Fade::from_black();
 
     let mut screen = Screen::Menu {
-        selected: Mode::Training,
+        selected: GameType::Training,
+        session: Session::default(),
+        clock: Clock::default(),
+    };
+    let start = |session, kind| {
+        Screen::Match(Box::new(
+            MatchState::new(session, kind)
+                .with_sfx(sfx.clone())
+                .with_gfx(gfx.clone())
+                .with_sprites(sprites.clone()),
+        ))
     };
 
     loop {
         let mut next_screen = None;
         match &mut screen {
-            Screen::Menu { selected } => {
-                if is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::Down) {
-                    *selected = match *selected {
-                        Mode::Training => Mode::Challenge,
-                        Mode::Challenge => Mode::Training,
-                    };
+            Screen::Menu {
+                selected,
+                session,
+                clock,
+            } => {
+                session.vbl = session
+                    .vbl
+                    .wrapping_add(clock.feed(f64::from(get_frame_time())));
+                let at = GAME_TYPES
+                    .iter()
+                    .position(|k| k == selected)
+                    .unwrap_or_default();
+                if is_key_pressed(KeyCode::Up) {
+                    *selected = GAME_TYPES[(at + GAME_TYPES.len() - 1) % GAME_TYPES.len()];
+                }
+                if is_key_pressed(KeyCode::Down) {
+                    *selected = GAME_TYPES[(at + 1) % GAME_TYPES.len()];
                 }
                 if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) {
-                    next_screen = Some(Screen::Match(Box::new(
-                        MatchState::new(*selected)
-                            .with_sfx(sfx.clone())
-                            .with_gfx(gfx.clone())
-                            .with_sprites(sprites.clone()),
-                    )));
+                    next_screen = Some(start(*session, *selected));
                 }
                 draw_menu(*selected);
             }
             Screen::Match(ms) => {
                 ms.pad.poll();
                 if is_key_pressed(KeyCode::Escape) {
-                    next_screen = Some(Screen::Menu {
-                        selected: ms.m.mode,
-                    });
-                } else if is_key_pressed(KeyCode::R) {
-                    next_screen = Some(Screen::Match(Box::new(
-                        MatchState::new(ms.m.mode)
-                            .with_sfx(sfx.clone())
-                            .with_gfx(gfx.clone())
-                            .with_sprites(sprites.clone()),
-                    )));
+                    ms.escape();
+                }
+                if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) {
+                    ms.dismiss();
+                }
+                if is_key_pressed(KeyCode::P) && ms.phase == Phase::Playing {
+                    ms.toggle_pause();
+                }
+                if is_key_pressed(KeyCode::R) {
+                    next_screen = Some(start(ms.session, ms.kind));
                 } else {
-                    if is_key_pressed(KeyCode::P) {
-                        ms.paused = !ms.paused;
+                    if mem::take(&mut ms.opened) {
+                        opening = Fade::from_black();
                     }
-                    let backdrop = match ms.m.mode {
-                        Mode::Training => &assets.backdrops[0],
-                        Mode::Challenge => &assets.backdrops[1],
-                    };
-                    if !ms.paused {
-                        for _ in 0..ms.clock.feed(f64::from(get_frame_time())) {
-                            if opening.running() {
-                                opening.vbl(&backdrop.table);
-                            } else {
-                                ms.step_tick();
-                            }
+                    let opponent = usize::from(ms.cur.match_record.opponent);
+                    let backdrop = &assets.backdrops[opponent - 1];
+                    for _ in 0..ms.clock.feed(f64::from(get_frame_time())) {
+                        if opening.running() {
+                            opening.vbl(&backdrop.table);
+                        } else {
+                            ms.step_tick();
                         }
                     }
                     draw_match(ms, &canvas, backdrop, &opening);
+                    if ms.phase == Phase::Menu {
+                        next_screen = Some(Screen::Menu {
+                            selected: ms.kind,
+                            session: ms.session,
+                            clock: Clock::default(),
+                        });
+                    }
                 }
             }
         }
         if let Some(s) = next_screen {
-            if matches!(s, Screen::Match(_)) {
-                opening = Fade::from_black();
-            }
             screen = s;
         }
         next_frame().await;
@@ -601,12 +732,75 @@ mod tests {
         assert_eq!(clock.feed(30.0), cap, "a 30 s stall owes at most the cap");
     }
 
+    use disc_core::career::{CHAMPION, RATING_CAP, Screen as AfterScreen, opponent_rating};
+    use disc_core::{Mode, Outcome};
+
+    fn game(kind: GameType) -> MatchState {
+        MatchState::new(Session::default(), kind)
+    }
+
+    /// Tick until the match has a result. The longest clock is five minutes.
+    fn play_out(ms: &mut MatchState) -> Outcome {
+        for _ in 0..20_000 {
+            if let Some(outcome) = ms.cur.result() {
+                return outcome;
+            }
+            ms.step_tick();
+        }
+        panic!("no result: {:?}", ms.cur.match_record);
+    }
+
+    /// The opponent takes a lethal hit (`$111c4` marks them down); the
+    /// simulation does the rest.
+    fn knock_out_opponent(ms: &mut MatchState) {
+        ms.cur.players[1].down = true;
+    }
+
+    /// Play the match to its result, then the wipe.
+    fn finish_match(ms: &mut MatchState) -> Phase {
+        play_out(ms);
+        for _ in 0..WIPE_VBLS {
+            ms.step_tick();
+        }
+        ms.phase
+    }
+
+    /// Win the current match and go on to the next, which the result shows for
+    /// a while first.
+    fn win_and_go_on(ms: &mut MatchState) {
+        knock_out_opponent(ms);
+        let Phase::Banner { step, .. } = finish_match(ms) else {
+            panic!("{:?}", ms.phase)
+        };
+        assert!(step.won && step.next.is_some(), "{step:?}");
+        for _ in 0..BANNER_VBLS {
+            ms.step_tick();
+        }
+        assert_eq!(ms.phase, Phase::Playing);
+        assert_eq!(ms.cur.result(), None);
+    }
+
+    /// The rating rule of a won match (`$117dc`, game-modes "Rating changes"),
+    /// for a player below the cap.
+    fn won_over(rating: u16, opponent: u8, on_time: bool) -> u16 {
+        let theirs = opponent_rating(opponent).expect("a roster opponent");
+        if theirs <= rating {
+            return rating;
+        }
+        (rating + (theirs >> if on_time { 3 } else { 2 })).min(RATING_CAP)
+    }
+
     /// Fire and LEFT on player 1's pad launches a disc through `disc-core`'s
-    /// own release. The disc is given by hand: the round starts with none.
+    /// own release, once the entrance is over. The disc is given by hand:
+    /// player 1 starts a challenge with none.
     #[test]
     fn player_one_throws_from_the_pad() {
-        let mut ms = MatchState::new(Mode::Training);
+        let mut ms = game(GameType::Training);
+        for _ in 0..100 {
+            ms.step_tick();
+        }
         ms.cur.players[0].disc_cap = 1;
+        ms.cur.players[0].discs_out = 0;
         ms.pad.dir = DirBits::LEFT;
         ms.pad.fire_held = true;
         ms.step_tick();
@@ -626,37 +820,17 @@ mod tests {
         assert!(thrown[0].vel_x < 0 && thrown[0].dir_kind > 0);
     }
 
-    /// A fresh round starts the opponent's rules again but not the random
-    /// sequence.
+    /// An idle player 1 loses a whole challenge: the opponent walks and throws
+    /// by its own decisions, the simulation ends the match, the result screen
+    /// is the only thing left and the rating stays.
     #[test]
-    fn a_new_round_keeps_the_random_sequence_going() {
-        let mut ms = MatchState::new(Mode::Training);
-        for _ in 0..100 {
-            ms.step_tick();
-        }
-        ms.cur.players[0].state_index = disc_core::player::STATE_DEAD;
-        ms.step_tick();
-        let Phase::RoundOver { hold, .. } = ms.m.phase else {
-            unreachable!()
-        };
-        let (frame, rng) = (ms.cur.frame, ms.cur.rng);
-        for _ in 0..=hold {
-            ms.step_tick();
-        }
-        assert_eq!(ms.m.phase, Phase::Playing);
-        assert_eq!((ms.cur.frame, ms.cur.rng), (frame, rng));
-        assert_eq!(ms.cur.opponent, Some(Opponent::new(OPPONENT)));
-    }
-
-    /// A whole headless round against an idle player 1: the opponent has to
-    /// move and throw by its own decisions, and the round has to end.
-    #[test]
-    fn the_decoded_opponent_plays_a_round_on_its_own() {
-        let mut ms = MatchState::new(Mode::Challenge);
+    fn a_challenge_is_played_to_its_end() {
+        let mut ms = game(GameType::Challenge);
+        assert_eq!(ms.cur.match_record.opponent, flow::CHALLENGE_OPPONENT);
         let start_x = ms.cur.players[1].world_x;
         let (mut moved, mut thrown) = (false, 0);
-        for _ in 0..3000 {
-            if !matches!(ms.m.phase, Phase::Playing) {
+        for _ in 0..20_000 {
+            if ms.cur.result().is_some() {
                 break;
             }
             let before = ms.cur.players[1].discs_out;
@@ -666,49 +840,175 @@ mod tests {
         }
         assert!(moved, "the opponent never walked");
         assert!(thrown >= 2, "the opponent threw {thrown} disc(s)");
-        assert!(
-            !matches!(ms.m.phase, Phase::Playing),
-            "an idle player 1 should have lost the round"
-        );
-    }
-
-    #[test]
-    fn step_tick_deals_a_fresh_round_after_the_round_over_hold_elapses() {
-        let mut ms = MatchState::new(Mode::Training);
-        ms.cur.players[0].state_index = disc_core::player::STATE_DEAD;
-        ms.step_tick(); // Playing -> observe sees the death -> RoundOver.
-        assert!(matches!(ms.m.phase, Phase::RoundOver { .. }));
-        let Phase::RoundOver { hold, .. } = ms.m.phase else {
-            unreachable!()
+        assert_eq!(ms.cur.result(), Some(Outcome::Winner(PlayerId::Two)));
+        let Phase::Banner { step, .. } = finish_match(&mut ms) else {
+            panic!("{:?}", ms.phase)
         };
-        // `hold` more ticks bring the counter to 0; one more is the tick
-        // that actually observes 0 and deals the fresh round (see
-        // `round::Match::observe`'s `RoundOver` arm).
-        for _ in 0..=hold {
+        assert_eq!(
+            (step.next, step.screen),
+            (None, Some(AfterScreen::AfterGame))
+        );
+        assert!(!step.won);
+        // The result waits for the player.
+        for _ in 0..1000 {
             ms.step_tick();
         }
-        assert_eq!(ms.m.phase, Phase::Playing, "a fresh round was dealt");
-        assert!(ms.cur.tiles.iter().all(|t| t.walkable()), "fresh floor");
+        assert!(matches!(ms.phase, Phase::Banner { .. }));
+        ms.dismiss();
+        assert_eq!(ms.phase, Phase::Menu);
+        assert_eq!(ms.session.career.game, None);
+        assert_eq!(ms.session.career.ratings[0], 0);
     }
 
-    /// An idle player 1 loses the match from every start value of the
-    /// generator tried: the opponent's own release puts the discs in play.
+    /// An idle player 1 loses from every start value of the frame counter
+    /// tried, well before the clock of five minutes runs out.
     #[test]
     fn an_unattended_challenge_match_reaches_game_over() {
-        let ticks_per_second = 50;
-        let generous_budget = ticks_per_second * 120; // two minutes at 50 Hz
-        let ticks_to_game_over = |start: u32| {
-            let mut ms = MatchState::new(Mode::Challenge);
-            ms.cur.frame = start;
-            ms.cur.seed_rng();
-            (1..=generous_budget).find(|_| {
+        let budget = 50 * 120; // two minutes at 50 Hz
+        let result_within_budget = |vbl: u32| {
+            let session = Session {
+                vbl,
+                ..Session::default()
+            };
+            let mut ms = MatchState::new(session, GameType::Challenge);
+            for _ in 0..budget {
                 ms.step_tick();
-                matches!(ms.m.phase, Phase::GameOver { .. })
-            })
+                if ms.cur.result().is_some() {
+                    break;
+                }
+            }
+            ms.cur.result()
         };
         let stuck: Vec<u32> = (0..64)
-            .filter(|&v| ticks_to_game_over(v).is_none())
+            .filter(|&v| result_within_budget(v).is_none())
             .collect();
-        assert_eq!(stuck, [], "no game over within {generous_budget} ticks");
+        assert_eq!(stuck, [], "no result within {budget} ticks");
+    }
+
+    #[test]
+    fn a_tournament_of_four_is_played_to_its_end() {
+        let mut ms = game(GameType::Tournament);
+        let mut opponents = Vec::new();
+        let mut rating = 0;
+        for n in 1..=3 {
+            assert_eq!(ms.session.career.game.map(|g| g.match_number), Some(n));
+            opponents.push(ms.cur.match_record.opponent);
+            win_and_go_on(&mut ms);
+            rating = won_over(rating, opponents[opponents.len() - 1], false);
+            assert_eq!(ms.session.career.ratings[0], rating);
+        }
+        opponents.push(ms.cur.match_record.opponent);
+        rating = won_over(rating, opponents[3], false);
+        knock_out_opponent(&mut ms);
+        let Phase::Banner { step, .. } = finish_match(&mut ms) else {
+            panic!("{:?}", ms.phase)
+        };
+        assert_eq!(
+            (step.next, step.screen),
+            (None, Some(AfterScreen::AfterGame))
+        );
+        assert!(step.won);
+        // $118c4.
+        assert_eq!(ms.session.career.ratings[0], rating + 1000);
+        let mut distinct = opponents.clone();
+        distinct.sort_unstable();
+        distinct.dedup();
+        assert_eq!(distinct.len(), 4, "{opponents:?}");
+    }
+
+    #[test]
+    fn a_championship_of_fifteen_is_played_to_its_end() {
+        let mut ms = game(GameType::Championship);
+        for opponent in 1..15 {
+            assert_eq!(ms.cur.match_record.opponent, opponent);
+            win_and_go_on(&mut ms);
+        }
+        assert_eq!(ms.cur.match_record.opponent, 15);
+        knock_out_opponent(&mut ms);
+        let Phase::Banner { step, .. } = finish_match(&mut ms) else {
+            panic!("{:?}", ms.phase)
+        };
+        assert_eq!((step.next, step.screen), (None, Some(AfterScreen::Victory)));
+        assert_eq!(ms.session.career.ratings[0], CHAMPION);
+    }
+
+    /// A tournament or championship match lost ends the game.
+    #[test]
+    fn a_lost_match_ends_a_knockout() {
+        for kind in [GameType::Tournament, GameType::Championship] {
+            let mut ms = game(kind);
+            win_and_go_on(&mut ms);
+            let Phase::Banner { step, .. } = finish_match(&mut ms) else {
+                panic!("{:?}", ms.phase)
+            };
+            assert_eq!((step.next, step.won), (None, false), "{kind:?}");
+            assert_eq!(ms.session.career.game, None);
+        }
+    }
+
+    /// The three stages run by themselves, on the clock of one minute, and no
+    /// screen follows the third.
+    #[test]
+    fn the_three_training_stages_are_played_to_their_end() {
+        let mut ms = game(GameType::Training);
+        let mut stages = Vec::new();
+        for _ in 0..3 {
+            assert_eq!(ms.cur.match_record.mode, Mode::Training);
+            stages.push(ms.cur.match_record.opponent);
+            finish_match(&mut ms);
+            for _ in 0..BANNER_VBLS {
+                ms.step_tick();
+            }
+        }
+        assert_eq!(stages, [16, 17, 18]);
+        assert_eq!(ms.phase, Phase::Menu);
+    }
+
+    /// Escape abandons: nothing is applied and the game is over (`$97d0`,
+    /// `$11782`). Paused or not.
+    #[test]
+    fn escape_abandons_the_game() {
+        let mut ms = game(GameType::Championship);
+        win_and_go_on(&mut ms);
+        let rating = ms.session.career.ratings[0];
+        ms.toggle_pause();
+        ms.step_tick();
+        ms.escape();
+        assert_eq!(finish_match(&mut ms), Phase::Menu);
+        assert_eq!(ms.cur.result(), Some(Outcome::Abandoned));
+        assert_eq!(ms.session.career.game, None);
+        assert_eq!(ms.session.career.ratings[0], rating);
+    }
+
+    /// The pause stops the clock and the fighters; the frame counter runs on.
+    #[test]
+    fn pause_stops_the_match() {
+        let mut ms = game(GameType::Challenge);
+        for _ in 0..200 {
+            ms.step_tick();
+        }
+        ms.toggle_pause();
+        ms.step_tick();
+        let paused = ms.cur.clone();
+        for _ in 0..500 {
+            ms.step_tick();
+        }
+        assert_eq!(ms.cur.match_record.clock, paused.match_record.clock);
+        assert_eq!(ms.cur.players, paused.players);
+        assert_eq!(ms.session.vbl, paused.frame + 500);
+        ms.toggle_pause();
+        for _ in 0..100 {
+            ms.step_tick();
+        }
+        assert_ne!(ms.cur.match_record.clock, paused.match_record.clock);
+    }
+
+    /// The frame counter carries over, so the next match draws its own numbers.
+    #[test]
+    fn the_frame_counter_runs_on_into_the_next_match() {
+        let mut ms = game(GameType::Championship);
+        win_and_go_on(&mut ms);
+        assert!(ms.cur.frame > u32::from(WIPE_VBLS) + u32::from(BANNER_VBLS));
+        assert_eq!(ms.cur.rng, ms.cur.frame as u8);
     }
 }

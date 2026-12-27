@@ -77,7 +77,7 @@ Fixtures `tests/fixtures/modes{,_training}.ndjson`. Oracle only. The `$116ac`,
   probe ran mode 0 with `$6c96` clear. `disc_core::match_setup` carries the
   same error and group 2 or 6 has to correct it.
 - The draw advances `$6c5d` by `$6ab5` until the low four bits are a free
-  number, so it never ends if `$6ab5` is 0 and the value is taken.
+  number, so it never ends if `$6ab5` is 0 and the value is taken (retracted below).
 
 ## Findings (task group 2)
 
@@ -103,8 +103,30 @@ Fixtures `tests/fixtures/modes{,_training}.ndjson`. Oracle only. The `$116ac`,
 - The result is read from `MatchRecord` (`MatchResult::from_record`); the
   binary points `$6d14` are player one's two-digit score.
 - `rng` and `stride` at progression time (`$6c5d`, `$6ab5` as the match left
-  them) come from the caller. Which value the front end passes is for 3.2; it
-  has not been compared with a whole run of the original.
+  them) come from the caller.
+
+## Findings (task group 3, 3.2)
+
+- **When `$11782` draws** (oracle, idle match from `match_challenge.seed`,
+  `--probe 0x97ea 0x6ab4 0x6ab6`, `--probe 0x11782 0x6ab4 0x6ab6`, the same
+  for `0x6c5c 0x6c5e`): `$97ea` is reached on frame 906 with `$6ab4` =
+  `$1fa9`, `$11782` on frame 926 with `$1fbd`, and `$6c5d` = `$3e` at both.
+  So `stride` is the frame counter at the exit plus 20 (the wipe at
+  `$97ee`-`$980e`) and `rng` is what the match left. The front end passes
+  exactly that (`disc-app/src/flow.rs`). One lost challenge only; the same
+  code path leads to a tournament's draw (code-read, `$11838`-`$118a2`: no
+  screen in between). The simulation's generator itself is not compared with
+  the original's at the end of a whole match.
+- **Retracted**: "the draw never ends if `$6ab5` is 0 and the value is taken".
+  `$11744` rereads `$6ab5` each turn and the VBL interrupt advances it
+  (code-read), so it ends some frames later. `draw_opponent` still returns
+  `None` for one stride; the front end retries with the next.
+- **Front-end choices**: one 50 Hz frame counter runs through menus and
+  matches and seeds each match (`$968a`); a draw from the menu uses the byte
+  the last match left, 0 before the first (what the ST holds there then is not
+  measured). Until group 4 there is no selection: the character is the first
+  and a challenge is against opponent 15. A two player series is not offered
+  (input-devices#5).
 
 ## Risks / Trade-offs
 

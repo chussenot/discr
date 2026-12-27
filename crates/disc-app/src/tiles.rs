@@ -417,11 +417,10 @@ mod tests {
     use disc_core::tile::{COLLAPSE_SLOTS, collapse_step, damage};
 
     use super::*;
-    use crate::backdrop::{Backdrop, opponent_for};
+    use crate::backdrop::Backdrop;
     use crate::compose::court;
     use crate::frame::fixtures::{Record, records, records_of, sha256};
     use crate::frame::{SCREEN_BYTES, compare};
-    use crate::round::Mode;
 
     const RESTORE: &str = include_str!("../../../tests/fixtures/tile_restore.ndjson");
     const FRAMES: &str = include_str!("../../../tests/fixtures/tile_frames.ndjson");
@@ -446,7 +445,7 @@ mod tests {
     fn assets() -> (Backdrop, TileArt) {
         let image = image();
         let memory = memory();
-        let backdrop = Backdrop::load(&image, &memory, opponent_for(Mode::Challenge)).unwrap();
+        let backdrop = Backdrop::load(&image, &memory, 15).unwrap();
         (backdrop, TileArt::load(&memory).unwrap())
     }
 

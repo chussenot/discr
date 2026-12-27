@@ -536,9 +536,10 @@ mod tests {
     /// long run with a wandering joystick falls back to a rectangle.
     #[test]
     fn a_wandering_player_always_has_a_picture() {
-        use disc_core::{DirBits, Input};
+        use disc_core::{DirBits, GameState, Input, MatchConfig, Mode};
+        let fresh = || GameState::new_match(MatchConfig::new(Mode::Challenge, 1), 0);
         let art = Art::decode(&tracked_image()).expect("every picture decodes");
-        let mut state = crate::round::Match::fresh_round_state();
+        let mut state = fresh();
         let mut random = 1u64;
         let mut dir = DirBits::NONE;
         let mut past_the_end = 0;
@@ -562,8 +563,8 @@ mod tests {
             state.tick([p1, Input::default()]);
             // A stick held at the far edge now walks off it: start over once
             // someone is out, so the run keeps wandering.
-            if state.players.iter().any(|p| p.down) {
-                state = crate::round::Match::fresh_round_state();
+            if state.players.iter().any(|p| p.down) || state.result().is_some() {
+                state = fresh();
             }
             for p in &state.players {
                 let known = |c| art.sprites.contains_key(&c);

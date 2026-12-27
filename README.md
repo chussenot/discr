@@ -128,8 +128,15 @@ uses is read at startup from the tracked disk image, `assets/disch/DSC`, through
 missing or does not parse, the game prints the path it tried and exits. The
 picture is the ST's 320x200 with its backdrop and palette, enlarged by a whole
 factor. Floors and the far wall are the original's; discs and the players'
-positions are still placeholders. `disc-app --dump-frame <file.ppm> [ticks]`
-writes one frame to a file without opening a window.
+positions are still placeholders.
+
+A match is the simulation's from setup to result, and what follows it is the
+original's progression: the menu offers training (three stages), a challenge
+(against EAGLE until there is a list to pick from), a tournament of four and the
+championship of fifteen. Clock, scores and result are plain text. Arrows move,
+space fires, `P` pauses, `Esc` abandons the game, `R` starts it again. There is
+no two player mode yet. `disc-app --dump-frame <file.ppm> [ticks]` writes one
+frame to a file without opening a window.
 `mise run app-check` lints and tests it.
 
 ## Working here

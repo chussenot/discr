@@ -7,10 +7,8 @@
 //! original loaded for each number.
 
 use disc_assets::DiskImage;
-use disc_core::match_setup::TRAINING_OPPONENT;
 
 use crate::frame::{Frame, HEIGHT, LineColours, SCREEN_BYTES, match_palette};
-use crate::round::Mode;
 
 /// The table of file lists, one long per `$6c60` value.
 const LISTS: usize = 0x67A6;
@@ -19,16 +17,6 @@ const TABLE_BYTES: usize = 32;
 /// What `$11618` writes to colour 15 of the table (`$1571a`) once it has kept
 /// the picture's own for the court band (`$6c54`).
 const LOWER_COLOUR_15: u16 = 0x0200;
-
-/// The opponent number of a match in `mode`: a training game starts at 16
-/// (`$116c4`); the front end's challenge opponent is roster number 15, the one
-/// its AI plays.
-pub fn opponent_for(mode: Mode) -> u8 {
-    match mode {
-        Mode::Training => TRAINING_OPPONENT,
-        Mode::Challenge => 15,
-    }
-}
 
 /// One match's backdrop.
 #[derive(Clone)]
@@ -136,7 +124,7 @@ mod tests {
     fn challenge() -> Backdrop {
         let image = image();
         let memory = image.resident_image().unwrap();
-        Backdrop::load(&image, &memory, opponent_for(Mode::Challenge)).unwrap()
+        Backdrop::load(&image, &memory, 15).unwrap()
     }
 
     /// All 200 lines of sixteen colours, against every reference frame.

@@ -23,7 +23,7 @@ Depends on: 2; round-rules#4
 Validation: `mise run core-check`; `mise run app-check`
 
 - [x] 3.1 `Career` state machine; test every branch against the 1.1 fixture
-- [ ] 3.2 Replace `disc-app` `Mode`/`Match` flow; challenge, tournament and championship playable end to end in a headless test
+- [x] 3.2 Replace `disc-app` `Mode`/`Match` flow; challenge, tournament and championship playable end to end in a headless test
 
 ## 4. Selection flow
 

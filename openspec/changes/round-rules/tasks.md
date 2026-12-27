@@ -45,5 +45,5 @@ Implements: match-flow / "A match is one bout"; "End sequences and result"
 Depends on: 4
 Validation: `mise run app-check`
 
-- [ ] 5.1 Delete the round policy, fresh-state constants and revive from `disc-app`; show clock, scores and result from the simulation.
-- [ ] 5.2 Headless test: an unattended challenge match ends with a result; update `docs/` and close discr-nz3 notes.
+- [x] 5.1 Delete the round policy, fresh-state constants and revive from `disc-app`; show clock, scores and result from the simulation.
+- [x] 5.2 Headless test: an unattended challenge match ends with a result; update `docs/` and close discr-nz3 notes.

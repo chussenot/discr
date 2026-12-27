@@ -347,18 +347,12 @@ Why each waiver or exclusion:
   Note the timing, because a replay gets it wrong by default: `$6da1` is written
   and consumed inside one VBL (`$10ec6` then `$10ece`), so the byte a tick uses
   is the one visible at the *next* sampling point, not the current one.
-* Round, scoring and win (**discr-st8**, Part 12/round, narrowed): the four
-  possession counters have their own writer now (`players[0].discs_out`/
-  `disc_cap` above) and came OFF this waiver. What is left is round init,
-  the round-over threshold and win/loss, decoded from the static image only
-  (`$aa50`'s disc-array reset; `$6c83`, a global per-round death tally;
-  `$6ca0`, the mode byte gating its threshold at 1 death for training or 2
-  otherwise; and `player+$72`, a previously undocumented field the round
-  loop compares between the two players to mark the loser DOWN and the
-  winner's own `round_over`). None of it is live-verified -- no fixture on
-  hand crosses a round transition, the FDC boundary -- and none of it is
-  implemented: `GameState::default()` is still all zeroes, deliberately not
-  `$aa50`'s round-init state. Full chain: `reports/part12-round.md`.
+* Match setup, scoring, clock and end (**discr-st8**, narrowed again): modelled
+  in `disc_core` (`match_setup`, `round`; `openspec/changes/round-rules`). What
+  follows a match is `disc_core::career`, and the front end has no match rules
+  of its own (`disc-app/src/flow.rs`). `GameState::default()` is still all
+  zeroes, for replays. **Retracted**: `$6c83` is not a per-round death tally --
+  it counts finished end sequences, and a match is one bout.
 * Player state semantics (**discr-75o**, **discr-rf9**): **narrowed twice.**
   Seven states are modelled -- 0 (the idle path inlined in `$f104`, not a table
   entry: `$10e2c`'s entry 0 is null), 1 and 2 (the walks), 20 (the turn

@@ -62,8 +62,10 @@ pub fn character_name(index: usize) -> Option<&'static str> {
 /// tournament's draw; with nothing drawn it is `$11716`, the draw of a
 /// two-player series.
 ///
-/// **ST bug**: the original loops for ever if no value it can reach is free.
-/// The sequence repeats within 256 steps, so this returns `None` then.
+/// The original rereads `$6ab5` on every turn of its loop while the VBL
+/// interrupt keeps counting, so a stride that reaches no free number only holds
+/// it until a later frame. The sequence for one stride repeats within 256
+/// steps and this returns `None` then: the caller retries with the next value.
 pub fn draw_opponent(rng: &mut u8, stride: u8, drawn: &mut [bool; 16]) -> Option<u8> {
     for _ in 0..256 {
         *rng = rng.wrapping_add(stride);

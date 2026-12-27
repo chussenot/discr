@@ -1,13 +1,16 @@
 //! `disc-app --dump-frame <path> [ticks]`: write one composed frame to a PPM
 //! file and leave, without a window or a sound device. The frame is the
-//! challenge match's after `ticks` ticks (default 0) with no joystick input.
+//! challenge match's after `ticks` ticks (default 0) with no joystick input, the
+//! frame counter starting at 0.
+
+use disc_core::career::GameType;
 
 use crate::MatchState;
 use crate::backdrop::Backdrop;
 use crate::compose;
+use crate::flow::Session;
 use crate::frame::{Frame, HEIGHT, WIDTH};
 use crate::gfx::{Art, SpriteAtlas};
-use crate::round::Mode;
 
 const FLAG: &str = "--dump-frame";
 
@@ -33,8 +36,8 @@ impl Request {
         })())
     }
 
-    pub fn write(&self, art: &Art, backdrops: &[Backdrop; 2]) -> Result<(), String> {
-        let mut ms = MatchState::new(Mode::Challenge)
+    pub fn write(&self, art: &Art, backdrops: &[Backdrop]) -> Result<(), String> {
+        let mut ms = MatchState::new(Session::default(), GameType::Challenge)
             .with_gfx(art.tiles.clone())
             .with_sprites(SpriteAtlas::load(art));
         for _ in 0..self.ticks {
@@ -42,7 +45,7 @@ impl Request {
         }
         let frame = compose::match_frame(
             &ms.cur,
-            &backdrops[1],
+            &backdrops[usize::from(ms.cur.match_record.opponent) - 1],
             &ms.sprites,
             &ms.gfx,
             &ms.wall_hits,
