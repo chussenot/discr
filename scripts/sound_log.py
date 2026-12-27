@@ -20,6 +20,7 @@ at most 8 probes fit on a command line, so each programme is run several times.
 """
 import argparse, collections, hashlib, json, os, random, re, shutil, subprocess, tempfile
 from concurrent.futures import ProcessPoolExecutor
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 # Load addresses, crates/disc-assets/src/resident.rs.
 SAMPLES = {0x63312: "CHUTE", 0x64D08: "DESDALLE", 0x6664C: "IMPACT",
@@ -152,7 +153,7 @@ def programmes():
 
 def oracle(a, tmp, script, frames, probes, extra, trace, window=STACK):
     probe = os.path.join(tmp, "probe")
-    cmd = [a.oracle, "--seed", os.path.join(tmp, "seed"), "--frames", str(frames),
+    cmd = [a.oracle, *LEGACY, "--seed", os.path.join(tmp, "seed"), "--frames", str(frames),
            "--permissive", "--trace", trace, "--probe-out", probe]
     if script is not None:
         cmd += ["--script", os.path.join(tmp, "script")]
@@ -165,7 +166,7 @@ def oracle(a, tmp, script, frames, probes, extra, trace, window=STACK):
 
 def timer_log(a, tmp, script, frames, extra):
     """(frame, pc) of every write to Timer A's control register, in order."""
-    cmd = [a.oracle, "--seed", os.path.join(tmp, "seed"), "--frames", str(frames),
+    cmd = [a.oracle, *LEGACY, "--seed", os.path.join(tmp, "seed"), "--frames", str(frames),
            "--permissive", "--trace", os.devnull, "--watch", hex(TACR), hex(TACR + 1)]
     if script is not None:
         cmd += ["--script", os.path.join(tmp, "script")]

@@ -3,7 +3,7 @@
 round-rules 1.2 (bd discr-1e1.2.3.1). One whole match with no input, from the
 seed to the last frame before the first floppy access.
 
-    ./oracle/disc-oracle --seed seeds/match_challenge.seed \
+    ./oracle/disc-oracle --timing legacy --seed seeds/match_challenge.seed \
         --frames 929 --trace tests/fixtures/match_idle.ndjson
 
 sha256 `ec0d69a35801e1136010b7528d0e0cb0c1af6497dbbab6537b7a8cf401676eb9`.
@@ -47,3 +47,7 @@ replay (no `--computed-opponent`) agrees for 36 ticks and stops at the first
 bonus placed (row 37), which it cannot roll. The `tracecheck` test
 `the_end_of_the_idle_match_reproduces_to_the_last_row` replays rows 700..928,
 fed, to the exit and past it.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

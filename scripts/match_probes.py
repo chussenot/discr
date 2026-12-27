@@ -28,6 +28,7 @@ written at its exit; the code under test is otherwise untouched.
         --oracle oracle/disc-oracle --out tests/fixtures
 """
 import argparse, hashlib, json, os, struct, subprocess, tempfile
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 TRAMP = 0xF0000
 # $9628's chain without the screen and file loading ($92b6, $154dc, $115d4,
@@ -85,7 +86,7 @@ def call(a, ram, addr, windows, patches):
     with tempfile.TemporaryDirectory() as tmp:
         i, o = os.path.join(tmp, "i"), os.path.join(tmp, "o")
         open(i, "wb").write(blob)
-        cmd = [a.oracle, "--seed", a.seed, "--call", hex(addr), i, o]
+        cmd = [a.oracle, *LEGACY, "--seed", a.seed, "--call", hex(addr), i, o]
         for lo, hi in windows:
             cmd += ["--call-window", hex(lo), hex(hi)]
         subprocess.run(cmd, check=True, stderr=subprocess.DEVNULL)
@@ -168,7 +169,7 @@ def run(a, ram, meta, frames, tmp, script="", permissive=False, window=None, tra
     open(seed, "wb").write(ram)
     json.dump(dict(meta, sha256=hashlib.sha256(ram).hexdigest()), open(seed + ".json", "w"))
     open(sc, "w").write(script)
-    cmd = [a.oracle, "--seed", seed, "--script", sc, "--frames", str(frames), "--trace", trace]
+    cmd = [a.oracle, *LEGACY, "--seed", seed, "--script", sc, "--frames", str(frames), "--trace", trace]
     if permissive:
         cmd.append("--permissive")
     p = subprocess.run(cmd, stderr=subprocess.DEVNULL)

@@ -21,6 +21,7 @@ import argparse, hashlib, json, os, subprocess, sys, tempfile
 
 sys.dont_write_bytecode = True
 import oracle_palette as op
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -122,7 +123,7 @@ def probes(oracle, seed, name, last_frame, tmp, palettes):
     with open(script, "w") as f:
         f.write("".join(line + "\n" for line in SCRIPTS[name]))
     out = os.path.join(tmp, name + ".probe")
-    cmd = [oracle, "--seed", seed, "--script", script,
+    cmd = [oracle, *LEGACY, "--seed", seed, "--script", script,
            "--frames", str(last_frame + 4), "--trace", os.devnull,
            "--probe-out", out, "--palette-out", out + ".pal"]
     for pc, (lo, hi) in ((DRAW_PC, STATE), (PRESENT_PC, STATE),

@@ -13,6 +13,7 @@ import argparse, json, os, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from collect import Hatari, load_scenario   # noqa: E402
+from oracle_timing import ST  # reports/main-loop-pacing.md section 7
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ORACLE = os.path.join(ROOT, "oracle", "disc-oracle")
@@ -31,8 +32,8 @@ GRID_END = 0x7616 + 17 * 8          # $769e, one past the last tile byte
 
 # The screen double-buffer pointers. They swap every frame EXCEPT on a frame
 # the game drops, and whether a frame drops depends on whether the main loop
-# finished inside its cycle budget -- a cycle-timing question, which Musashi
-# (instruction-accurate, not cycle-accurate) is not expected to reproduce.
+# finished inside its cycle budget -- a cycle-timing question, which the oracle
+# answers only to within about one interrupt (reports/main-loop-pacing.md §7).
 # Measured in the Hatari reference: 462 swaps over 487 frames.
 # They are video state, outside the oracle's contract; --strict includes them.
 VIDEO_PTRS = range(0x6aac, 0x6ab4)
@@ -177,7 +178,7 @@ def oracle_side(seed_path, script_path, frames, out_path):
     if not os.path.exists(ORACLE):
         raise SystemExit("build the oracle first:  make -C oracle")
     t0 = time.time()
-    r = subprocess.run([ORACLE, "--seed", seed_path, "--script", script_path,
+    r = subprocess.run([ORACLE, *ST, "--seed", seed_path, "--script", script_path,
                         "--frames", str(frames), "--window", hex(WIN_LO),
                         hex(WIN_HI), "--trace", out_path, "--debug-regs"],
                        capture_output=True, text=True)

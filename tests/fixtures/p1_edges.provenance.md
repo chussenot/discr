@@ -5,7 +5,7 @@
 within 24 units of both edges of the floor.
 
     printf 'j 5 08 00\nj 19 00 00\nj 30 04 00\nj 80 00 00\nj 95 08 00\nj 118 00 00\nj 135 08 00\n' > p1_edges.script
-    ./oracle/disc-oracle --seed seeds/match_challenge.seed \
+    ./oracle/disc-oracle --timing legacy --seed seeds/match_challenge.seed \
         --script p1_edges.script --frames 169 \
         --trace tests/fixtures/p1_edges.ndjson
 
@@ -39,3 +39,7 @@ on the next pass. The trace does not sample `$6ce2`; that part is a code read
 hit box, X and state on every frame. Player 2, the discs and the tiles are
 copied from the trace there, because the run reaches a bonus placement at
 frame 37 that disc-core does not model, so `tracecheck` alone stops at 36.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

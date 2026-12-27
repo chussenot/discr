@@ -18,6 +18,7 @@ under test is untouched in every case.
 """
 import argparse, collections, hashlib, itertools, json, os, random, struct, subprocess, sys, tempfile
 from concurrent.futures import ProcessPoolExecutor
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 ENTRY, RET = 0xD2CC, 0x10ECA
 BLIND = 0xDA12          # each draw of $da0e's loop
@@ -84,7 +85,7 @@ def run(oracle, ram, meta, script, frames, tmp):
     sc, out = os.path.join(tmp, "s"), os.path.join(tmp, "o")
     open(sc, "w").write(script)
     p = subprocess.run(
-        [oracle, "--seed", seed, "--script", sc, "--frames", str(frames),
+        [oracle, *LEGACY, "--seed", seed, "--script", sc, "--frames", str(frames),
          "--trace", "/dev/null", "--permissive", "--probe-out", out,
          "--probe", hex(ENTRY), hex(REACH), hex(REACH + 8),
          "--probe", hex(ENTRY), hex(LO), hex(HI),
@@ -127,7 +128,7 @@ def spins(j):
         json.dump(dict(meta, sha256=hashlib.sha256(ram).hexdigest()), open(seed + ".json", "w"))
         open(sc, "w").write(script)
         subprocess.run(
-            [oracle, "--seed", seed, "--script", sc, "--frames", str(frames),
+            [oracle, *LEGACY, "--seed", seed, "--script", sc, "--frames", str(frames),
              "--trace", "/dev/null", "--permissive", "--probe-out", out,
              "--probe", hex(ENTRY), hex(LO), hex(HI),
              "--probe", hex(BLIND), "0x6ab4", "0x6ab6",
@@ -261,7 +262,7 @@ def fuzz_job(j):
                     states[-1] = (states[-1], near)
                     f.write(m[REACH:REACH + 8] + m[LO:HI] + m[0x7718:0x771A]
                             + m[0x7738:0x773A])
-            subprocess.run([oracle, "--seed", seed, "--call", hex(ENTRY), i, o,
+            subprocess.run([oracle, *LEGACY, "--seed", seed, "--call", hex(ENTRY), i, o,
                             "--call-window", hex(REACH), hex(REACH + 8),
                             "--call-window", hex(LO), hex(HI),
                             "--call-window", "0x7718", "0x771a",

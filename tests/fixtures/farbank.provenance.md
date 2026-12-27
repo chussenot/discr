@@ -5,7 +5,7 @@ confirm the far bank ($7596, `disc_core::GameState::tiles_far`) against a
 live trace, rather than only seeding it and never checking it.
 
     python3 scripts/collect.py --scenario scenarios/oracle_seed.yaml
-    ./oracle/disc-oracle --seed seeds/match_challenge.seed --frames 295 \
+    ./oracle/disc-oracle --timing legacy --seed seeds/match_challenge.seed --frames 295 \
         --trace tests/fixtures/farbank.ndjson
 
 * **Seed**: `seeds/match_challenge.seed` (gitignored, like every other seed),
@@ -174,3 +174,7 @@ sha256 `c3d45548...`) is not on disk any more, and `seeds/MANIFEST.md` cannot
 rebuild it (a new capture does not give the same bytes). The committed
 recording is used as it is; the command above does not reproduce it byte for
 byte.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

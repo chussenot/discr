@@ -19,6 +19,7 @@ import subprocess
 import tempfile
 
 from thin_p2_trace import DISC, PLAYER, TAIL
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -198,7 +199,7 @@ def record(args, tmp, name, pokes, events, frames):
     script = tmp / "run.script"
     script.write_text("".join(f"j {f} {a:02x} {b:02x}\n" for f, a, b in events))
     trace = tmp / "trace.ndjson"
-    subprocess.run([args.oracle, "--seed", seed, "--script", script,
+    subprocess.run([args.oracle, *LEGACY, "--seed", seed, "--script", script,
                     "--frames", str(frames), "--trace", trace],
                    check=True, capture_output=True)
     last = {}

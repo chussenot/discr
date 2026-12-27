@@ -4,7 +4,7 @@ bd discr-1e1.1.2.8. A rally from a **kept** seed, so that the opponent's plan at
 row 0 is measured. It stands beside `bonus_code1.ndjson`, whose seed is gone
 and whose plan is fitted.
 
-    ./oracle/disc-oracle --seed seeds/match_challenge.seed --frames 240 \
+    ./oracle/disc-oracle --timing legacy --seed seeds/match_challenge.seed --frames 240 \
         --autopilot 11 4 10 --trace tests/fixtures/rally.ndjson
 
 sha256 `3bc9ccd3e36ff57ac9dcaf8caffe957a99cf985a560ddfff32ccdc8e9486d25c`.
@@ -48,3 +48,7 @@ The icon is still armed by `$9aee` (`$6e16` set, `$6e36` = 3), `$d2cc` aims its
 new plan at that cell, and disc-core passes it no bonus cell. All 45 calls of
 `$d2cc` up to row 45, probed with `--probe` and replayed by
 `tests/ai_calls.rs`, are reproduced from the ST's own inputs.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

@@ -16,6 +16,7 @@ match to `X.ndjson`, with no progression file (`match_walk`: 10, 230;
 import argparse, hashlib, json, os, random, subprocess, tempfile
 
 from match_probes import from_setup
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 OPPONENT = 15
 SCRIPT_SEED = 19                # the shortest of seeds 1..24
@@ -50,7 +51,7 @@ def main():
         json.dump(dict(meta, sha256=hashlib.sha256(ram).hexdigest()),
                   open(seed + ".json", "w"))
         open(sc, "w").write(script(a.input_seed))
-        subprocess.run([a.oracle, "--seed", seed, "--script", sc, "--permissive",
+        subprocess.run([a.oracle, *LEGACY, "--seed", seed, "--script", sc, "--permissive",
                         "--frames", str(FRAMES), "--trace", tr,
                         "--probe", hex(PROGRESSION), "0x6ab4", "0x6c5e",
                         "--probe-out", pr], check=True,

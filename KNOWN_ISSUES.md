@@ -15,13 +15,19 @@ Bead ids are in `bd`; this list is a snapshot.
   drawing and sound interrupts exceed one (`reports/main-loop-pacing.md` §5,
   `tests/fixtures/pacing_cost.ndjson`). The game plays one pass per frame.
   Owner decision, `reports/plan-2026-12.md`.
-* **`mise run oracle-check` does not pass** on a freshly minted
-  `seeds/diff.seed` (the original is lost): the idle differential agrees with
-  Hatari for 9 frames of a required 275. Cause not yet known
-  (discr-1e1.1.2.11).
-* **The oracle's pacing parts from Hatari's** within 40-120 VBLs
-  (discr-1e1.1.2.6). Long oracle recordings follow the rule, not Hatari's
-  schedule.
+* **`mise run oracle-check` does not pass** (discr-1e1.1.2.11): the oracle's
+  game state now follows Hatari on freshly minted seeds, but the gate stops at
+  the first differing byte, and two renderer scratch bytes (`$733a`, `$70b8`)
+  differ when a VBL lands inside the drawing (`reports/main-loop-pacing.md`
+  §7.1).
+* **Every oracle recording committed before the timing correction**
+  (discr-1e1.1.2.6) was made under the legacy timing (`disc-oracle --timing
+  legacy`). Its game rules are the original's; its schedule of long iterations
+  is not a real ST's. `reports/main-loop-pacing.md` §3 (oracle column), §4's
+  figures, §5 and §6 rest on it.
+* The default `--timing st` follows Hatari's schedule on the runs compared (§7),
+  to about one sound interrupt, so a VBL that lands inside a routine can still
+  cut it differently.
 * In every recorded set-up the first loop iteration lasts two video frames;
   plain `tick()` does not model it, so own-paced draws differ from the start
   (discr-1e1.1.2.10).

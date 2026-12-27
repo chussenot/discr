@@ -183,3 +183,14 @@ Detail and method: `reports/main-loop-pacing.md`.
   included, up to the next iteration the original takes two frames over
   (`computed::training_stages::own_pacing_from_set_up_...`).
 - `MATCH_IDLE_OWN_MIN_AGREE` is unmoved (282): that trace starts mid-match.
+
+## Findings (bd discr-1e1.1.2.6, the oracle's CPU time)
+
+- The oracle's schedule parted from Hatari's because its CPU time was wrong
+  (interrupt entry cost, ST bus rounding, wait states, Timer B, a late Timer
+  A). Corrected: every iteration of the idle match now has Hatari's frame and
+  span, and work within about one sound interrupt
+  (`reports/main-loop-pacing.md` §7).
+- "At best the oracle's schedule, which is not Hatari's" above was true of the
+  earlier oracle. A cost model would still need the drawing's cycles to within
+  a few hundred to place a VBL inside an iteration.

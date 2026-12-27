@@ -7,14 +7,16 @@ seed in the oracle and records, per iteration, the cycles its work took, the
 sound interrupts (Timer A, $83d2) inside it, and the cycles of every draw and
 background-restore call net of those interrupts.
 
-disc-oracle's probe records carry no cycle count and it takes only 8 probes, so
-this builds a patched copy of oracle/ in a temporary directory.  The counts are
-Musashi's: no ST bus rounding, so the real machine is slower (see the report).
+disc-oracle takes only 8 probes, so this builds a patched copy of oracle/ in a
+temporary directory.  The counts are the probes' `cyc` under `--timing legacy`:
+Musashi's, with no ST bus rounding, so the real machine is slower
+(reports/main-loop-pacing.md section 7).
 
     python3 scripts/pacing_cost.py --seed seeds/match_challenge.seed \\
         --frames 929 --out tests/fixtures/pacing_cost.ndjson
 """
 import argparse, bisect, json, os, shutil, subprocess, tempfile
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 ITER, WAIT, VBL = 0x9698, 0x9716, 0x8198
 SOUND_IN, SOUND_RTE = 0x83D2, 0x83FC
@@ -38,15 +40,9 @@ def build(oracle, tmp):
     shutil.copytree(oracle, d, ignore=shutil.ignore_patterns("disc-oracle"))
     path = os.path.join(d, "disc-oracle.c")
     src = open(path).read()
-    for old, new in (
-        ('\\"frame\\":%ld,\\"regs\\":[", pc, cur_frame);',
-         '\\"frame\\":%ld,\\"cyc\\":%.0f,\\"regs\\":[", pc, cur_frame,\n'
-         '            cycles_now + m68k_cycles_run());'),
-        ("#define PROBE_MAX 8", "#define PROBE_MAX 32"),
-    ):
-        assert src.count(old) == 1, "disc-oracle.c changed: " + old
-        src = src.replace(old, new)
-    open(path, "w").write(src)
+    old, new = "#define PROBE_MAX 8", "#define PROBE_MAX 32"
+    assert src.count(old) == 1, "disc-oracle.c changed: " + old
+    open(path, "w").write(src.replace(old, new))
     subprocess.run(["make", "-C", d], check=True, stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL)
     return os.path.join(d, "disc-oracle")
@@ -61,7 +57,7 @@ def main():
     a = ap.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         trace, probes = os.path.join(tmp, "t"), os.path.join(tmp, "p")
-        cmd = [build(a.oracle_dir, tmp), "--seed", a.seed, "--frames", str(a.frames),
+        cmd = [build(a.oracle_dir, tmp), *LEGACY, "--seed", a.seed, "--frames", str(a.frames),
                "--trace", trace, "--probe-out", probes]
         pcs = [ITER, WAIT, VBL, SOUND_IN, SOUND_RTE]
         pcs += [p for c in CALLS.values() for p in c[:2]]

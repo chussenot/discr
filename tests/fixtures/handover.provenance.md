@@ -5,7 +5,7 @@ catch the disc's owner byte (`disc+$11`) actually changing hands, and to name
 which of `$6d8a`/`$6d8c`/`$6d0a`/`$6d0c` moves which way when it does.
 
     printf 'j 5 04 00\nj 30 00 00\n' > tmp/handover.script
-    ./oracle/disc-oracle --seed seeds/match_challenge.seed \
+    ./oracle/disc-oracle --timing legacy --seed seeds/match_challenge.seed \
         --script tmp/handover.script --frames 450 \
         --trace tests/fixtures/handover.ndjson
 
@@ -110,3 +110,7 @@ not on disk any more (the file of that name is now `e0132ceb...`), and
 `seeds/MANIFEST.md` cannot rebuild the old one: a new capture does not give the
 same bytes. The command above therefore does not reproduce this fixture; the
 recording is used as it is.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

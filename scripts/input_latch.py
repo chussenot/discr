@@ -22,6 +22,7 @@ import json
 import pathlib
 import subprocess
 import tempfile
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -64,7 +65,7 @@ def make_seed(seed, name, tmp):
 def oracle(args, seed, script, frames, tmp, extra=()):
     trace = tmp / "trace.ndjson"
     subprocess.run(
-        [args.oracle, "--seed", seed, "--script", script,
+        [args.oracle, *LEGACY, "--seed", seed, "--script", script,
          "--frames", str(frames), "--trace", trace, *extra],
         check=True)
     return [json.loads(line) for line in trace.open()]

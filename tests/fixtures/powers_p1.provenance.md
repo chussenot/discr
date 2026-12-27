@@ -5,7 +5,7 @@ long reach in a running CHALLENGE match; `powers.provenance.md` has the same
 three held by the computer. **Oracle only**, not compared with Hatari.
 
     python3 scripts/player_power_runs.py --seed seeds/match_challenge.seed \
-        --oracle oracle/disc-oracle --seeds seeds/powers --out tests/fixtures
+        --oracle oracle/disc-oracle --timing legacy --seeds seeds/powers --out tests/fixtures
 
 Seed: `seeds/match_challenge.seed` (gitignored), sha256
 `e0132ceb5b8d9273f21ce7f1cf00867c01ba3885f3a46206323cfb045633cbdf`.
@@ -43,3 +43,7 @@ Copies of `rally.ai.json`: the opponent's plan at row 0, which no patch touches.
 
 Gated in `mise.toml` with `--computed-opponent`: 559, 429 and 449 ticks, every
 row.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

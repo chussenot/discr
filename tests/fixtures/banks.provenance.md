@@ -5,7 +5,7 @@ banks, one line, `$7596`..`$769e` (`mem`, hex), at the first sampled frame.
 Oracle-only: not compared with Hatari here (the seed itself is a Hatari
 `savebin`, so these bytes are the ones Hatari held).
 
-    ./oracle/disc-oracle --seed seeds/match_challenge.seed --script idle.script \
+    ./oracle/disc-oracle --timing legacy --seed seeds/match_challenge.seed --script idle.script \
         --frames 2 --window 0x7596 0x769e --trace out.ndjson
 
 `idle.script` is the one line `j 1 00 00`. The committed file is the first line
@@ -42,3 +42,7 @@ Neither ran in these recordings, all from the seed above (mid-match), all with
 1500 frames or in `--autopilot 11 4 10`, `9 4 10` and `16 6 10` runs of 3000
 frames each. The same four runs wrote 43, 20, 20 and 50 times into
 `$7596`..`$769e`, so the banks were live.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

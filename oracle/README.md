@@ -39,10 +39,42 @@ that "passes" is still auditable because every forgiven access is on stderr.
 Timer A **is** emulated (MFP source 13, vector `$4d`): it plays samples, and
 its exit path writes below `$8000`, which an earlier version of this file
 got wrong. A measured run enters its handler about 99 times a frame while a
-sample plays (`scripts/sound_log.py`). Timer B is **not** emulated in the
-timeline: its handlers write palette registers and nothing the game reads
-below `$8000` (see "Colours" below). If the differ ever
-disagrees, that assumption is the first suspect.
+sample plays (`scripts/sound_log.py`). Timer B **is** emulated too, in
+event-count mode: it counts display lines and its two handlers (vector at
+`$120`) write the lower palette bands of a match.
+
+## CPU time: `--timing st|legacy`
+
+**Why there are two.** `st` (the default) counts ST cycles, as below, and its
+main loop drops video frames where Hatari's does. `legacy` is the oracle as it
+was before that: Musashi's counts, no bus rounding or wait states, no Timer B
+interrupt, a Timer A served from the next timeslice, a VBL raised one period
+after the previous sample point. It is kept, cycle for cycle, because every
+recording committed until then was made with it and has to stay reproducible:
+they are still the original's code running, with the original's rules; only the
+schedule of long iterations is not a real ST's. The scripts that make or check
+those recordings pass `--timing legacy` (`scripts/oracle_timing.py`); compare
+with Hatari, and make new recordings, with `st`. Under `legacy` the probes'
+`cyc` is Musashi's cycles since the seed, and `--palette-out` runs the Timer B
+handlers on the side, at no cost. See `reports/main-loop-pacing.md` §7.
+
+The rest of this section is `st`.
+
+
+Musashi counts 68000 cycles, not ST cycles. The oracle adds what the ST adds,
+because whether an iteration fits in one video frame (160,256 cycles) depends
+on it:
+
+* every bus access waits for the next slot of 4 cycles, instructions with idle
+  cycles included (`dbf`, shifts, indexed operands);
+* an MFP interrupt and the VBL cost about 56 cycles to enter;
+* MFP, PSG and ACIA registers have wait states.
+
+Checked against Hatari per loop iteration (`scripts/cycles_hatari.py`,
+`reports/main-loop-pacing.md` §7): the same frame and span for every iteration
+of the idle match, work within −280 .. +352 cycles. It is not cycle-exact. The
+wait-state figures are calibrated from Hatari's profiler, and the model covers
+the instructions this game runs.
 
 ## The sampling-point contract
 
@@ -117,8 +149,8 @@ Per-frame traces cannot check a routine that runs zero, one or two times a
 frame and reads a PRNG. Two flags record a routine call by call instead.
 
     --probe PC LO HI     each time execution reaches PC, write one NDJSON line
-                         {pc, frame, regs[16], lo, mem} with the bytes of
-                         [LO, HI). Repeatable, up to 8.
+                         {pc, frame, cyc, regs[16], lo, mem} with the bytes
+                         of [LO, HI); `cyc` is the ST clock in cycles.
     --probe-out FILE     where those lines go
 
 Probing a routine's entry and its caller's return address gives the state
@@ -143,10 +175,9 @@ The palette registers are write-only, so they are recorded only when asked:
 
 `colours` is what display line 0 shows; `changes` are the later writes with the
 display line each happened on. The VBL handler's writes (the top band, the
-fades) are in `colours`. The two lower bands of a match are written by Timer B
-handlers, which the oracle does not deliver as interrupts: with this flag it
-runs the handler at ($120) on the side at lines 40 and 125, puts the RAM back,
-and counts no cycle for it, so a trace is the same with and without the flag.
+fades) are in `colours`. The two lower bands of a match are written by the
+Timer B handlers at lines 40 and 125; a Timer A interrupt that delays one
+moves its write to the next line.
 Before the first write the registers hold the table at ($6c4e) of the seed (an
 assumption: the seed records no palette). `scripts/oracle_palette.py` reads the
 file.

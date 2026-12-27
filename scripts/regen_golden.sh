@@ -31,7 +31,8 @@ if [ ! -e "$SCRIPT" ]; then
     printf 'j 9 04 00\nj 27 00 00\nj 102 08 00\n' > "$SCRIPT"
 fi
 
-./oracle/disc-oracle --seed "$SEED" --script "$SCRIPT" --frames "$FRAMES" --trace "$OUT"
+# The committed recording's timing (reports/main-loop-pacing.md section 7).
+./oracle/disc-oracle --timing legacy --seed "$SEED" --script "$SCRIPT" --frames "$FRAMES" --trace "$OUT"
 
 echo "regen_golden: wrote $OUT ($(wc -l < "$OUT") frames)"
 echo "regen_golden: verify with  cargo run -p disc-tools --bin tracecheck -- $OUT"

@@ -15,6 +15,7 @@ $6ab4 value.
 import argparse, collections, json, os, re, subprocess
 
 import collect
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 PCS = {"pass": 0xA4EA, "iter": 0x96B6, "ai_in": 0xD2CC, "ai_out": 0x10ECA}
 
@@ -56,7 +57,7 @@ def hatari(a, seed_path):
 def oracle(a, seed_path):
     script, trace, probes = (os.path.join(a.workdir, n) for n in ("idle.script", "o.trace", "o.probe"))
     open(script, "w").close()
-    cmd = [a.oracle, "--seed", seed_path, "--script", script, "--frames",
+    cmd = [a.oracle, *LEGACY, "--seed", seed_path, "--script", script, "--frames",
            str(a.frames + 40), "--permissive", "--trace", trace, "--probe-out", probes]
     for pc in PCS.values():
         cmd += ["--probe", hex(pc), "0x6ab4", "0x6ab6"]

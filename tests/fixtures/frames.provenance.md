@@ -16,7 +16,7 @@ Two runs give byte-identical output. The pictures go to `tmp/frames/*.scr`
 
 The oracle command per input programme is
 
-    disc-oracle --seed S --script P --frames N --trace /dev/null --probe-out F \
+    disc-oracle --timing legacy --seed S --script P --frames N --trace /dev/null --probe-out F \
         --probe 0x969e 0x6a00 0x7800  --probe 0x9700 0x6a00 0x7800 \
         --probe 0x9700 0x156fc 0x1571c --probe 0x9700 0x1571c 0x1d41c \
         --probe 0x9700 0x70600 0x80000
@@ -88,3 +88,7 @@ oracle command): `end_850` and `end_904`, two and more than fifty frames before
 the loop is left (frame 906). Player 1 has been knocked out, its end sequence
 has run (`$6cab` = 0) and the original draws it no more (`bd
 discr-1e1.4.1.16`); the opponent is still up. Oracle only.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

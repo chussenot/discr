@@ -18,6 +18,7 @@ import capture_body_runs as bodies
 import depth_probes
 import edge_probes
 from capture_tile_frames import poked
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 DRAW_PC = 0x9D9C
 # The frames stop before the fall's sequence does, and the match with it.
@@ -60,7 +61,7 @@ def before_draws(oracle, seed, script, frames, tmp):
     """[hook, counter] of each player as each iteration's draw found them, by
     the video frame the iteration is presented in."""
     out = os.path.join(tmp, "draws.probe")
-    cmd = [oracle, "--seed", seed, "--script", script, "--frames", str(frames),
+    cmd = [oracle, *LEGACY, "--seed", seed, "--script", script, "--frames", str(frames),
            "--trace", os.devnull, "--probe-out", out]
     for pc in (DRAW_PC, cf.PRESENT_PC):
         cmd += ["--probe", hex(pc), hex(fx.PLAYERS[0]), hex(fx.PLAYERS[1])]

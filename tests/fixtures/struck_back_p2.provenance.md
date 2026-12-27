@@ -15,7 +15,7 @@ natural play.
   (`$6da0`=00, `$6da1`=00, so player 2 stands still), and player 2 on the back
   row (`$6d26`=0032). The `.json` sidecar's `sha256` recomputed to match.
 
-        oracle/disc-oracle --seed back.seed --frames 400 --permissive --trace back.ndjson
+        oracle/disc-oracle --timing legacy --seed back.seed --frames 400 --permissive --trace back.ndjson
 
 * The first 268 rows, without `state_sha256`, `rng_6c5d`, `latch_id`,
   `latch_prio` and the discs' `sx`/`sy`, which a fed replay does not read.
@@ -29,3 +29,7 @@ natural play.
 | 266 | the clock stops |
 
 Replayed by `disc-tools` (`the_fall_fixtures_reproduce_to_the_last_row`).
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

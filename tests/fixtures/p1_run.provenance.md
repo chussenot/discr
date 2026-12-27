@@ -17,7 +17,7 @@ frame 905; the variants replace the stick between the press and the release.
 base="'40 06' '80 00' '87 0a' '105 00' '159 06' '173 00' '222 09' '230 00' \
       '800 84' '804 04' '818 00' '840 88' '844 08' '858 00' '880 81' '884 01' '898 00'"
 script() { eval "printf 'j %s 00\n' $base $1" > p1.script; }
-run() { ./oracle/disc-oracle --seed seeds/match_challenge.seed \
+run() { ./oracle/disc-oracle --timing legacy --seed seeds/match_challenge.seed \
           --script p1.script --frames "$1" --trace full.ndjson; }
 keep() { jq -c "select($1)
   | {frame,joy_6c58,updates,outer,pass_joy,pass_ai,
@@ -73,3 +73,7 @@ With the frame counter and the gate's countdown fed at each pass, player 1 and
 its discs are equal on Hatari at all 281 covered passes, the running throws each
 way included. With Hatari's own pacing the game parts long before the recorded
 frames. See `p1_hatari.provenance.md`.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

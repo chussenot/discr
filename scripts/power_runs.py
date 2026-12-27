@@ -15,6 +15,7 @@ Columns tracecheck does not read are dropped.  --seeds keeps the poked seeds.
         --oracle oracle/disc-oracle --seeds seeds/powers --out tests/fixtures
 """
 import argparse, hashlib, json, os, subprocess
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 # name: ($6c5d, {address: word}, autopilot cell, period, first frame, frames)
 RUNS = {
@@ -50,7 +51,7 @@ def main():
     for name, (_, _, cell, period, first, frames) in RUNS.items():
         seed = seed_for(args.seed, name, args.seeds)
         out = os.path.join(args.out, name + ".ndjson")
-        subprocess.run([args.oracle, "--seed", seed, "--autopilot", str(cell), str(period),
+        subprocess.run([args.oracle, *LEGACY, "--seed", seed, "--autopilot", str(cell), str(period),
                         str(first), "--frames", str(frames), "--trace", out],
                        check=True, capture_output=True)
         rows = []

@@ -16,6 +16,7 @@ indestructible value, which this opponent's wall has none of.
 import argparse, hashlib, json, os, shutil, subprocess
 
 from power_runs import DROP
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 BREAKER = {0x7596 + 8 * c + 2: 7 for c in range(1, 9)}
 
@@ -63,7 +64,7 @@ def main():
                 frame, joy = event.split(":")
                 f.write("j %s %s 00\n" % (frame, joy))
         out = os.path.join(args.out, name + ".ndjson")
-        subprocess.run([args.oracle, "--seed", seed, "--script", script, "--frames",
+        subprocess.run([args.oracle, *LEGACY, "--seed", seed, "--script", script, "--frames",
                         str(frames), "--trace", out], check=True, capture_output=True)
         rows = []
         for line in open(out):

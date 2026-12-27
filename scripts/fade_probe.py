@@ -16,6 +16,7 @@ after one call. The arithmetic is the original's; nothing else is patched.
     python3 scripts/fade_probe.py --check    # compare, write nothing
 """
 import argparse, hashlib, json, os, subprocess, sys, tempfile
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Where the patched code finds the palette, and where the target table goes.
@@ -51,7 +52,7 @@ def step(oracle, seed, tmp, state):
     inp, out = os.path.join(tmp, "in"), os.path.join(tmp, "out")
     with open(inp, "wb") as f:
         f.write(b"".join(state))
-    cmd = [oracle, "--seed", seed, "--call", "0x8250", inp, out]
+    cmd = [oracle, *LEGACY, "--seed", seed, "--call", "0x8250", inp, out]
     for lo, hi in ((HARDWARE, HARDWARE + 32), FLAGS, (TARGET, TARGET + 32)):
         cmd += ["--call-window", hex(lo), hex(hi)]
     run = subprocess.run(cmd, stderr=subprocess.PIPE, text=True)

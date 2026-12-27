@@ -4,7 +4,7 @@
 `match_p2_ko.script` (run 1347 of the random search); the run stops on the
 oracle's first floppy access.
 
-    ./oracle/disc-oracle --seed seeds/match_challenge.seed \
+    ./oracle/disc-oracle --timing legacy --seed seeds/match_challenge.seed \
         --script tests/fixtures/match_p2_ko.script --frames 3000 --trace full.ndjson
     scripts/thin_p2_trace.py full.ndjson tests/fixtures/match_p2_ko.ndjson
 
@@ -19,3 +19,7 @@ frames 247-269, and at frame 878 player 2 running out of energy (23, sequence
 
 Re-recorded with the `h` column (`$6d9a`, the opponent's held power; bd
 discr-1e1.1.1.11): every other column is byte for byte as before.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

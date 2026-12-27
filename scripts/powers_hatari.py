@@ -13,6 +13,7 @@ import json, os, subprocess
 
 import hatari_replay as hr
 import power_runs
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 
 def game(d):
@@ -33,7 +34,7 @@ def main():
                 continue
             seed = power_runs.seed_for(a.seed, name, a.seeds)
             script = os.path.join(a.work, name + ".autopilot")
-            subprocess.run([a.oracle, "--seed", seed, "--autopilot", str(cell), str(period),
+            subprocess.run([a.oracle, *LEGACY, "--seed", seed, "--autopilot", str(cell), str(period),
                             str(first), "--emit-script", script, "--frames", str(frames),
                             "--trace", os.devnull], check=True, capture_output=True)
             fixture = [json.loads(l) for l in open("tests/fixtures/%s.ndjson" % name)]

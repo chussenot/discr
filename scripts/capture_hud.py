@@ -32,6 +32,7 @@ import capture_frames as cf
 import oracle_palette as op
 from capture_players import PROGRAMMES
 from capture_tile_frames import poked
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 LINES = 40
 AREA = 160 * LINES
@@ -85,7 +86,7 @@ def play(oracle, seed, name, frames, script, tmp):
     with open(path, "w") as f:
         f.write("".join(line + "\n" for line in script))
     out = os.path.join(tmp, name + ".probe")
-    cmd = [oracle, "--seed", seed, "--script", path, "--frames", str(frames),
+    cmd = [oracle, *LEGACY, "--seed", seed, "--script", path, "--frames", str(frames),
            "--trace", os.devnull, "--probe-out", out,
            "--palette-out", out + ".pal"]
     probes = [(TIMER_PC, CLOCK), (cf.PRESENT_PC, SOURCES),
@@ -240,7 +241,7 @@ def calls(oracle, seed, tmp):
         path_out = os.path.join(tmp, part + ".out")
         with open(path_in, "wb") as f:
             f.write(b"".join(inputs))
-        cmd = [oracle, "--seed", seed, "--call", hex(routine), path_in,
+        cmd = [oracle, *LEGACY, "--seed", seed, "--call", hex(routine), path_in,
                path_out]
         for lo, hi in windows:
             cmd += ["--call-window", hex(lo), hex(hi)]

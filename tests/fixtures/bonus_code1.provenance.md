@@ -6,7 +6,7 @@ the shared `$6c5d` PRNG stream (`rng_6c5d`, `latch_id`, `latch_prio`,
 `oracle/disc-oracle.c` columns, `reports/part12-walls.md`), and the first to
 catch bonus code 1 (the disc's damage applied twice, `$a314`/`$a31c`) live.
 
-    ./oracle/disc-oracle --seed seeds/match_challenge.seed --frames 1100 \
+    ./oracle/disc-oracle --timing legacy --seed seeds/match_challenge.seed --frames 1100 \
         --permissive --script tmp/z8m_code1.script \
         --trace tests/fixtures/bonus_code1.ndjson
 
@@ -156,3 +156,7 @@ sha256 `bcfdb425...`) is not on disk any more, and `seeds/MANIFEST.md` cannot
 rebuild it (a new capture does not give the same bytes). The committed
 recording is used as it is; the command above does not reproduce it byte for
 byte.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

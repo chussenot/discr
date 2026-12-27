@@ -5,7 +5,7 @@ bonus is actually placed on a tile (bit 7 of its hp word) and picked up,
 so `bonus_6d9a` is finally non-zero somewhere instead of 0 on every row of
 every fixture that came before it.
 
-    ./oracle/disc-oracle --seed tmp/bonus_diff.seed \
+    ./oracle/disc-oracle --timing legacy --seed tmp/bonus_diff.seed \
         --script tmp/idle.script --frames 152 --trace tests/fixtures/bonus.ndjson
 
 * **Seed**: `tmp/bonus_diff.seed` (not committed -- gitignored like every
@@ -185,3 +185,7 @@ sha256 `723ffb52...`) is not on disk any more, and `seeds/MANIFEST.md` cannot
 rebuild it (a new capture does not give the same bytes). The committed
 recording is used as it is; the command above does not reproduce it byte for
 byte.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

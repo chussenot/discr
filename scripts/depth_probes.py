@@ -15,6 +15,11 @@ import hashlib
 import json
 import pathlib
 import subprocess
+import sys
+
+# `python3 -I` drops the script's directory from the path.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from oracle_timing import LEGACY  # noqa: E402  reports/main-loop-pacing.md section 7
 
 U, D, L, R = 0x01, 0x02, 0x04, 0x08
 # Columns tracecheck does not read, dropped to keep the fixtures small.
@@ -137,7 +142,7 @@ def main():
         raw = args.work / f"{name}.raw"
         # A fall ends the match, and the oracle stops at the floppy access.
         done = subprocess.run(
-            [args.oracle, "--seed", seed, "--script", script,
+            [args.oracle, *LEGACY, "--seed", seed, "--script", script,
              "--frames", str(r["frames"]), "--trace", raw],
             capture_output=True, text=True, check=False,
         )

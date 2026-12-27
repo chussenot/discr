@@ -43,8 +43,8 @@ Poked sha256: `fall_p1.seed`
 `fall_p2.seed`
 `fefbd4198cc512cd6e29dd2ae37e5e4fbe9efee3198da8eb1cfec1f57ca85ea5`.
 
-    oracle/disc-oracle --seed fall_p1.seed --frames 700 --trace fall_p1.raw
-    oracle/disc-oracle --seed fall_p2.seed --frames 700 --trace fall_p2.raw
+    oracle/disc-oracle --timing legacy --seed fall_p1.seed --frames 700 --trace fall_p1.raw
+    oracle/disc-oracle --timing legacy --seed fall_p2.seed --frames 700 --trace fall_p2.raw
 
 Both stop on `write.w $ff8606` (the floppy). The traces are then slimmed, to
 keep the files small, by dropping columns `tracecheck` does not read
@@ -89,3 +89,7 @@ Rows of the trace.
 Without `--skip-waived` both also match every row (`FALL_P1_FULL_MIN_AGREE`,
 `FALL_P2_FULL_MIN_AGREE`); they stopped at 25 ticks, at player 2's smash,
 until player 2's animation was computed (live-opponent-animation group 3).
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

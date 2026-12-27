@@ -12,7 +12,7 @@ right and up the discs that wall transfers gave it.
     printf 'j %s 00\n' '40 06' '80 00' '87 0a' '105 00' '159 06' '173 00' \
         '222 09' '230 00' '800 84' '804 04' '818 00' '840 88' '844 08' \
         '858 00' '880 81' '884 01' '898 00' > p1_throw.script
-    ./oracle/disc-oracle --seed seeds/match_challenge.seed \
+    ./oracle/disc-oracle --timing legacy --seed seeds/match_challenge.seed \
         --script p1_throw.script --frames 986 --trace full.ndjson
     awk 'NR>=800' full.ndjson > tests/fixtures/p1_throw.ndjson
 
@@ -45,3 +45,7 @@ tiles are copied from the trace. `tracecheck` alone diverges at frame 840 on a
 collapse that was already under way at frame 799, which the trace does not
 record, so there is no `tracecheck` gate. The window ends before player 1's
 state 18 at frame 986.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

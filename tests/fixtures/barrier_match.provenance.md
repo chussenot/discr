@@ -3,7 +3,7 @@
 bonus-system task 6.1. 200 frames (0-199) of an idle match in which the game
 rolls a barrier and the barrier turns a disc back.
 
-    ./oracle/disc-oracle --seed barrier.seed --frames 200 --permissive \
+    ./oracle/disc-oracle --timing legacy --seed barrier.seed --frames 200 --permissive \
         --trace tests/fixtures/barrier_match.ndjson
 
 sha256 `9017b834dbeac3f0d6395260fc36f7ad6e45bb61fd48c888cbe53b9056465fc6`.
@@ -31,3 +31,7 @@ sha256 `9017b834dbeac3f0d6395260fc36f7ad6e45bb61fd48c888cbe53b9056465fc6`.
 Gated with `--computed-opponent`: all 199 ticks. Without `Bonus::deflect` it
 stops at frame 180 on `discs[0].world_z`. A replay with player 2 fed places no
 barrier and cannot follow it.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

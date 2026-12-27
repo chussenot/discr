@@ -27,6 +27,7 @@ sys.dont_write_bytecode = True
 import capture_frames as cf
 import capture_effect_frames as fx
 from capture_tile_frames import poked
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 FIXTURES = os.path.join(cf.ROOT, "tests", "fixtures")
 
@@ -156,7 +157,7 @@ def record(oracle, seed, name, tmp):
             f.write("".join(line + "\n" for line in fx.stick(WALK_SCRIPT)))
         extra = extra + ["--script", script]
     out, traced = (os.path.join(tmp, name + e) for e in (".probe", ".trace"))
-    cmd = [oracle, "--seed", seed, "--frames", str(frames), "--trace", traced,
+    cmd = [oracle, *LEGACY, "--seed", seed, "--frames", str(frames), "--trace", traced,
            "--probe-out", out] + extra
     for pc, lo, hi in ((fx.PASS_PC,) + fx.PASS, (fx.PROJECT_PC,) + fx.DISCS,
                        (fx.MARK_PC,) + fx.PLAYERS,

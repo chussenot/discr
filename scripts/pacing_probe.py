@@ -18,6 +18,7 @@ vbl_in/vbl_out ($6ab4 at entry and return) and draws, a run-length list of
 import argparse, collections, hashlib, json, os, random, subprocess, tempfile
 
 import ai_calls
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 DRAWS = (0xD07E, 0xD2FE, 0xDA12, 0xDF90)    # the four add.b $6ab5.w in $d2cc
 ENTRY, RET, PASS, ITER = 0xD2CC, 0x10ECA, 0xA4EA, 0x96B6
@@ -30,7 +31,7 @@ def run(a, ram, meta, script, frames, tmp):
     open(seed, "wb").write(ram)
     json.dump(dict(meta, sha256=hashlib.sha256(ram).hexdigest()), open(seed + ".json", "w"))
     open(sc, "w").write(script)
-    cmd = [a.oracle, "--seed", seed, "--script", sc, "--frames", str(frames),
+    cmd = [a.oracle, *LEGACY, "--seed", seed, "--script", sc, "--frames", str(frames),
            "--permissive", "--trace", trace, "--probe-out", probes]
     for pc in DRAWS + (ENTRY, RET, PASS, ITER):
         cmd += ["--probe", hex(pc), "0x6ab4", "0x6ab6"]

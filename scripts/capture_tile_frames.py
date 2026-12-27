@@ -17,6 +17,7 @@ import argparse, json, os, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import capture_frames as cf  # noqa: E402
 import oracle_palette as op  # noqa: E402
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 RESTORE_BUFFER = 0x1571C
 RTS = "4e75"
@@ -132,7 +133,7 @@ def draw_tiles(oracle, seed, records, tmp):
     with open(records_in, "wb") as f:
         f.write(b"".join(records))
     run = subprocess.run(
-        [oracle, "--seed", seed, "--call", "0x121d0", records_in, records_out,
+        [oracle, *LEGACY, "--seed", seed, "--call", "0x121d0", records_in, records_out,
          "--call-window", "0x7596", "0x769e", "--call-window",
          hex(RESTORE_BUFFER), hex(RESTORE_BUFFER + cf.SCREEN_BYTES)],
         stderr=subprocess.PIPE, text=True)
@@ -193,7 +194,7 @@ def capture(oracle, seed, tmp):
         banks = ram[0x7596:0x769E].hex()
         previous = banks
         probe = os.path.join(tmp, name + ".probe")
-        cmd = [oracle, "--seed", path, "--frames", str(max(wanted) + 3),
+        cmd = [oracle, *LEGACY, "--seed", path, "--frames", str(max(wanted) + 3),
                "--trace", os.devnull, "--probe-out", probe,
                "--palette-out", probe + ".pal"]
         for lo, hi in (cf.STATE, cf.SCREENS):

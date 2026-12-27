@@ -21,6 +21,7 @@ Used by p1_hatari.py, drops_hatari.py and powers_hatari.py.  Run those under
 import argparse, json, os, shutil, subprocess, time
 
 import collect
+from oracle_timing import LEGACY, ST
 
 PASS = 0xA4EA
 LO, HI = 0x6A00, 0x7800
@@ -94,13 +95,13 @@ def leaves(v, path=""):
         yield path, v
 
 
-def oracle(exe, seed, script, frames, work):
+def oracle(exe, seed, script, frames, work, timing=ST):
     """(trace rows, [(frame, bytes) per pass])."""
     spath, trace, probe = (os.path.join(work, n) for n in ("o.script", "o.trace", "o.probe"))
     with open(spath, "w") as f:
         f.write(script)
     done = subprocess.run(
-        [exe, "--seed", seed, "--script", spath, "--frames", str(frames), "--trace", trace,
+        [exe, *timing, "--seed", seed, "--script", spath, "--frames", str(frames), "--trace", trace,
          "--probe", hex(PASS), hex(LO), hex(HI), "--probe-out", probe] + ORACLE_ARGS,
         capture_output=True, text=True)
     # A fall ends the match, and the oracle stops at the floppy access.
@@ -327,7 +328,10 @@ def both(replayer, a, name, seed, script, frames, out, fixture=None,
     oracle's trace, its passes and the Hatari runs."""
     work = os.path.join(a.work, name)
     os.makedirs(work, exist_ok=True)
-    rows, passes = oracle(a.oracle, seed, script, frames, work)
+    # A run that stands for a committed recording is made as it was
+    # (reports/main-loop-pacing.md section 7); any other is timed as the ST.
+    rows, passes = oracle(a.oracle, seed, script, frames, work,
+                          LEGACY if fixture else ST)
     if fixture:
         check_fixture(fixture, rows)
     inputs = pass_inputs(rows)[: len(passes)]

@@ -3,7 +3,7 @@
 bd discr-1e1.2.4.4. `rally.ndjson` five rows longer: the opponent claims double
 damage and kills player 1 with it.
 
-    ./oracle/disc-oracle --seed seeds/match_challenge.seed --frames 245 \
+    ./oracle/disc-oracle --timing legacy --seed seeds/match_challenge.seed --frames 245 \
         --autopilot 11 4 10 --trace tests/fixtures/double_damage.ndjson
 
 sha256 `0f6e742861ca9cc279dada0ba9852476989989ff57869d7e00616b577a7fee81`. Its first 240 rows are
@@ -26,3 +26,7 @@ With `--computed-opponent` (player 2 and `$6c5d` computed) all 244 ticks agree;
 with the doubled damage removed, the replay stops at row 242 on
 `players[0].energy`. Longer runs of the same command (to the oracle's stop
 after the match, row 510) also agreed to their last row; not committed, for size.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

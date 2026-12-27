@@ -17,6 +17,7 @@ emulators.
 import hashlib, json, os, subprocess, time
 
 import hatari_replay as hr
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 # run: (patches to the seed, frames)
 RUNS = {"barrier_match": ([(0x6C5D, 31)], 200), "barrier_window": ([], 600)}
@@ -59,7 +60,7 @@ def shown(ram, base):
 
 def oracle_picture(exe, seed, life, work):
     probe = os.path.join(work, "frames.probe")
-    subprocess.run([exe, "--seed", seed, "--frames", "140", "--permissive",
+    subprocess.run([exe, *LEGACY, "--seed", seed, "--frames", "140", "--permissive",
                     "--probe", hex(FRAME), "0x6a00", "0x80000", "--probe-out", probe],
                    check=True, capture_output=True)
     with open(probe) as f:

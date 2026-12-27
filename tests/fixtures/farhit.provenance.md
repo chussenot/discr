@@ -35,7 +35,7 @@ meta["sha256"] = hashlib.sha256(ram).hexdigest(); meta["ram"] = dst
 json.dump(meta, open(dst + ".json", "w"))
 ```
 
-    oracle/disc-oracle --seed far.seed --frames 130 --trace tests/fixtures/farhit.ndjson
+    oracle/disc-oracle --timing legacy --seed far.seed --frames 130 --trace tests/fixtures/farhit.ndjson
 
 ## What it shows
 
@@ -57,3 +57,7 @@ cleared the near copy). It then stopped at frame 115 (`players[0].world_y`, ST
 16, disc-core 15, player 1 in state 18, which no collapse touches) until the
 moves in depth were transcribed (commit b90a6af); the gate stayed at 114 until
 bd discr-1e1.2.1.7.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

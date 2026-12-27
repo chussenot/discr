@@ -4,10 +4,15 @@
  *
  * The machine it emulates is exactly what reports/oracle-scope.md measured the
  * game to need, and nothing else: 1 MB of RAM, a level-4 VBL at $8198, an IKBD
- * ACIA, and write-only stubs for the PSG, palette, screen base and the four
- * MFP timer registers.  Any other hardware access aborts the run, because an
+ * ACIA, MFP Timers A and B, write-only stubs for the PSG, palette and screen
+ * base, and the ST's bus timing (the main loop's pace depends on it).  Any other hardware access aborts the run, because an
  * oracle that quietly returns 0 for a register nobody stubbed is worse than no
  * oracle at all.
+ *
+ * --timing st (default) counts ST cycles.  --timing legacy keeps the CPU time
+ * the oracle had before that (Musashi's counts, no Timer B interrupt), under
+ * which the committed recordings were made: see oracle/README.md.  Every
+ * `legacy` test below is that older behaviour; do not "fix" it.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,6 +33,24 @@
  * Timer A is source 13 -> vector $4d ($134). Higher source number wins. */
 #define ACIA_VECTOR   0x46
 #define TIMERA_VECTOR 0x4d
+#define TIMERB_VECTOR 0x48
+/* ST timing Musashi does not know, measured against Hatari
+ * (reports/main-loop-pacing.md section 7).  Exception entry: the MFP's vector
+ * fetch and the VBL autovector's E-clock sync.  Musashi charges a
+ * user-vectored (MFP) interrupt 4 cycles. */
+#define MFP_EXCEPTION_CYCLES 56
+#define VBL_EXCEPTION_CYCLES 56
+/* The VBL interrupt is raised at cycle 64 of the frame, so the seed, taken at
+ * the handler's first instruction, stands one exception later. */
+#define VBL_AT_CYCLE 64
+#define SEED_CYCLE (VBL_AT_CYCLE + VBL_EXCEPTION_CYCLES)
+/* A 50 Hz frame's picture: 200 lines of 512 cycles from line 63.  Timer B in
+ * event-count mode counts each line at the end of its picture. */
+#define LINE_CYCLES 512
+#define TOP_LINE 63
+#define DISPLAY_LINES 200
+#define LINE_END_CYCLE 404
+#define PICTURE_END_CYCLE 376
 /* ST clocks: MFP 2.4576 MHz, CPU 8.021247 MHz (PAL) */
 #define MFP_HZ 2457600.0
 #define CPU_HZ 8021247.0
@@ -38,24 +61,104 @@ static long dump_pcs = 0;
 static long win_lo = -1, win_hi = -1;
 static long frame_cycles = FRAME_CYCLES_DEFAULT;
 static double cycles_now = 0;
-static int shadow;      /* a Timer B handler is being run on the side */
+static int legacy;      /* --timing legacy */
+static int shadow;      /* legacy: a Timer B handler is being run on the side */
 static long unstubbed = 0;
 
 static uint8_t mfp_tacr, mfp_tbcr, mfp_tadr, mfp_tbdr;
 
 /* ---- interrupt state --------------------------------------------------- */
-static int vbl_pending = 0, acia_pending = 0, tima_pending = 0;
+static int vbl_pending = 0, acia_pending = 0, tima_pending = 0, timb_pending = 0;
 
 static void refresh_irq(void)
 {
-    m68k_set_irq((tima_pending || acia_pending) ? 6 : (vbl_pending ? 4 : 0));
+    m68k_set_irq((tima_pending || timb_pending || acia_pending) ? 6
+                 : (vbl_pending ? 4 : 0));
+}
+
+/* ---- ST bus timing ------------------------------------------------------
+ * The ST's clock is Musashi's cycles plus `st_wait`, what the machine adds.
+ * The MMU gives the 68000 the bus every 4 cycles, so an access that would
+ * start in between waits 2.  Every instruction is closed when the next one (or
+ * an interrupt) begins: its count and its opcode say where its 2-cycle
+ * internal steps fall, and each one that would leave the next bus access off a
+ * boundary costs 2 more.  One at the end of an instruction is left in `phase`,
+ * where an instruction that starts with another takes it up ("pairing"). */
+static double st_wait;        /* added so far */
+static double raw_mark;       /* Musashi's clock when the open instruction began */
+static int phase;             /* 0 or 2: where the open instruction began */
+static int open_ir = -1;      /* its opcode */
+static int io_wait;           /* wait states its register accesses cost */
+static double next_event = 1e300;   /* st_now() at which run_until must act */
+
+static double raw_now(void) { return cycles_now + m68k_cycles_run(); }
+/* The ST clock inside m68k_execute(), and between two calls of it. */
+static double st_now(void) { return raw_now() + st_wait; }
+static double st_idle(void) { return cycles_now + st_wait; }
+
+/* Internal 2-cycle steps before the first bus access (*lead) and between two
+ * accesses (*mid, a count).  Whatever is left of `n` mod 4 trails. */
+static void idle_steps(unsigned ir, int n, int *lead, int *mid)
+{
+    unsigned top = ir >> 12, mode = (ir >> 3) & 7, reg = ir & 7;
+    int idx = mode == 6 || (mode == 7 && reg == 3);      /* (d8,An|PC,Xn) */
+    int ea = idx || mode == 4;                           /* or -(An) */
+    *lead = *mid = 0;
+    if (top == 6 || (ir & 0xf0f8) == 0x50c8) { *lead = n & 2; return; }
+                                                         /* Bcc, BSR, DBcc */
+    if ((ir & 0xff80) == 0x4e80) {                       /* JSR, JMP */
+        if (idx || mode == 5 || (mode == 7 && reg == 0)) *lead = 2;
+        return;
+    }
+    if ((ir & 0xf1c0) == 0x41c0 || ((ir & 0xffc0) == 0x4840 && mode)) {
+        if (idx) { *lead = 2; *mid = 1; }                /* LEA, PEA */
+        return;
+    }
+    if ((ir & 0xfb80) == 0x4880 && mode) { *mid = idx; return; }     /* MOVEM */
+    if (top >= 1 && top <= 3) {                          /* MOVE, MOVEA */
+        if (ea) *lead = 2;
+        if (((ir >> 6) & 7) == 6) { if (mode < 2) *lead = 2; else *mid = 1; }
+        return;
+    }
+    if (!ea) return;
+    if (ir >= 0x4e40 && ir <= 0x4e7f) return;            /* TRAP .. MOVEC */
+    if (top == 0xe && (ir & 0x00c0) != 0x00c0) return;   /* a register shift */
+    if (top == 0 && !(ir & 0x0100)) *mid = 1;            /* #imm comes first */
+    else *lead = 2;
+}
+
+/* Charge the open instruction, whose count ends now. */
+static void st_close(void)
+{
+    double raw = raw_now();
+    if (open_ir >= 0) {
+        int n = (int)(raw - raw_mark), lead, mid, wait = 0;
+        idle_steps((unsigned)open_ir, n, &lead, &mid);
+        if ((phase + lead) & 3) wait = 2;               /* the first access */
+        st_wait += wait + 2 * mid + io_wait;
+        phase = (n - lead - 2 * mid) & 3;               /* what trails */
+    }
+    open_ir = -1;
+    io_wait = 0;
+    raw_mark = raw;
+}
+
+/* Interrupt entry.  `charged` is what Musashi adds for it after the
+ * acknowledge; the ST takes `real`, from a 4-cycle boundary. */
+static void st_exception(int charged, int real)
+{
+    st_close();
+    st_wait += phase + real - charged;
+    phase = 0;
 }
 
 int disc_int_ack(int level)
 {
     if (level == 6) {
-        /* MFP priority is by source number: Timer A (13) outranks ACIA (6). */
+        if (!legacy) st_exception(4, MFP_EXCEPTION_CYCLES);
+        /* MFP priority is by source number: A (13), B (8), ACIA (6). */
         if (tima_pending) { tima_pending = 0; refresh_irq(); return TIMERA_VECTOR; }
+        if (timb_pending) { timb_pending = 0; refresh_irq(); return TIMERB_VECTOR; }
         /* The ACIA does NOT deassert on acknowledge -- it keeps its interrupt
          * up for as long as a byte is waiting in the receive register, and the
          * handler clears it by reading $FFFC02.  Clearing it here instead lost
@@ -65,7 +168,10 @@ int disc_int_ack(int level)
          * on the first press. */
         return ACIA_VECTOR;
     }
-    if (level == 4) { vbl_pending = 0; refresh_irq(); return M68K_INT_ACK_AUTOVECTOR; }
+    if (level == 4) {
+        if (!legacy) st_exception(44, VBL_EXCEPTION_CYCLES);
+        vbl_pending = 0; refresh_irq(); return M68K_INT_ACK_AUTOVECTOR;
+    }
     return M68K_INT_ACK_SPURIOUS;
 }
 
@@ -86,7 +192,38 @@ static void tima_reload(void)
     int cnt = mfp_tadr ? mfp_tadr : 256;
     if (!ps) { tima_period = 0; return; }         /* stopped */
     tima_period = (double)ps * cnt * CPU_HZ / MFP_HZ;
-    tima_deadline = cycles_now + tima_period;
+    /* legacy: from the start of the running timeslice, as it always was. */
+    tima_deadline = (legacy ? cycles_now : st_now()) + tima_period;
+}
+
+/* ---- MFP Timer B -------------------------------------------------------
+ * The match's VBL handler starts it in event-count mode, to interrupt at
+ * display lines 40 and 125, where $8320 and $8362 rewrite the palette.  Only
+ * that mode is emulated. */
+static double timb_deadline = -1;     /* -1: not counting */
+static double frame_origin;           /* st_now() at cycle 0 of frame 0 */
+
+/* The time the `count`-th picture line after `t` ends. */
+static double line_event(double t, int count)
+{
+    double first = frame_origin
+        + (double)(long)((t - frame_origin) / frame_cycles) * frame_cycles
+        + TOP_LINE * LINE_CYCLES + LINE_END_CYCLE;
+    long line = t < first ? 0 : (long)((t - first) / LINE_CYCLES) + 1;
+    if (line > DISPLAY_LINES) line = DISPLAY_LINES;
+    line += count - 1;
+    while (line >= DISPLAY_LINES) { line -= DISPLAY_LINES; first += frame_cycles; }
+    return first + (double)line * LINE_CYCLES;
+}
+
+static void timb_control(uint8_t v)
+{
+    int was = mfp_tbcr & 0x0f;
+    mfp_tbcr = v;
+    if ((v & 0x0f) != 8) { timb_deadline = -1; return; }
+    if (was == 8) return;
+    timb_deadline = line_event(st_now(), mfp_tbdr ? mfp_tbdr : 256);
+    if (timb_deadline < next_event) next_event = timb_deadline;
 }
 
 /* ---- frame boundary detection -------------------------------------------
@@ -177,7 +314,10 @@ static void probe_emit(unsigned pc, unsigned lo, unsigned hi)
 {
     unsigned a;
     int r;
-    fprintf(probe_out, "{\"pc\":%u,\"frame\":%ld,\"regs\":[", pc, cur_frame);
+    /* cyc: the ST clock, from cycle 0 of the seed's frame.  legacy: Musashi's
+     * cycles since the seed. */
+    fprintf(probe_out, "{\"pc\":%u,\"frame\":%ld,\"cyc\":%.0f,\"regs\":[", pc,
+            cur_frame, legacy ? raw_now() : st_now() - frame_origin);
     for (r = 0; r < 16; r++)
         fprintf(probe_out, "%s%u", r ? "," : "",
                 m68k_get_reg(NULL, (m68k_register_t)(M68K_REG_D0 + r)));
@@ -190,6 +330,12 @@ void disc_instr_hook(unsigned int pc)
 {
     int pi;
     if (shadow) return;
+    if (!legacy) {
+        st_close();
+        open_ir = (pc & ADDR_MASK) + 1 < RAM_SIZE
+            ? (ram[pc & ADDR_MASK] << 8) | ram[(pc & ADDR_MASK) + 1] : -1;
+        if (st_now() >= next_event) m68k_end_timeslice();
+    }
     for (pi = 0; pi < probe_n; pi++)
         if ((pc & ADDR_MASK) == probes[pi].pc)
             probe_emit(probes[pi].pc, probes[pi].lo, probes[pi].hi);
@@ -275,30 +421,28 @@ static uint8_t ikbd_pop(void)
     return b;
 }
 
-/* ---- palette and Timer B (--palette-out) -------------------------------
+/* ---- palette (--palette-out) --------------------------------------------
  * The palette registers are write-only to the game, so a run records them
  * only when asked to: --palette-out FILE writes one line per video frame,
  *
  *   {"frame":N,"colours":[16 words as display line 0 shows them],
  *    "changes":[[line,register,value],...]}
  *
- * A match frame has two more bands than the VBL handler writes: Timer B, in
- * event-count mode, interrupts at display lines 40 and 125 and its handlers
- * ($8320, $8362) rewrite the registers.  The oracle does not deliver that
- * interrupt (it would move the main loop's timing, and the handlers touch
- * nothing below $8000 that the game reads).  Instead, with the flag, it runs
- * the handler on the side at the line it would fire: the CPU is saved, the
- * handler executed until its rte, every RAM byte it wrote put back, the CPU
- * restored.  Only its palette writes and its Timer B reprogramming are kept,
- * and no cycle of it is counted.  Without the flag nothing here runs.
+ * A match frame has two more bands than the VBL handler writes: the Timer B
+ * handlers at display lines 40 and 125.  Under st timing they are interrupts
+ * and the line of a write is where the beam stands on the ST clock.
+ *
+ * Under legacy timing that interrupt is not delivered (it would move the main
+ * loop's timing, and the handlers touch nothing below $8000 that the game
+ * reads).  Instead, with the flag, the handler is run on the side at the line
+ * it would fire: the CPU is saved, the handler executed until its rte, every
+ * RAM byte it wrote put back, the CPU restored.  Only its palette writes and
+ * its Timer B reprogramming are kept, and no cycle of it is counted.
  *
  * The registers' value before the first write is taken from the seed: the
  * sixteen words at ($6c4e), the table the last fade ran towards.  */
 #define PAL_BASE        0xff8240u
 #define TIMERB_VEC_ADDR 0x120u
-#define LINE_CYCLES     512
-#define TOP_LINE        63              /* first display line of a PAL frame */
-#define DISPLAY_LINES   200
 #define SHADOW_RETURN   0xffff0u
 #define PAL_CHANGES_MAX 4096
 #define JOURNAL_MAX     4096
@@ -327,11 +471,20 @@ static double now_cycles(void)
     return cycles_now + (running ? m68k_cycles_run() : 0);
 }
 
-/* The display line the beam is on, negative above the picture. */
+
+/* The display line the beam is on, negative above the picture.  st: the first
+ * line a write made now shows on in full or in part, the current one until its
+ * picture ends. */
 static int beam_line(void)
 {
-    if (shadow) return shadow_line;
-    return (int)((now_cycles() - pal_vbl_at) / LINE_CYCLES) - TOP_LINE;
+    double t;
+    if (legacy) {
+        if (shadow) return shadow_line;
+        return (int)((now_cycles() - pal_vbl_at) / LINE_CYCLES) - TOP_LINE;
+    }
+    t = st_now() - frame_origin;
+    t -= (double)(long)(t / frame_cycles) * frame_cycles;
+    return (int)((t + LINE_CYCLES - PICTURE_END_CYCLE) / LINE_CYCLES) - TOP_LINE;
 }
 
 static void pal_write(unsigned int addr, unsigned int val, int size)
@@ -457,8 +610,19 @@ static void io_unstubbed(const char *op, unsigned int addr)
     }
 }
 
+/* Register accesses: the MFP holds the bus 4 cycles more, the ACIA 6, and
+ * the sound chip 4 once an instruction (a movep's bytes included). */
+static void io_wait_states(unsigned int addr)
+{
+    if (legacy) return;
+    if (addr >= 0xfffa00 && addr < 0xfffa40) io_wait += 4;
+    else if (addr >= 0xfffc00 && addr < 0xfffc08) io_wait += 6;
+    else if (addr >= 0xff8800 && addr < 0xff8900 && !io_wait) io_wait = 4;
+}
+
 static unsigned int io_read(unsigned int addr, int size)
 {
+    io_wait_states(addr);
     switch (addr) {
     case 0xfffc00:                       /* IKBD ACIA control/status */
         return (ikbd_empty() ? 0x02 : 0x03) | (ikbd_empty() ? 0 : 0x80);
@@ -480,6 +644,7 @@ static unsigned int io_read(unsigned int addr, int size)
 
 static void io_write(unsigned int addr, unsigned int val, int size)
 {
+    io_wait_states(addr);
     /* PSG (sound), palette, screen base: write-only, no effect on game state.
      * Timer A/B registers must read back what was written. */
     if (addr >= 0xff8800 && addr <= 0xff8807) return;          /* PSG + mirror */
@@ -488,18 +653,26 @@ static void io_write(unsigned int addr, unsigned int val, int size)
         return;
     }
     if (addr == 0xff8201 || addr == 0xff8203) return;          /* screen base */
-    if (pal_out && (addr == 0xfffa1b || addr == 0xfffa21))
+    if (legacy && pal_out && (addr == 0xfffa1b || addr == 0xfffa21))
         raster_write(addr, val);
     if (shadow) return;         /* the rest of the machine does not see it */
     switch (addr) {
     case 0xfffa19: {
         int was = mfp_tacr & 7;
         mfp_tacr = val;
-        if ((val & 7) && !was) tima_reload();      /* start */
+        if ((val & 7) && !was) {                    /* start */
+            tima_reload();
+            /* The running timeslice was sized without it. */
+            if (!legacy && tima_period > 0 && tima_deadline < next_event)
+                next_event = tima_deadline;
+        }
         else if (!(val & 7)) tima_period = 0;      /* stop */
         return;
     }
-    case 0xfffa1b: mfp_tbcr = val; return;
+    case 0xfffa1b:
+        if (legacy) mfp_tbcr = val;
+        else timb_control(val);
+        return;
     case 0xfffa1f: mfp_tadr = val; return;
     case 0xfffa21: mfp_tbdr = val; return;
     default:
@@ -625,7 +798,8 @@ void m68k_write_memory_32(unsigned int address, unsigned int value)
 unsigned int m68k_read_disassembler_16(unsigned int a) { return m68k_read_memory_16(a); }
 unsigned int m68k_read_disassembler_32(unsigned int a) { return m68k_read_memory_32(a); }
 
-/* Run n CPU cycles, breaking the run so Timer A fires on schedule. */
+/* --timing legacy: run n CPU cycles, breaking the run so Timer A fires on
+ * schedule. */
 static void run_cycles(double n)
 {
     while (n > 0) {
@@ -663,6 +837,44 @@ static void run_cycles(double n)
             if (tima_deadline < cycles_now) tima_deadline = cycles_now + tima_period;
         }
         if (raster_at >= 0 && cycles_now >= raster_at) raster_fire();
+    }
+}
+
+/* Run to time `end` on the ST clock, raising what falls due on the way; with
+ * `until_sample`, stop at the VBL handler's entry instead.  The instruction
+ * hook ends a timeslice at next_event, since a slice's length in Musashi
+ * cycles does not say how long it takes. */
+static void run_until(double end, int until_sample)
+{
+    long guard = 0;
+    for (;;) {
+        double t = st_idle(), next = end, d;
+        int chunk;
+        if (stage_at >= 0 && t >= stage_at) {
+            int k;
+            for (k = 0; k < stage_n; k++) ikbd_push(stage_q[k]);
+            stage_n = 0; stage_at = -1;
+        }
+        if (tima_period > 0 && t >= tima_deadline) {
+            tima_pending = 1;
+            refresh_irq();
+            tima_deadline += tima_period;
+            if (tima_deadline < t) tima_deadline = t + tima_period;
+        }
+        if (timb_deadline >= 0 && t >= timb_deadline) {
+            timb_pending = 1;
+            refresh_irq();
+            timb_deadline = line_event(timb_deadline, mfp_tbdr ? mfp_tbdr : 256);
+        }
+        if (until_sample ? sampled || guard++ >= 100000 : t >= end) return;
+        if (stage_at >= 0 && stage_at < next) next = stage_at;
+        if (tima_period > 0 && tima_deadline < next) next = tima_deadline;
+        if (timb_deadline >= 0 && timb_deadline < next) next = timb_deadline;
+        next_event = next;
+        d = next - t;
+        chunk = d > 100000 ? 100000 : d < 1 ? 1 : (int)d;
+        if (until_sample && chunk > 200) chunk = 200;
+        cycles_now += m68k_execute(chunk);
     }
 }
 
@@ -784,7 +996,7 @@ static void apply_events(long frame)
             if (ap_script) fprintf(ap_script, "j %ld %02x 00\n", frame, joy);
             ap_last_joy = joy;
         }
-        stage_at = stage_n ? cycles_now + (ikbd_delay >= 0 ? ikbd_delay
+        stage_at = stage_n ? st_idle() + (ikbd_delay >= 0 ? ikbd_delay
                                            : IKBD_DELAY_DEFAULT) : -1;
         return;
     }
@@ -797,7 +1009,7 @@ static void apply_events(long frame)
             stage_push(evs[i].b ? (evs[i].a & 0x7f) : (evs[i].a | 0x80));
         }
     }
-    stage_at = stage_n ? cycles_now + (ikbd_delay >= 0 ? ikbd_delay
+    stage_at = stage_n ? st_idle() + (ikbd_delay >= 0 ? ikbd_delay
                                        : IKBD_DELAY_DEFAULT) : -1;
 }
 
@@ -1018,6 +1230,7 @@ static int run_calls(unsigned addr, const char *in, const char *outp)
         m68k_set_reg(M68K_REG_SR, 0x2700);
         m68k_set_reg(M68K_REG_A7, sp);
         m68k_set_reg(M68K_REG_PC, addr);
+        next_event = 1e300;
         while ((m68k_get_reg(NULL, M68K_REG_PC) & ADDR_MASK) != CALL_RETURN
                && used < CALL_CYCLES)
             used += m68k_execute(200);
@@ -1098,6 +1311,14 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atol(argv[++i]);
         else if (!strcmp(argv[i], "--trace") && i + 1 < argc) tracef = argv[++i];
         else if (!strcmp(argv[i], "--frame-cycles") && i + 1 < argc) frame_cycles = atol(argv[++i]);
+        else if (!strcmp(argv[i], "--timing") && i + 1 < argc) {
+            const char *t = argv[++i];
+            if (strcmp(t, "st") && strcmp(t, "legacy")) {
+                fprintf(stderr, "--timing takes st or legacy, not %s\n", t);
+                return 2;
+            }
+            legacy = !strcmp(t, "legacy");
+        }
         else if (!strcmp(argv[i], "--ikbd-delay") && i + 1 < argc) ikbd_delay = atol(argv[++i]);
         else if (!strcmp(argv[i], "--autopilot") && i + 3 < argc) {
             ap_on = 1;
@@ -1122,7 +1343,7 @@ int main(int argc, char **argv)
             "          [--disasm ADDR N] [--callers ADDR]\n"
             "          [--call ADDR IN OUT --call-window LO HI]...\n"
             "          [--probe PC LO HI]... --probe-out <out.ndjson>\n"
-            "          [--palette-out <out.ndjson>]\n"
+            "          [--palette-out <out.ndjson>] [--timing st|legacy]\n"
             "          [--permissive] [--debug-regs]\n", argv[0]);
             return 2; }
     }
@@ -1163,6 +1384,7 @@ int main(int argc, char **argv)
     m68k_set_cpu_type(M68K_CPU_TYPE_68000);
     m68k_init();
     m68k_pulse_reset();
+    frame_origin = -SEED_CYCLE;
     for (i = 0; i < 16; i++) {
         long v = json_int(js, REGS[i].n, &found);
         if (!found) { fprintf(stderr, "seed json lacks %s\n", REGS[i].n); return 2; }
@@ -1238,16 +1460,24 @@ int main(int argc, char **argv)
     emit_frame(out, 0);
     apply_events(0);
     for (frame = 1; frame < frames; frame++) {
-        long guard = 0;
-        run_cycles(frame_cycles);
+        if (legacy)     /* the VBL one period after the previous sample point */
+            run_cycles(frame_cycles);
+        else
+            run_until(frame_origin + (double)frame * frame_cycles
+                      + VBL_AT_CYCLE, 0);
         vbl_pending = 1;
         refresh_irq();
         cur_frame = frame;
         sample_armed = 1; sampled = 0;
-        while (!sampled && guard++ < 20000) {
-            running = 1;
-            cycles_now += m68k_execute(200);
-            running = 0;
+        if (legacy) {
+            long guard = 0;
+            while (!sampled && guard++ < 20000) {
+                running = 1;
+                cycles_now += m68k_execute(200);
+                running = 0;
+            }
+        } else {
+            run_until(1e300, 1);
         }
         if (!sampled) {
             fprintf(stderr, "frame %ld: never reached $%x after the VBL; "

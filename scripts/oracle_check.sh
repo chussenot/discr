@@ -10,7 +10,7 @@ FRAMES=${FRAMES:-400}
 
 echo "== determinism: same seed + script twice must be byte-identical"
 for i in 1 2; do
-  ./oracle/disc-oracle --seed "$SEED" --script tmp/idle.script \
+  ./oracle/disc-oracle --timing st --seed "$SEED" --script tmp/idle.script \
       --frames "$FRAMES" --window 0x6a00 0x76c0 --trace "tmp/det$i.ndjson"
 done
 if cmp -s tmp/det1.ndjson tmp/det2.ndjson; then

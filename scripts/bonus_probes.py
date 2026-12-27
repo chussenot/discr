@@ -25,6 +25,7 @@ test is otherwise untouched.
 import argparse, hashlib, json, os, re, struct, subprocess, tempfile
 
 from match_probes import RTS, TRAMP, call, jsr, write
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 STATE = (0x6A00, 0x7800)          # globals, players, discs, tiles, debris
 TWIN = (TRAMP, TRAMP + 0x200)     # trampoline, and its result word at +$100
@@ -395,7 +396,7 @@ def release_records(a, ram):
             seed, probes = os.path.join(tmp, "p.seed"), os.path.join(tmp, "p")
             open(seed, "wb").write(m)
             json.dump(dict(meta, sha256=hashlib.sha256(m).hexdigest()), open(seed + ".json", "w"))
-            cmd = [a.oracle, "--seed", seed, "--frames", "6000", "--permissive",
+            cmd = [a.oracle, *LEGACY, "--seed", seed, "--frames", "6000", "--permissive",
                    "--trace", os.devnull, "--watch", "0x6e16", "0x6e18",
                    "--probe-out", probes]
             for pc in (0xA298, 0x9FA6):
@@ -415,7 +416,7 @@ FIRST, LAST = 390, 590
 def window(a, trace_path, state_path):
     with tempfile.TemporaryDirectory() as tmp:
         t, p = os.path.join(tmp, "t"), os.path.join(tmp, "p")
-        cmd = [a.oracle, "--seed", a.seed, "--frames", str(LAST + 1), "--trace", t,
+        cmd = [a.oracle, *LEGACY, "--seed", a.seed, "--frames", str(LAST + 1), "--trace", t,
                "--permissive", "--probe-out", p]
         for pc in (0x9C52, 0x9BBA, 0x9C2C):
             cmd += ["--probe", hex(pc), "0x6e16", "0x6e3c"]

@@ -6,7 +6,7 @@ in a running CHALLENGE match. **Oracle**, then confirmed on Hatari
 about 1,400 searched runs player 1's autopilot never claimed one.
 
     python3 scripts/power_runs.py --seed seeds/match_challenge.seed \
-        --oracle oracle/disc-oracle --seeds seeds/powers --out tests/fixtures
+        --oracle oracle/disc-oracle --timing legacy --seeds seeds/powers --out tests/fixtures
 
 Seed: `seeds/match_challenge.seed`, sha256
 `e0132ceb5b8d9273f21ce7f1cf00867c01ba3885f3a46206323cfb045633cbdf`.
@@ -42,3 +42,7 @@ which neither patch touches.
 
 Gated in `mise.toml` with `--computed-opponent` (player 2 and `$6c5d`
 computed): 200, 400 and 200 ticks, every row.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

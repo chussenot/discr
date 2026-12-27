@@ -5,7 +5,7 @@ again at `"f":0`), made for the exits the two long matches miss. Seed as in
 `match_p2.provenance.md`. `match_p2_exits.script` holds the five scripts, each
 under a `# run N: --frames M` line; for each part, save its script and run
 
-    ./oracle/disc-oracle --seed seeds/match_challenge.seed \
+    ./oracle/disc-oracle --timing legacy --seed seeds/match_challenge.seed \
         --script part.script --frames M --trace full.ndjson
     scripts/thin_p2_trace.py full.ndjson part.ndjson
 
@@ -24,3 +24,7 @@ letting go of the left shield.
 
 Re-recorded with the `h` column (`$6d9a`, the opponent's held power; bd
 discr-1e1.1.1.11): every other column is byte for byte as before.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

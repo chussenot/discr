@@ -30,6 +30,7 @@ import argparse, json, os, random, struct, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from match_probes import (CHAIN, DRAW_FLOORS, Ram, RTS, TRAMP, call, fighter,  # noqa: E402
                           jsr, write)
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 STATE = (0x6A00, 0x7AC0)        # globals, players, discs, tiles, records
 OPPONENTS = 0x77DE              # 15 records of 32 bytes, EAGLE first
@@ -479,7 +480,7 @@ PROBES = (  # name, pc, window
 def training_run(a, script_path, path):
     with tempfile.TemporaryDirectory() as tmp:
         trace, probes = os.path.join(tmp, "t"), os.path.join(tmp, "p")
-        cmd = [a.oracle, "--seed", a.training_seed, "--script", script_path,
+        cmd = [a.oracle, *LEGACY, "--seed", a.training_seed, "--script", script_path,
                "--frames", str(RUN_FRAMES), "--permissive", "--trace", trace,
                "--watch", "0x6d14", "0x6d16", "--probe-out", probes]
         for _, pc, (lo, hi) in PROBES:

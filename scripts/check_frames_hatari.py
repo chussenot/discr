@@ -22,6 +22,7 @@ import argparse, json, os, shutil, struct, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import capture_frames as cf
 import collect
+from oracle_timing import ST  # reports/main-loop-pacing.md section 7
 
 # Where Hatari (--zoom 1, no status bar) puts the 320x200 picture, doubled.
 LEFT, TOP = 96, 58
@@ -121,7 +122,7 @@ def memory_check(h, state, oracle, w, failures):
         json.dump(meta, f)
 
     probe = os.path.join(w, "oracle.probe")
-    subprocess.run([oracle, "--seed", seed, "--frames", str(max(OFFSETS) + 8),
+    subprocess.run([oracle, *ST, "--seed", seed, "--frames", str(max(OFFSETS) + 8),
                     "--trace", os.devnull, "--probe-out", probe,
                     "--probe", "0x9700", "0x0", "0x80000"], check=True)
     hits = {}

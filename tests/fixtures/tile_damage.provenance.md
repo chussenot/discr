@@ -4,7 +4,7 @@
 and destroys tiles, so `tile::damage` is exercised by trace comparison instead
 of only by unit tests.
 
-    ./oracle/disc-oracle --seed seeds/diff.seed \
+    ./oracle/disc-oracle --timing legacy --seed seeds/diff.seed \
         --script tmp/idle.script --frames 215 --trace <out>
 
 * **Seed**: `seeds/diff.seed`, sha256 `4dee348993853659...`, captured at
@@ -91,3 +91,7 @@ sha256 `4dee3489...`) is not on disk any more, and `seeds/MANIFEST.md` cannot
 rebuild it (a new capture does not give the same bytes). The committed
 recording is used as it is; the command above does not reproduce it byte for
 byte.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

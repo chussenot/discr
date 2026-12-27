@@ -22,6 +22,7 @@ import capture_effect_frames as fx
 import capture_effect_runs as runs
 import depth_probes
 import edge_probes
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 FIXTURES = os.path.join(cf.ROOT, "tests", "fixtures")
 
@@ -96,7 +97,7 @@ def record(oracle, base, name, pokes, script, frames, tmp):
         f.write("".join("j %d %02x %02x\n" % line for line in script))
     out, traced = (os.path.join(tmp, name + e) for e in (".probe", ".trace"))
     done = subprocess.run(
-        [oracle, "--seed", seed, "--script", path, "--frames", str(frames),
+        [oracle, *LEGACY, "--seed", seed, "--script", path, "--frames", str(frames),
          "--trace", traced, "--probe-out", out, "--probe", hex(cf.PRESENT_PC),
          hex(fx.PLAYERS[0]), hex(fx.PLAYERS[1])],
         stderr=subprocess.PIPE, text=True)

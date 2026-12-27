@@ -13,6 +13,7 @@ import argparse, json, os, subprocess, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import capture_frames as cf
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 FRAMES = 3000
 
@@ -23,7 +24,7 @@ def run(oracle, seed, name, tmp):
         f.write("".join(line + "\n" for line in cf.SCRIPTS[name]))
     out = os.path.join(tmp, name + ".probe")
     done = subprocess.run(
-        [oracle, "--seed", seed, "--script", script, "--frames", str(FRAMES),
+        [oracle, *LEGACY, "--seed", seed, "--script", script, "--frames", str(FRAMES),
          "--trace", os.devnull, "--probe-out", out,
          "--probe", "0x9700", "0x156fc", "0x1571c",
          "--probe", "0x9700", "0x6c4a", "0x6c56"],

@@ -22,6 +22,7 @@ last side ($6ca8) to the right: the input stops after it, and stage 2 opens
 with up and fire before any walk, which throws by that side.
 """
 import argparse, json, os, random, subprocess, tempfile
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 # (stage from 0, seed of the input script)
 STAGES = ((0, 2680), (1, 64), (2, 2680))
@@ -111,7 +112,7 @@ def main():
                         f.write("j %d 81 00\nj %d 00 00\n" % (t, t + 8))
                 else:
                     f.write(script(k))
-            subprocess.run([a.oracle, "--seed", a.seed, "--script", sp,
+            subprocess.run([a.oracle, *LEGACY, "--seed", a.seed, "--script", sp,
                             "--frames", str(FRAMES), "--permissive", "--trace", tp,
                             "--probe", "0x8198", hex(PLAN[0]), hex(PLAN[1]),
                             "--probe-out", pp], check=True,

@@ -31,6 +31,7 @@ import capture_frames as cf
 import loriciel_depack as ld
 import oracle_palette as op
 from capture_tile_frames import RTS, poked
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 PLAYERS = (0x6CA0, 0x6D90)
 OBJECTS = (0x6E00, 0x7340)
@@ -274,7 +275,7 @@ def redrawn(oracle, path, tmp):
     out = os.path.join(tmp, "draw.out")
     with open(out + ".in", "wb") as f:
         f.write(record)
-    cmd = [oracle, "--seed", stopped, "--call", "0x121d0", out + ".in", out]
+    cmd = [oracle, *LEGACY, "--seed", stopped, "--call", "0x121d0", out + ".in", out]
     for lo, hi in (BANKS, RESTORE, MASK):
         cmd += ["--call-window", hex(lo), hex(hi)]
     run_ = subprocess.run(cmd, stderr=subprocess.PIPE, text=True)
@@ -316,7 +317,7 @@ def run(oracle, seed, name, script, frames, tmp):
     with open(path, "w") as f:
         f.write("".join(line + "\n" for line in script))
     out = os.path.join(tmp, name + ".probe")
-    cmd = [oracle, "--seed", seed, "--script", path, "--frames",
+    cmd = [oracle, *LEGACY, "--seed", seed, "--script", path, "--frames",
            str(frames + 4), "--trace", os.devnull, "--probe-out", out,
            "--palette-out", out + ".pal"]
     for pc, lo, hi in ((PASS_PC,) + PASS, (PROJECT_PC,) + DISCS,

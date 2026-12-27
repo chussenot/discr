@@ -14,7 +14,7 @@ the seed, nothing poked.
         '56 00' '62 05' '68 00' '74 0a' '80 00' '86 04' '112 00' '118 08' \
         '152 00' '166 01' '170 02' '176 00' '184 81' '190 00' '196 01' \
         '199 81' '204 00' > p1_depth.script
-    ./oracle/disc-oracle --seed seeds/match_challenge.seed \
+    ./oracle/disc-oracle --timing legacy --seed seeds/match_challenge.seed \
         --script p1_depth.script --frames 212 \
         --trace tests/fixtures/p1_depth.ndjson
 
@@ -55,3 +55,7 @@ row, cell, cursor, X delta and hit box on every frame. Player 2, the discs and
 the tiles are copied from the trace, so `tracecheck` alone stops at frame 26 of
 `p1_depth.ndjson` on player 2. A disc late in that file carries steering hook
 `$a88a`, which the crate lacks; the test drops it.
+
+The oracle commands above pass `--timing legacy`: the timing this recording was
+made under (`reports/main-loop-pacing.md` §7). Its game rules are the
+original's; its schedule of long iterations is not a real ST's.

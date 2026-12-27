@@ -31,6 +31,7 @@ sys.dont_write_bytecode = True
 import capture_frames as cf
 import oracle_palette as op
 from capture_tile_frames import poked
+from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
 
 RTS = "4e75"
 # $aa98 draws a disc, $12438 the mid-court barrier; $ab98, $ab42, $ab64 and
@@ -100,7 +101,7 @@ def run(oracle, seed, name, frames, script, probes, tmp, palettes=None):
     with open(path, "w") as f:
         f.write("".join(line + "\n" for line in script))
     out = os.path.join(tmp, name + ".probe")
-    cmd = [oracle, "--seed", seed, "--script", path, "--frames",
+    cmd = [oracle, *LEGACY, "--seed", seed, "--script", path, "--frames",
            str(frames + 4), "--trace", os.devnull, "--probe-out", out]
     for pc, (lo, hi) in probes:
         cmd += ["--probe", hex(pc), hex(lo), hex(hi)]
