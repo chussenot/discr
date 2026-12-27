@@ -684,3 +684,90 @@ fn player_one_holds_its_walk_cell_beside_the_edge() {
     }
     assert_eq!(frames.len(), 169);
 }
+
+/// Replay `name` with player 1 under test, up to and excluding `end`: player 2,
+/// the discs and the tiles are copied from the trace after each tick. Returns
+/// the last pair (the original's row, disc-core's state) for further checks.
+fn replay_player_one(name: &str, end: usize) -> (Vec<Frame>, GameState) {
+    let text = std::fs::read_to_string(fixture(name)).expect(name);
+    let mut frames: Vec<Frame> = text
+        .lines()
+        .map(|l| serde_json::from_str(l).expect(name))
+        .collect();
+    // Late in `p1_depth.ndjson` a disc carries steering hook `$a88a`, which
+    // this crate does not have. The discs are copied, not under test.
+    for disc in frames.iter_mut().flat_map(|f| &mut f.disc) {
+        disc.hook = disc.hook.filter(|&h| h != 0xa88a);
+    }
+    let first = &frames[0];
+    let mut state = first.seed();
+    state.players[0].anim_hold = frames
+        .iter()
+        .take_while(|f| f.player[0].anim == first.player[0].anim)
+        .count() as u16;
+    let (mut prev_joy, mut prev_ai) = (first.joy_6c58, first.ai_6da1);
+
+    for expected in &frames[1..end] {
+        state.tick_frame(
+            &expected.passes(prev_joy, prev_ai),
+            usize::from(expected.outer),
+        );
+        let (w, g) = (&expected.player[0], &state.players[0]);
+        assert_eq!(
+            (
+                g.state_index,
+                g.facing,
+                g.world_x,
+                g.world_y,
+                g.grid_cell,
+                g.anim_cursor,
+                g.x_delta,
+                g.hit_box
+            ),
+            (
+                w.state, w.facing, w.x, w.y, w.cell, w.anim, w.x_delta, w.hit_box
+            ),
+            "{name} frame {}: player 1 (state, facing, x, y, cell, cursor, x delta, hit box)",
+            expected.frame
+        );
+
+        let truth = expected.seed();
+        state.players[1] = truth.players[1];
+        state.discs = truth.discs;
+        state.tiles = truth.tiles;
+        state.tiles_far = truth.tiles_far;
+        (prev_joy, prev_ai) = expected.last_bytes(prev_joy, prev_ai);
+    }
+    (frames, state)
+}
+
+/// Depth movement, the four diagonals, both long walks, and fire while idle and
+/// while moving (`p1_depth.provenance.md`): player 1 equals the original on
+/// every frame.
+#[test]
+fn player_one_moves_in_depth_as_the_original_does() {
+    let (frames, _) = replay_player_one("p1_depth.ndjson", 212);
+    assert_eq!(frames.len(), 212);
+}
+
+/// The row limits. On its last row each recording enters state 24 or 25, which
+/// this crate does not have; everything before matches, and on that frame the
+/// position still does.
+#[test]
+fn player_one_stops_at_the_depth_limits() {
+    for (name, rows, state_there) in [
+        ("p1_depth_up.ndjson", 16, 24),
+        ("p1_depth_down.ndjson", 25, 25),
+    ] {
+        let (frames, mut state) = replay_player_one(name, rows - 1);
+        assert_eq!(frames.len(), rows, "{name}");
+        let (prev, last) = (&frames[rows - 2], &frames[rows - 1]);
+        state.tick_frame(
+            &last.passes(prev.joy_6c58, prev.ai_6da1),
+            usize::from(last.outer),
+        );
+        let (w, g) = (&last.player[0], &state.players[0]);
+        assert_eq!(w.state, state_there, "{name}: the recording's own state");
+        assert_eq!((g.world_x, g.world_y), (w.x, w.y), "{name}");
+    }
+}

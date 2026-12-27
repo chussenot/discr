@@ -102,19 +102,20 @@ pub const STATE_STRUCK_UP: u8 = 0x0c;
 /// ST state 23: out of energy (`$10a72`). Terminal -- nothing leaves it.
 pub const STATE_DEAD: u8 = 0x17;
 
-/// ST state 5: player 2 holding UP from a standing start (`$b550`, dispatched
-/// from idle at `$aca6`). Player 1's own state 5 (`$fb6e`) is a different,
-/// undecoded mechanism (Part 12's tier-1 list) -- this constant and
-/// [`STATE_DOWN`] are player 2's own two, decoded in discr-rxx.2 only far
-/// enough to keep its animation correct: the floor clamp and the further
-/// transition into states 24/25 are not modelled (`// UNKNOWN: see bd
-/// discr-75o`), the same shape as the racket path elsewhere in this file.
+/// ST state 5: holding UP from a standing start, moving away from the near
+/// side of the arena in rows (`$fb6e` for player 1, `$b550` for player 2,
+/// which this crate only animates).
 pub const STATE_UP: u8 = 5;
 
-/// ST state 6: player 2 holding DOWN from a standing start (`$b7f6`,
-/// dispatched from idle at `$acc4`). See [`STATE_UP`]'s doc -- same shape,
-/// same scope.
+/// ST state 6: holding DOWN from a standing start (`$fe32` for player 1,
+/// `$b7f6` for player 2). See [`STATE_UP`].
 pub const STATE_DOWN: u8 = 6;
+
+/// The lowest row state 6 moves player 1 to. ST `$fe7a cmpi.w #$2`.
+pub const DEPTH_ROW_MIN: i16 = 2;
+
+/// The highest row state 5 moves player 1 to. ST `$fbb6 cmpi.w #$19`.
+pub const DEPTH_ROW_MAX: i16 = 0x19;
 
 /// The value [`Player::anim_shown`] takes on entering a sequence.
 ///
@@ -414,6 +415,62 @@ const FRAMES_P1_WALK_LEFT: [Frame; 6] = [
 
 // ANIM_P2_IDLE ($468c): frame blocks at $30e2, $30cc, $30b6, $30cc, $30e2,
 // $30cc, $30b6, $30cc, $30e2, $30f8, $310e, $30f8, $30e2, $30f8, $310e, $30f8.
+// ANIM_P1_UP ($2b0e): state 5. The hit boxes equal `ANIM_P2_UP`'s.
+const FRAMES_P1_UP: [Frame; 6] = [
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 5, -20, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 5, -20, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 5, -20, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 5, -20, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 5, -20, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 5, -20, 18],
+    },
+];
+
+// ANIM_P1_DOWN ($2b86): state 6. The frame blocks of `ANIM_P1_UP`, reversed.
+const FRAMES_P1_DOWN: [Frame; 6] = [
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 5, -20, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 5, -20, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 5, -20, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 5, -20, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 5, -20, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 5, -20, 18],
+    },
+];
+
 const FRAMES_P2_IDLE: [Frame; 16] = [
     Frame {
         x_delta: 0,
@@ -966,6 +1023,10 @@ anims! {
     ANIM_P1_TURN_RIGHT = 0x2f74, [4], FRAMES_P1_TURN_RIGHT,
         "ST `$2f74`, loaded at `$f2ce` and `$f9da`: player 1 turning into or \
          out of a right walk. [`ANIM_TURN`] (`$2f7e`) is the left one.";
+    ANIM_P1_UP        = 0x2b0e, [4, 4, 4, 4, 4, 4], FRAMES_P1_UP,
+        "ST `$2b0e`, loaded at `$f22a`: player 1 holding UP (state 5).";
+    ANIM_P1_DOWN      = 0x2b86, [4, 4, 4, 4, 4, 4], FRAMES_P1_DOWN,
+        "ST `$2b86`, loaded at `$f248`: player 1 holding DOWN (state 6).";
     ANIM_P2_IDLE      = 0x468c, [6, 6, 6, 6, 48, 6, 6, 6, 48, 6, 6, 6, 48, 6, 6, 6], FRAMES_P2_IDLE,
         "ST `$468c`: player 2 standing -- the same shape as player 1's.";
     ANIM_INTERCEPT    = 0x4612, [6, 6, 6, 6], FRAMES_INTERCEPT,
@@ -1082,6 +1143,16 @@ pub const fn walk_anim(who: PlayerId, dir: u8) -> Option<Anim> {
         (PlayerId::Two, FACING_LEFT) => Some(ANIM_P2_WALK_LEFT),
         (PlayerId::Two, FACING_RIGHT) => Some(ANIM_P2_WALK_RIGHT),
         _ => None,
+    }
+}
+
+/// The sequence state 5 or 6 loads, per player.
+const fn vertical_anim(who: PlayerId, state: u8) -> Anim {
+    match who {
+        PlayerId::One if state == STATE_UP => ANIM_P1_UP,
+        PlayerId::One => ANIM_P1_DOWN,
+        PlayerId::Two if state == STATE_UP => ANIM_P2_UP,
+        PlayerId::Two => ANIM_P2_DOWN,
     }
 }
 
@@ -1341,11 +1412,11 @@ fn enter_turn(player: &mut Player, who: PlayerId, dir: u8) {
 /// State 0, the idle path inlined in `$f104` rather than reached through the
 /// jump table -- entry 0 of `$10e2c` is a null pointer.
 ///
-/// Only the two walk directions are modelled. Up (`$f222` -> state 5), down
-/// (`$f240`), fire (`$f21e bmi` -> `$f306`) and the `$6cac`/`$6cad` paths that
-/// reach state 26 all lead into handlers whose behaviour is unrecovered, so
-/// this leaves `state_index` alone for them rather than entering a state it
-/// cannot then run. `// UNKNOWN: see bd discr-75o`.
+/// Up (`$f222` -> state 5), down (`$f240` -> state 6) and the two walks are
+/// modelled. Player 1's fire (`$f21e bmi` -> `$f306`: throws and the shield)
+/// and the `$6cac`/`$6cad` paths that reach state 26 are not, so this leaves
+/// `state_index` alone for them rather than entering a state it cannot then
+/// run. `// UNKNOWN: see bd discr-75o`.
 /// The idle path's own share of the shared tail: run it, and if the idle
 /// sequence itself just ran out (`golden.ndjson`/`tile_damage.ndjson` both
 /// wrap `ANIM_P1_IDLE`'s 16 cells back to cell 0 -- `tile_damage` frame 157
@@ -1391,29 +1462,32 @@ fn idle(player: &mut Player, who: PlayerId, input: Input, own_bank: &[Tile; TILE
         return;
     }
 
-    // $ad82 onward for player 2: fire with a direction chooses a throw. Player
-    // 1's idle path takes a different branch at `$f21e bmi $f306`, which is not
-    // decoded. // UNKNOWN: see bd discr-b6x.
-    if input.fire_held && who == PlayerId::Two {
-        p2_throw_choice(player, input, own_bank);
+    // $ad82 onward for player 2: fire with a direction chooses a throw.
+    // Player 1's `$f21e bmi $f306` never falls back to the walks or the depth
+    // moves: with no disc to throw and DOWN clear, `$f306` only runs the tail.
+    // Its throws and its shield are not implemented, so they run the tail too.
+    if input.fire_held {
+        if who == PlayerId::Two {
+            p2_throw_choice(player, input, own_bank);
+        } else {
+            idle_tick(player, who);
+        }
         return;
     }
 
-    // $ac9e / $acbc: player 2 checks UP then DOWN next, ahead of the two
-    // walks -- both direct dispatches, no turn transient. Player 1's own UP
-    // (`$f222`) and DOWN (`$f240`) go to undecoded handlers (`// UNKNOWN: see
-    // bd discr-75o`), so this stays player-2-only.
-    if who == PlayerId::Two && input.dir.has(DirBits::UP) {
-        player.state_index = STATE_UP;
-        enter_anim(player, ANIM_P2_UP);
-        // $acba: bra $ac40 -- the tail runs on the entering tick too.
-        anim_tick(player);
-        return;
-    }
-    if who == PlayerId::Two && input.dir.has(DirBits::DOWN) {
-        player.state_index = STATE_DOWN;
-        enter_anim(player, ANIM_P2_DOWN);
-        // $acd8: bra $ac40, same shape as the UP arm above.
+    // $f222 / $f240 (player 1) and $ac9e / $acbc (player 2): UP then DOWN,
+    // ahead of the two walks -- both direct dispatches, no turn transient, and
+    // the tail runs on the entering tick (`$f23e`, `$f25c`, `$acba`, `$acd8`).
+    let vertical = if input.dir.has(DirBits::UP) {
+        Some(STATE_UP)
+    } else if input.dir.has(DirBits::DOWN) {
+        Some(STATE_DOWN)
+    } else {
+        None
+    };
+    if let Some(state) = vertical {
+        player.state_index = state;
+        enter_anim(player, vertical_anim(who, state));
         anim_tick(player);
         return;
     }
@@ -1423,8 +1497,7 @@ fn idle(player: &mut Player, who: PlayerId, input: Input, own_bank: &[Tile; TILE
     } else if input.dir == DirBits::RIGHT {
         STATE_WALK_RIGHT
     } else {
-        // Up, down, fire and every combination: unmodelled, so control falls
-        // through to the tail exactly as the "nothing pressed" case above.
+        // Left and right together, which a joystick cannot send.
         idle_tick(player, who);
         return;
     };
@@ -1521,30 +1594,39 @@ fn slide_left(player: &mut Player, who: PlayerId) {
     run_out(player, who);
 }
 
-/// States 5 (UP) and 6 (DOWN), player 2 holding a vertical direction from a
-/// standing start. ST `$b550`/`$b7f6`:
+/// States 5 (UP) and 6 (DOWN): holding a vertical direction. ST `$fb6e` /
+/// `$fe32` for player 1:
 ///
 /// ```text
-/// $b57c  btst #0,(a0) ; bne $b594   ; still held -> the floor/ceiling clamp,
-///                                   ; the diagonal horizontal slide, and the
-///                                   ; further transition into states 24/25
-///                                   ; ($b5a8/$b84e) -- not modelled here,
-///                                   ; the same shape as the racket path
-///                                   ; elsewhere in this file. UNKNOWN: bd
-///                                   ; discr-75o.
-/// $b57e  lea $468c,a1 ; ... ; $6d2e = 0 ; rts  ; released -> straight to
-///                                   ; idle, ending in `rts` (not `bra
-///                                   ; $ac40`) -- a plain re-load with no
-///                                   ; second tick, the same "stale copy"
-///                                   ; shape as `struck_down`'s ending.
+/// $fb74  btst #7,(a0) ; beq $fb94   ; no fire
+/// $fb7c  btst #1,(a0) ; bne $f306   ; fire and DOWN: the shield
+/// $fb84  $6d0a != $6d0c ; bne $f306 ; fire with the counters apart: a throw
+/// $fb90  bclr #7,(a0)               ; otherwise the press is eaten
+/// $fb94  btst #0,(a0) ; bne $fbb2
+/// $fb9c  lea $2c78 ; $6cae = 0 ; rts ; released -> idle, no tail
+/// $fbb2  addq.w #1,$6ca6            ; one row per frame (state 6: subq)
+/// $fbb6  cmpi.w #$19,$6ca6 ; ble    ; past row 25 (state 6: below 2):
+/// $fbc0  clamp ; $6cae = 24         ; (25) no sideways step that frame
+/// $fbde  btst #3 / #2               ; one unit right or left, X in 8..152
 /// ```
 ///
-/// Player 1's own state 5 (`$fb6e`) is a different, undecoded mechanism
-/// (Part 12's tier-1 list), and player 1 has no state 6 at all -- so this is
-/// player-2-only, and every other player 1 path through here is the
-/// existing opaque pass-through.
+/// Player 1's limits are only partly the original's. **Not implemented:** at
+/// the row limit the ST enters state 24 or 25, at the X limit state 14 or 13,
+/// and next to a hole 24, 29 or 30. All of those are the falling and gap-jump
+/// states; here the player is held at the limit and stays in 5 or 6. The hole
+/// cases are not tested at all. The `bclr` is the input latch, which this
+/// function does not own.
+///
+/// Player 2's copy only keeps the animation right: it does not move the player.
+/// `// UNKNOWN: see bd discr-75o`.
 fn vertical(player: &mut Player, who: PlayerId, input: Input, down: bool) {
-    if who != PlayerId::Two {
+    // $fb74-$fb8c: `$f306`. Neither the shield nor the throws are implemented,
+    // so only the tail runs. A surplus counter does the same on the ST.
+    if who == PlayerId::One
+        && input.fire_held
+        && (input.dir.has(DirBits::DOWN) || player.discs_out != player.disc_cap)
+    {
+        anim_tick(player);
         return;
     }
     let held = if down { DirBits::DOWN } else { DirBits::UP };
@@ -1553,7 +1635,32 @@ fn vertical(player: &mut Player, who: PlayerId, input: Input, down: bool) {
         enter_anim(player, idle_anim(who));
         return;
     }
-    anim_tick(player);
+    if who == PlayerId::One {
+        depth_step(player, input.dir, down);
+        // The tail's own `$f202` fallback: a spent sequence lands on idle. No
+        // move on the ST lasts long enough to get there (24 frames against at
+        // most 23 rows), but a player held on a limit row does.
+        run_out(player, who);
+    } else {
+        anim_tick(player);
+    }
+}
+
+/// One frame of player 1's movement in states 5 and 6. ST `$fbb2`-`$fcf8` and
+/// `$fe76`-`$ffbc`.
+fn depth_step(player: &mut Player, dir: DirBits, down: bool) {
+    let row = player.world_y + if down { -1 } else { 1 };
+    player.world_y = row.clamp(DEPTH_ROW_MIN, DEPTH_ROW_MAX);
+    // $fbc0 / $fe84: the clamping frame leaves before the sideways step.
+    if player.world_y == row {
+        if dir.has(DirBits::RIGHT) {
+            player.world_x = (player.world_x + 1).min(WALK_X_MAX);
+        } else if dir.has(DirBits::LEFT) {
+            player.world_x = (player.world_x - 1).max(WALK_X_MIN);
+        }
+    }
+    // $10f16 rewrites $6cb0 from the position every frame.
+    player.grid_cell = grid_cell(player.world_x, player.world_y);
 }
 
 /// State 11, knocked down. ST `$10554` for player 1, `$be54` for player 2.
@@ -2780,10 +2887,7 @@ fn step_inner(
         // hook, then state 31's unconditional round-reset) this crate has no
         // event for. Inventing one would be exactly the guess the house
         // rules forbid; see bd discr-75o.
-        // State 5 is two different mechanisms sharing one number: player 1's
-        // own `$fb6e` (Up from idle, rising -> 24 at the $19 (25) clamp) is
-        // still opaque, but player 2's `$b550` is decoded far enough to keep
-        // its animation right (discr-rxx.2) -- see [`vertical`].
+        // Depth movement. Player 2's half only animates -- see [`vertical`].
         STATE_UP => vertical(player, who, input, false),
         STATE_DOWN => vertical(player, who, input, true),
         14 => {} // $106b2: Right+Fire windup. -> 31 when it completes.
@@ -3007,8 +3111,8 @@ mod tests {
         // modelled them. What is left changes exactly one field: every
         // handler stamps $6ca9 with its own index as its first instruction,
         // modelled or not -- with 17 the single exception, a four-byte stub
-        // that stamps nothing.
-        for state in [5, 14, 16, 24, 31] {
+        // that stamps nothing. 5 left the list with depth movement.
+        for state in [14, 16, 24, 31] {
             let before = walking(state, 117);
             let mut p = before;
             run(&mut p, press(DirBits::LEFT), &FLOOR);

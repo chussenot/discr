@@ -2822,7 +2822,7 @@ the jumping player briefly vulnerable.
 
 | state | address | semantics | status |
 |---|---|---|---|
-| 5 | `$fb6e` | rise on Up; `world_y += 1`/frame, clamp 25 -> state 24; fire (+availability) or fire+Down bail to the undecoded `$f306`; Left/Right bail to the undecoded `$aae8` parabola calc | decoded, not implemented |
+| 5 | `$fb6e` | rise on Up; `world_y += 1`/frame, clamp 25 -> state 24; fire (+availability) or fire+Down bail to the undecoded `$f306`; at X 8 or 152 -> state 13 / 14 | implemented up to the limits (player-one-offense 1) |
 | 11 | `$10554` | knocked down, sinks one row per animation cell, floor at `world_y` 2 | decoded + implemented (Part 10b/11i) |
 | 14 | `$106b2` | Right+Fire windup; on completion, Right still held -> `world_x += 2`, sound cue, -> state 31 with the `$1334a` hook installed; else -> idle | decoded, not implemented |
 | 19 | `$108f4` | player 1's third catch/commit state; gate on `anim_cursor` + fire + !Down + a disc available; commits `world_x += 6` -> state 16 | decoded + implemented (this part) |
@@ -3849,3 +3849,22 @@ palette bands: lines 0-39 (colours 4-7 and 12-15 are `$0752`, set by `$8198`),
 40-124 (the table at `$156FC`, colour 15 from `$6c54`, set by `$8320`) and
 125-199 (colour 15 from `$1571a`, set by `$8362`). Checked against Hatari: see
 `tests/fixtures/frames.provenance.md`.
+
+## Player 1's depth movement, measured (player-one-offense 1)
+
+States 5 (`$fb6e`) and 6 (`$fe32`), recorded in
+`tests/fixtures/p1_depth.ndjson`. One row a frame; left or right adds one unit
+of X; release loads idle with no tail pass. Sequences `$2b0e` and `$2b86`, six
+cells of 4, the same frame blocks in opposite order. Past row 25 / below row 2
+the state becomes 24 (`$2a22`) / 25 (`$2a56`), eight cells of 4, with no
+sideways step on that frame.
+
+**Retracted:** the status table said Left/Right in state 5 "bail to the
+undecoded `$aae8` parabola calc". They move X by one; `$aae8` is called only
+when that step leaves 8..152, on the way into state 13 or 14. It also said the
+fire branch is taken on "fire (+availability)": with the counters equal and
+DOWN clear, `$fb90` clears the fire bit and movement continues.
+
+A destination cell with no floor steps the player back into 24, or sends them to
+29 or 30 (`$fcdc`-`$fe2e`, `$ffa0`-`$100f8`). Read, not measured, not
+implemented.

@@ -4,9 +4,9 @@ Implements: player-movement / "Depth movement"
 Depends on: none
 Validation: `mise run core-check`
 
-- [ ] 1.1 Record up, down, diagonals and a long right walk; commit trace and provenance
-- [ ] 1.2 Give player 1 states 5 and 6 (rows, clamps, sideways drift) and the right-walk sequence
-- [ ] 1.3 Gate the fixture; edge and hole exits stay with falling-and-floor-loss
+- [x] 1.1 Record up, down, diagonals and a long right walk; commit trace and provenance
+- [x] 1.2 Give player 1 states 5 and 6 (rows, clamps, sideways drift) and the right-walk sequence
+- [x] 1.3 Gate the fixture; edge and hole exits stay with falling-and-floor-loss
 
 ## 2. Standing throws
 

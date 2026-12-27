@@ -59,6 +59,26 @@ play.
   deterministic.
 - The oracle has been checked against Hatari for limited input programmes only.
 
+## Findings (group 1, discr-1e1.2.1.1)
+
+- Player 1's states 5 and 6 (`$fb6e`, `$fe32`) are not player 2's: they move
+  one row a frame and one unit of X with left or right. Measured in
+  `tests/fixtures/p1_depth.ndjson`.
+- Rows 25 and 2 are not stops. The original enters state 24 or 25 there; if
+  the direction is still held when that state's sequence ends it goes on to
+  state 31 (code read, `$10ac4`, `$10b7a`). disc-core holds the player on the
+  limit in state 5 or 6. Same at X 8 and 152 (states 13 and 14), and no hole
+  is tested. All of it belongs to `falling-and-floor-loss`. While held there the sequence runs
+  out and the tail drops to idle for a frame before state 5 or 6 starts again.
+- With fire held, `$f306` takes player 1 from idle and no depth move starts.
+  Inside 5 or 6, with DOWN clear and the two disc counters equal, the press is
+  cleared from the joystick byte (`$fb90 bclr`) and movement goes on. The
+  latch is `input-devices`' to model.
+- The right walk (`$2936`) and right turn (`$2f74`) of task 1.2 were already
+  transcribed by `live-opponent-animation` group 1.
+- A disc with steering hook `$a88a` appears in the recording; `disc-tools` and
+  the test harness reject that value.
+
 ## Open Questions
 
 - How does player 1 start a match: `$6d0c` is 0 in the seed, player 2's is 4.
