@@ -1,7 +1,7 @@
-# Provenance: `effect_runs.ndjson`, `effects_walk.ndjson`
+# Provenance: `effect_runs.ndjson`, `effects_walk.ndjson`, `effects_flash.ndjson`
 
 faithful-arena-rendering group 5 (discr-1e1.3.2.5): what
-`GameState::effects` models, at the end of every main-loop iteration of four
+`GameState::effects` models, at the end of every main-loop iteration of five
 runs.
 
 ## Command
@@ -24,6 +24,7 @@ columns the current oracle adds; the shared columns are compared).
 | `barrier` | `barrier_match.ndjson` | `--frames 200 --permissive`, `$6c5d` = 31 |
 | `rally` | `rally.ndjson` | `--frames 240 --autopilot 11 4 10` |
 | `walk` | `effects_walk.ndjson` | `--frames 240 --script` (`WALK_SCRIPT`) |
+| `flash` | `effects_flash.ndjson` | `--frames 121`, the seed poked (`FLASH_POKES`: far tiles given hit points, one indestructible, three discs next to them) |
 
 `effects_walk.ndjson` is new: player 1 walks into both side walls and throws.
 `effects_walk.ai.json` is the opponent's plan at row 0, a copy of
@@ -33,6 +34,9 @@ columns the current oracle adds; the shared columns are compared).
 
 ## What it shows
 
+* The far tiles' flash slots `$769e` (`far`: slot, cell, age) are the
+  simulation's on every iteration of the `flash` run, the indestructible tile's
+  included.
 * The trails, the disc size bands (`disc+$1a`, a serve's first frame with the
   slot's previous size among them), the `$722e` and `$770e` slots and the
   barrier's cursor `$6e18` of the simulation are the original's on every

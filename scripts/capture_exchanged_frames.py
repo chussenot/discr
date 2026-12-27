@@ -18,6 +18,15 @@ from capture_tile_frames import poked
 EXCHANGED = [(0x6C96, "ff"), (0x6C97, "ff"), (0x6DA0, "00")]
 
 
+def programmes():
+    """Discs of both owners, and a far tile that flashes (player 1's disc
+    reaches a tile at 5 hit points) in a two-player match."""
+    flash = (fx.LEDGER + fx.disc(0, 130, 81, 76, owner=0xFF)
+             + [(0x75D8, "0005")], [], [3, 4, 5, 6, 7, 8, 9, 12])
+    return {"fly": fx.PROGRAMMES["fly"], "walls": fx.PROGRAMMES["walls"],
+            "flash": flash}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--seed", default=os.environ.get(
@@ -36,11 +45,7 @@ def main():
     oracle, seed = os.path.abspath(a.oracle), os.path.abspath(a.seed)
     frames = []
     with tempfile.TemporaryDirectory() as tmp:
-        for base in ("fly", "walls"):
-            pokes, script, wanted = fx.PROGRAMMES[base]
-            # At 40 a far tile flashes from the hit, which one record does
-            # not hold (tile_frames.ndjson covers the flash).
-            wanted = [at for at in wanted if at != 40]
+        for base, (pokes, script, wanted) in programmes().items():
             name = "exchanged_" + base
             path, _ = poked(seed, fx.clean() + fx.IDLE + EXCHANGED + pokes,
                             tmp, name)

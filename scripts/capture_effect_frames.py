@@ -6,12 +6,15 @@ bonus icon or a barrier put up) and nothing in the program is patched: every
 frame is the original's whole picture. See
 tests/fixtures/effect_frames.provenance.md.
 
-Writes tests/fixtures/effect_frames.ndjson, of three kinds:
+Writes tests/fixtures/effect_frames.ndjson and, for the overlap programmes,
+tests/fixtures/overlap_frames.ndjson (frame records only). Three kinds:
 
   frame  the state at $9700 (players, tiles, and $6e00..$7340: bonus, discs,
          trails, wall marks), the first $1e bytes of each disc record as the
-         last two passes found it ($a4ea), the world point of every wall mark, and the SHA-256 of
-         the finished frame's colour indices with the status bar zeroed
+         last two passes found it ($a4ea), the world point of every wall mark,
+         the tile banks of the iteration before, the status display's values,
+         the order of the sorted draw list ($9e74) and the SHA-256 of the
+         colour indices of the whole finished frame
   strike one pass of one disc that reached a wall: the records $a4ea found,
          the tile banks, and what $aae8 and $a434 made of it
   slots  the six $722e and four $770e slots after each iteration of one run
@@ -26,7 +29,7 @@ import argparse, json, os, subprocess, sys, tempfile
 sys.dont_write_bytecode = True
 import capture_frames as cf
 import loriciel_depack as ld
-from capture_tile_frames import RTS, covered, poked
+from capture_tile_frames import RTS, poked
 
 PLAYERS = (0x6CA0, 0x6D90)
 OBJECTS = (0x6E00, 0x7340)
@@ -39,10 +42,49 @@ STATE = cf.STATE
 # Entry of the disc loop (a pass), the disc's projection, the two spawns and
 # the finished frame.
 PASS_PC, PROJECT_PC, MARK_PC, NEAR_PC = 0xA4EA, 0xA6B2, 0xAAE8, 0xA434
+# `jsr (A0)` of the sorted list's loop ($9d9c): A0 the draw routine, A5 the
+# object. One hit per entry drawn, farthest first.
+SORTED_PC = 0x9E74
+ROUTINES = {0xAA98: "disc", 0x12438: "barrier",
+            0x12D30: "p1", 0x130DA: "p1", 0x1334A: "p1", 0x138E4: "p1",
+            0x14072: "p2", 0x141F6: "p2", 0x14324: "p2", 0x1455C: "p2"}
+# The players' routines by what they draw (the long at $6cce / $6d4e).
+HOOKS = {0x12D30: "stand", 0x14072: "stand",
+         0x130DA: "silhouette", 0x141F6: "silhouette",
+         0x1334A: "behind", 0x14324: "behind",
+         0x138E4: "front", 0x1455C: "front"}
 # The animation list a mark plays says which wall it is on.
 LISTS = {0x4F00: "side", 0x4EB6: "far", 0x4F4A: "near"}
 # $a472: the screen offset of the near wall's flash, by cell.
 NEAR_OFFSETS = 0xA472
+
+# The far wall's flash slots, the screen offset of a wall tile by cell ($9f3a,
+# the low word of a long) and the two lists a flash plays ($5088).
+FLASH_SLOTS, WALL_OFFSETS, FLASH_LISTS = 0x769E, 0x9F3A, 0x5088
+
+
+def far_flashes(ram, tiles):
+    """[slot, cell, age] of each busy $769e slot, from the tile window."""
+    word = lambda at: int.from_bytes(ram[at:at + 2], "big")
+    offsets = [word(WALL_OFFSETS + 4 * cell + 2) for cell in range(9)]
+    bases = [int.from_bytes(ram[FLASH_LISTS + 4 * t:][:4], "big")
+             for t in (1, 2)]
+    out = []
+    for i in range(4):
+        at = FLASH_SLOTS + 0x10 * i - TILES[0]
+        live = tiles[at + 0xC]
+        if not live:
+            continue
+        entry = int.from_bytes(tiles[at + 8:at + 12], "big")
+        if live == 0xFF:
+            age, = [(entry - base) // 4 - 1 for base in bases
+                    if 0 < entry - base <= 16]
+        else:
+            age = {2: 4, 1: 5}[live]
+        cell = offsets.index(int.from_bytes(tiles[at + 14:at + 16], "big"))
+        out.append([i, cell, age])
+    return out
+
 
 # No computer opponent input and no bonus roll.
 IDLE = [(0x6DA0, "00"), (0x6DA1, "00"), (0x6E3C, "7fff")]
@@ -138,6 +180,12 @@ PROGRAMMES = {
     "bonus": (NO_DISC + bonus_tile(2, 12),
               [], [1, 2, 4, 6, 8, 12, 14, 16, 19, 21, 23, 26]),
     "bonus5": (NO_DISC + bonus_tile(5, 200), [], [1, 10]),
+    # Training's first stage: the gate puts a target mark out by itself
+    # ($9d8a, code 10), with nothing else showing.
+    "target": (NO_DISC + [(0x6CA0, "01"), (0x6C9E, "0000"), (0x6E16, "0000"),
+                          (0x6E38, "0000"), (0x6E3A, "0000"),
+                          (0x6E3C, "0000")],
+               [], [2, 4, 6, 9, 12]),
     # The barrier appearing, animating past its list's end and leaving, with
     # discs on both sides of it.
     "barrier": (LEDGER + disc(0, 30, 81, 20) + disc(1, 90, 81, 60, kind=-1,
@@ -145,13 +193,47 @@ PROGRAMMES = {
                 + barrier(0x40, 45),
                 [], [3, 5, 9, 13, 21, 33, 37, 41, 46, 49, 52]),
 }
+# Pictures put on top of one another (tasks.md 6.1), written to their own
+# fixture. Player 1 stands at x 117, depth 18, player 2 at x 90, depth 54, on
+# the seed.
+P1_X, P2_X = 106, 80
+OVERLAPS = {
+    # A disc behind a player, one in front and one at the player's depth.
+    "over_p1": (LEDGER + disc(0, P1_X, 81, 24) + disc(1, P1_X - 8, 75, 12)
+                + disc(2, P1_X + 8, 85, 17),
+                [], [3, 4, 5, 6, 7, 8]),
+    "over_p2": (LEDGER + disc(0, P2_X, 81, 60) + disc(1, P2_X - 8, 75, 46)
+                + disc(2, P2_X + 8, 85, 53),
+                [], [3, 4, 5, 6, 7, 8]),
+    # Player 2 behind the barrier, then player 1 in front of it: the barrier
+    # across from each, discs on either side of its depth.
+    # (A disc at 70 or more would knock the barrier out.)
+    "over_barrier": (LEDGER + barrier(0x50, 200) + disc(0, 70, 66, 30)
+                     + disc(1, 72, 62, 48) + disc(2, 86, 68, 39),
+                     [], [3, 4, 5, 6, 8, 10]),
+    "over_barrier_p1": (LEDGER + barrier(0x70, 200) + disc(0, 110, 66, 30),
+                        [], [3, 5, 8]),
+    # Discs staying over the mark they left on a side wall.
+    "over_mark": (LEDGER + disc(0, 1, 81, 40, vx=-2) + disc(1, 152, 70, 20,
+                                                            vx=2,
+                                                            owner=0xFF)
+                  + disc(2, 3, 76, 34),
+                  [], [3, 4, 5, 6, 8, 9, 12]),
+    # The bonus icon on the far wall with player 2 and discs before it.
+    "over_icon": (LEDGER + bonus_tile(2, 200) + disc(0, 90, 70, 66)
+                  + disc(1, 104, 64, 72),
+                  [], [3, 4, 6, 8, 12, 16]),
+    # The near wall's flash over player 1 and a disc.
+    "over_near": (LEDGER + disc(0, P1_X, 81, 9, kind=-3)
+                  + disc(1, P1_X - 8, 75, 14, kind=1),
+                  [], [3, 4, 5, 6, 7, 8, 9]),
+}
 # The programmes whose slots are recorded every iteration.
 SLOT_RUNS = ("walls", "walk")
 
 
-# The status bar's disc counters reach further with eight discs a side.
-HUD = [(70, 20, 75, 30), (190, 2, 207, 30)]
 BANKS = (0x7596, 0x769E)
+STATUS_BYTES = 160 * 40
 MASK = (0x6AE80, 0x6AE80 + 8000)
 RESTORE = cf.RESTORE
 
@@ -171,7 +253,8 @@ def backdrop():
 def redrawn(oracle, path, tmp):
     """Draw the poked banks afresh, as a round's start does ($121d0), into the
     restore buffer, the floor mask and both screen buffers: the seed's hold the
-    tiles and effects it was saved with. A bonus mark is not drawn."""
+    tiles and effects it was saved with. A bonus mark is not drawn. The lines
+    of the status display (0..39) stay the seed's, labels and names."""
     with open(path, "rb") as f:
         ram = bytearray(f.read())
     with open(path + ".json") as f:
@@ -200,10 +283,10 @@ def redrawn(oracle, path, tmp):
         sys.exit("capture_effect_frames: $121d0 failed:\n" + run_.stderr)
     banks = BANKS[1] - BANKS[0]
     picture = data[banks:banks + cf.SCREEN_BYTES]
-    ram[RESTORE[0]:RESTORE[1]] = picture
     ram[MASK[0]:MASK[1]] = data[banks + cf.SCREEN_BYTES:-1]
-    for buffer in (0x70600, 0x78300):
-        ram[buffer:buffer + cf.SCREEN_BYTES] = picture
+    for buffer in (RESTORE[0], 0x70600, 0x78300):
+        ram[buffer + STATUS_BYTES:buffer + cf.SCREEN_BYTES] = \
+            picture[STATUS_BYTES:]
     with open(path, "wb") as f:
         f.write(ram)
     meta["sha256"] = cf.sha(ram)
@@ -236,7 +319,9 @@ def run(oracle, seed, name, script, frames, tmp):
     for pc, lo, hi in ((PASS_PC,) + PASS, (PROJECT_PC,) + DISCS,
                        (MARK_PC,) + PLAYERS, (NEAR_PC, 0x6D90, 0x6DA0),
                        (cf.PRESENT_PC,) + STATE,
-                       (cf.PRESENT_PC,) + cf.SCREENS):
+                       (cf.PRESENT_PC,) + cf.SCREENS,
+                       (cf.TIMER_PC,) + cf.CLOCK,
+                       (SORTED_PC,) + PLAYERS):
         cmd += ["--probe", hex(pc), hex(lo), hex(hi)]
     done = subprocess.run(cmd, stderr=subprocess.PIPE, text=True)
     if done.returncode:
@@ -279,21 +364,16 @@ def heads(discs):
     return b"".join(discs[0x42 * i:0x42 * i + 0x1E] for i in range(8)).hex()
 
 
-def blank(index):
-    """The indices with the rest of the status bar zeroed."""
-    out = bytearray(index)
-    for left, top, right, bottom in HUD:
-        for y in range(top, bottom + 1):
-            out[320 * y + left:320 * y + right + 1] = bytes(right - left + 1)
-    return bytes(out)
-
-
 def record_programme(oracle, seed, name, script, wanted, tmp):
     """[(frame record, screen indices)], strikes, slot records."""
     frames, strikes, slots = [], [], []
     passes, seen, iteration = [], set(), 0
     mem, spawned = {}, [None] * 6
     projected, this_pass = None, {}
+    with open(seed, "rb") as f:
+        ram = f.read()
+    previous, clock, order = ram[BANKS[0]:BANKS[1]], None, []
+    bodies = [["stand", 0], ["stand", 0]]
     for r in run(oracle, seed, name, script, max(wanted), tmp):
         pc, lo, m, regs = r["pc"], r["lo"], r["mem"], r["regs"]
         if pc == PASS_PC:
@@ -330,7 +410,20 @@ def record_programme(oracle, seed, name, script, wanted, tmp):
             slot_of = (regs[13] - DISCS[0]) // 0x42
             this_pass.setdefault(slot_of, {})["near"] = [
                 (regs[5] & 0xFFFF) // 8, regs[4] & 0xFFFF]
+        elif pc == cf.TIMER_PC:
+            clock = m
+        elif pc == SORTED_PC:
+            what = ROUTINES[regs[8]]
+            if what == "disc":
+                what = "d%d" % ((regs[13] - DISCS[0]) // 0x42)
+            elif what in ("p1", "p2"):
+                who = int(what[1]) - 1
+                # $6cd2 / $6d52, before the routine steps it.
+                bodies[who] = [HOOKS[regs[8]], signed(words(
+                    m, lo, 0x6CD2 + 0x80 * who)[0])]
+            order.append(what)
         elif lo == STATE[0]:
+            mem["state"] = m
             mem["players"] = cut(m, lo, PLAYERS)
             mem["objects"] = cut(m, lo, OBJECTS)
             mem["tiles"] = cut(m, lo, TILES)
@@ -361,21 +454,32 @@ def record_programme(oracle, seed, name, script, wanted, tmp):
                 seen.update(due)
                 screen = m[mem["buffer"] - lo:][:cf.SCREEN_BYTES]
                 index = cf.decode(screen)
-                frames.append(({
+                record = {
                     "kind": "frame", "name": "%s_%03d" % (name, due[-1]),
                     "frame": r["frame"],
                     "players": mem["players"].hex(),
                     "state_lo": TILES[0], "state": tiles.hex(),
                     "objects": objects.hex(),
+                    "status": cf.status_of(ram, mem["state"], clock),
+                    "order": order,
                     "discs_1": heads(passes[-1][0]),
                     "discs_2": heads(passes[-2][0]),
                     "marks": [[s["wall"], s["x"], s["height"], s["depth"],
                                s["layer"], s["sx"], s["sy"],
                                s["busy"], s["k"], s["count"]] for s in marks],
-                    "index_sha256": cf.sha(blank(covered(index))),
-                }, index))
+                    "index_sha256": cf.sha(index),
+                }
+                if any(hook != "stand" for hook, _ in bodies):
+                    record["bodies"] = [list(b) for b in bodies]
+                # The iteration before's banks, where they differ.
+                if previous != tiles[BANKS[0] - TILES[0]:BANKS[1] - TILES[0]]:
+                    record["banks_prev"] = previous.hex()
+                frames.append((record, index))
             elif due:
                 seen.update(due)
+            previous = tiles[BANKS[0] - TILES[0]:BANKS[1] - TILES[0]]
+            order = []
+            bodies = [["stand", 0], ["stand", 0]]
     return frames, strikes, slots
 
 
@@ -417,7 +521,7 @@ def strikes_of(oracle, seed, name, script, frames, tmp):
 
 
 def references(oracle, seed, tmp):
-    """The reference frames of frames.ndjson, whole but for the status bar."""
+    """The reference frames of frames.ndjson, whole."""
     out = []
     for programme in cf.SCRIPTS:
         wanted = {at: n for n, p, at in cf.FRAMES if p == programme}
@@ -432,9 +536,9 @@ def references(oracle, seed, tmp):
     return out
 
 
-def capture(oracle, seed, tmp):
+def capture(oracle, seed, tmp, programmes, natural=True):
     frames, strikes, slots = [], [], []
-    for name, (pokes, script, wanted) in PROGRAMMES.items():
+    for name, (pokes, script, wanted) in programmes.items():
         path, _ = poked(seed, clean() + IDLE + pokes, tmp, name)
         sha = redrawn(oracle, path, tmp)
         got, _, per_iteration = record_programme(
@@ -443,8 +547,11 @@ def capture(oracle, seed, tmp):
             record["seed_sha256"] = sha
         frames += got
         slots += per_iteration
-        strikes += strikes_of(oracle, path, name, script, max(wanted), tmp)
-    frames += references(oracle, seed, tmp)
+        if natural:
+            strikes += strikes_of(oracle, path, name, script, max(wanted),
+                                  tmp)
+    if natural:
+        frames += references(oracle, seed, tmp)
     records = [r for r, _ in frames] + strikes + slots
     return records, {r["name"]: index for r, index in frames}
 
@@ -457,6 +564,8 @@ def main():
                     default=os.path.join(cf.ROOT, "oracle", "disc-oracle"))
     ap.add_argument("--out", default=os.path.join(
         cf.ROOT, "tests", "fixtures", "effect_frames.ndjson"))
+    ap.add_argument("--overlap-out", default=os.path.join(
+        cf.ROOT, "tests", "fixtures", "overlap_frames.ndjson"))
     ap.add_argument("--dump", default=os.path.join(cf.ROOT, "tmp", "effects"),
                     help="colour indices per frame record (never commit these)")
     ap.add_argument("--check", action="store_true")
@@ -465,25 +574,29 @@ def main():
         if not os.path.exists(path):
             sys.exit("capture_effect_frames: missing %s" % path)
     with tempfile.TemporaryDirectory() as tmp:
-        records, pictures = capture(os.path.abspath(a.oracle),
-                                    os.path.abspath(a.seed), tmp)
+        oracle, seed = os.path.abspath(a.oracle), os.path.abspath(a.seed)
+        records, pictures = capture(oracle, seed, tmp, PROGRAMMES)
+        over, more = capture(oracle, seed, tmp, OVERLAPS, natural=False)
+    pictures.update(more)
     os.makedirs(a.dump, exist_ok=True)
     for name, index in pictures.items():
         with open(os.path.join(a.dump, name + ".idx"), "wb") as f:
             f.write(index)
-    text = "".join(json.dumps(r, separators=(",", ":")) + "\n"
-                   for r in records)
-    if a.check:
-        with open(a.out) as f:
-            if f.read() != text:
-                sys.exit("capture_effect_frames: %s differs" % a.out)
-    else:
-        with open(a.out, "w") as f:
-            f.write(text)
-    kinds = {k: sum(r["kind"] == k for r in records)
-             for k in ("frame", "strike", "slots")}
-    print("capture_effect_frames: %s: %s, %d bytes" % (a.out, kinds,
-                                                       len(text)))
+    over = [r for r in over if r["kind"] == "frame"]
+    for path, got in ((a.out, records), (a.overlap_out, over)):
+        text = "".join(json.dumps(r, separators=(",", ":")) + "\n"
+                       for r in got)
+        if a.check:
+            with open(path) as f:
+                if f.read() != text:
+                    sys.exit("capture_effect_frames: %s differs" % path)
+        else:
+            with open(path, "w") as f:
+                f.write(text)
+        kinds = {k: sum(r["kind"] == k for r in got)
+                 for k in ("frame", "strike", "slots")}
+        print("capture_effect_frames: %s: %s, %d bytes" % (path, kinds,
+                                                           len(text)))
 
 
 if __name__ == "__main__":

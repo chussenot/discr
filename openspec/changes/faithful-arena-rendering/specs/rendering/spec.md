@@ -75,7 +75,7 @@ Evidence: measured - `tests/fixtures/effect_frames.ndjson` (oracle only, one bac
 
 #### Scenario: Recorded frames
 - **WHEN** a recorded state with discs of both owners at every depth is drawn
-- **THEN** the frame equals the original's at every pixel outside the status bar
+- **THEN** the frame equals the original's at every pixel
 
 ### Requirement: Floor and back wall tiles
 The game SHALL draw both floors and the far player's back wall as two rows of four tiles each, with the original's pictures at the original's positions. A floor tile SHALL be shown for as long as it can be stood on. The near player's back wall, behind the viewer, has no tiles.
@@ -102,7 +102,7 @@ Evidence: measured - $14f38, $14980, $14ba4, mask lists at $a18c/$a3ec; tests/fi
 
 #### Scenario: A collapse from the hit to the end
 - **WHEN** the recreation draws recorded states from a destroying hit until the tile is gone, with two tiles collapsing at once
-- **THEN** every pixel outside the status bar equals the original's
+- **THEN** every pixel equals the original's
 
 ### Requirement: Impacts and bonus icons
 Wall marks, the near wall's flash and the bonus icon SHALL appear where, when and for as long as the original shows them: a mark for 15 iterations, a flash for 4.
@@ -111,7 +111,7 @@ Evidence: measured - `tests/fixtures/effect_frames.ndjson` (oracle only); design
 
 #### Scenario: Recorded frames
 - **WHEN** a recorded state with wall hits, a player pushed into a side wall or a bonus placement is drawn
-- **THEN** the frame equals the original's at every pixel outside the status bar
+- **THEN** the frame equals the original's at every pixel
 
 #### Scenario: Recorded passes
 - **WHEN** the simulation runs a recorded disc pass that reaches a wall
@@ -120,7 +120,7 @@ Evidence: measured - `tests/fixtures/effect_frames.ndjson` (oracle only); design
 ### Requirement: Drawing order
 Where pictures overlap, the game SHALL show the same one on top as the original.
 
-Evidence: code-read - main loop $9698-$970C calls the draw routines in a fixed order
+Evidence: measured - main loop $9698-$970C calls the draw routines in a fixed order; `tests/fixtures/overlap_frames.ndjson` (oracle only)
 
 #### Scenario: Disc passes a player
 - **WHEN** a recorded frame has a disc overlapping a player

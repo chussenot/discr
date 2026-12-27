@@ -9,7 +9,7 @@ use crate::frame::{Fade, Frame, HEIGHT};
 use crate::gfx::SpriteAtlas;
 use crate::players;
 use crate::status::{Name, StatusArt, Values};
-use crate::tiles::{TileArt, WallHits};
+use crate::tiles::TileArt;
 
 /// The court of a match: backdrop, floors and far wall, with the original's
 /// pixels. While `opening` runs, every line has its colours; after it the
@@ -18,7 +18,6 @@ pub fn court(
     state: &GameState,
     backdrop: &Backdrop,
     tiles: &TileArt,
-    hits: &WallHits,
     opening: Option<&Fade>,
 ) -> Frame {
     let mut frame = if state.match_record.mode == Mode::TwoPlayers {
@@ -29,7 +28,7 @@ pub fn court(
     if let Some(fade) = opening.filter(|f| f.running()) {
         frame.palette = [fade.colours; HEIGHT];
     }
-    tiles.draw(&mut frame, state, hits);
+    tiles.draw(&mut frame, state);
     frame
 }
 
@@ -41,11 +40,10 @@ pub fn match_frame(
     backdrop: &Backdrop,
     sprites: &SpriteAtlas,
     tiles: &TileArt,
-    hits: &WallHits,
     opening: Option<&Fade>,
     status: (&StatusArt, [Name; 2]),
 ) -> Frame {
-    let mut frame = court(state, backdrop, tiles, hits, opening);
+    let mut frame = court(state, backdrop, tiles, opening);
     let floor = tiles.floor_mask(state);
     let projection = &sprites.projection;
 
@@ -90,6 +88,9 @@ enum Item {
 /// farthest first. The list holds the occupied disc slots, then player 1,
 /// player 2 and the barrier, and of equal depths the later entry is drawn
 /// first, so that a disc covers a player at its depth.
+///
+/// A slot with a trail counts as occupied: `$12582` takes the last step off a
+/// retiring disc (`$10`) as it draws it, and disc-core before it is drawn.
 fn far_to_near(state: &GameState) -> Vec<Item> {
     let discs = (0..state.discs.len())
         .filter(|&i| state.discs[i].occupied() || state.effects.trail[i] != [None; 2])
@@ -104,6 +105,9 @@ fn far_to_near(state: &GameState) -> Vec<Item> {
     list.sort_by_key(|&(depth, _)| std::cmp::Reverse(depth));
     list.into_iter().map(|(_, item)| item).collect()
 }
+
+#[cfg(test)]
+mod gate;
 
 #[cfg(test)]
 mod tests {

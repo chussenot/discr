@@ -183,19 +183,6 @@ impl Frame {
         }
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
-    /// Fills a rectangle, clipped to the screen.
-    pub fn fill(&mut self, x: i32, y: i32, width: i32, height: i32, index: u8) {
-        let span = |from: i32, len: i32, limit: usize| {
-            from.clamp(0, limit as i32) as usize..(from + len).clamp(0, limit as i32) as usize
-        };
-        for row in span(y, height, HEIGHT) {
-            for column in span(x, width, WIDTH) {
-                self.pixels[row * WIDTH + column] = index;
-            }
-        }
-    }
-
     /// The picture as 8-bit RGBA, `WIDTH * HEIGHT` pixels, for the screen.
     pub fn rgba(&self) -> Vec<u8> {
         self.pixels
@@ -369,7 +356,7 @@ mod tests {
     fn a_line_colours_its_own_indices() {
         let mut frame = Frame::new();
         frame.palette[1][5] = 0x0700;
-        frame.fill(-3, 0, 4, 2, 5);
+        frame.blit(-3, 0, 4, &[5; 8]);
         frame.blit(319, 1, 2, &[5, 5, 0xff, 5]);
         let rgba = frame.rgba();
         assert_eq!(rgba.len(), 4 * WIDTH * HEIGHT);

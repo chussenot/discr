@@ -31,6 +31,14 @@ RESTORE = (0x1571C, 0x1571C + SCREEN_BYTES)
 SPLIT_1, SPLIT_2 = 40, 40 + 85
 TOP_COLOUR = 0x0752  # $81c0..$81d4
 
+# $998c draws the clock; the VBL handler may count it down before $9700.
+TIMER_PC, CLOCK = 0x998C, (0x6C7C, 0x6C80)
+
+# What the status display is drawn from, per player: (player 1, player 2).
+STATUS_WORDS = {"score": (0x6D12, 0x6D92), "energy": (0x6D16, 0x6D94),
+                "discs": (0x6D0C, 0x6D8C), "bonus": (0x6D1C, 0x6D9A)}
+STATUS_NAMES = (0x6D18, 0x6D96)
+
 # Input programmes in the oracle's script format (oracle/README.md).
 SCRIPTS = {
     "idle": [],
@@ -51,6 +59,18 @@ FRAMES = [
 
 def word(mem, at):
     return int.from_bytes(mem[at:at + 2], "big")
+
+
+def status_of(ram, state, clock):
+    """The values the status display shows, from the STATE window `state`, the
+    clock as $998c found it, and the names the pointers lead to in `ram`."""
+    out = {"clock": clock.hex(), "names": []}
+    for at in STATUS_NAMES:
+        ptr = int.from_bytes(state[at - STATE[0]:at - STATE[0] + 4], "big")
+        out["names"].append(ram[ptr:ptr + 8].hex())
+    for key, pair in STATUS_WORDS.items():
+        out[key] = [word(state, at - STATE[0]) for at in pair]
+    return out
 
 
 def decode(screen):

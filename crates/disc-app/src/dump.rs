@@ -92,7 +92,6 @@ fn match_after(ticks: u32, art: &Art, backdrops: &[Backdrop]) -> Frame {
         &backdrops[usize::from(ms.cur.match_record.opponent) - 1],
         &ms.sprites,
         &ms.gfx,
-        &ms.wall_hits,
         None,
         (&ms.status, ms.names),
     )

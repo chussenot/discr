@@ -68,7 +68,7 @@ use menu::{Menu, Setup};
 use opening::{Movie, Show};
 use screen::Canvas;
 use status::{Name, StatusArt};
-use tiles::{TileArt, WallHits};
+use tiles::TileArt;
 
 /// One PAL VBL. ST video is 50 Hz and `$8198` runs once per frame.
 const TICK_SECS: f64 = 1.0 / 50.0;
@@ -119,7 +119,7 @@ enum Phase {
 }
 
 /// One game in progress: its current match (the opponent included), the
-/// predecessor for the sounds and wall flashes, the clock and the controllers.
+/// predecessor for the sounds, the clock and the controllers.
 struct MatchState {
     cur: GameState,
     prev: GameState,
@@ -139,8 +139,6 @@ struct MatchState {
     /// The original floors and walls, unloaded by default -- see
     /// [`Self::with_gfx`].
     gfx: TileArt,
-    /// The far wall's recent hits, which only the drawing reads.
-    wall_hits: WallHits,
     /// The original PLAYER01/ENEMY01 sprite textures, unloaded by default --
     /// see [`Self::with_sprites`].
     sprites: SpriteAtlas,
@@ -171,7 +169,6 @@ impl MatchState {
             pads: Controllers::new(setup.kind == GameType::TwoPlayers),
             sfx: Sfx::default(),
             gfx: TileArt::default(),
-            wall_hits: WallHits::default(),
             sprites: SpriteAtlas::default(),
         }
     }
@@ -196,9 +193,8 @@ impl MatchState {
     }
 
     /// Attach the loaded original player/enemy sprite textures. Same builder
-    /// shape as [`Self::with_gfx`] and the same reason: every `#[cfg(test)]`
-    /// call site keeps working against [`SpriteAtlas::default`]'s "unloaded,
-    /// fall back to placeholder shapes" state.
+    /// shape as [`Self::with_gfx`] and the same reason: a `#[cfg(test)]` call
+    /// site does without them and draws none.
     fn with_sprites(mut self, sprites: SpriteAtlas) -> Self {
         self.sprites = sprites;
         self
@@ -228,8 +224,6 @@ impl MatchState {
                         self.pads.used(player);
                     }
                 }
-                self.wall_hits
-                    .observe(&self.prev.tiles_far, &self.cur.tiles_far, 1);
                 self.sfx.play_events(&events);
                 if self.cur.result().is_some() {
                     self.phase = Phase::Wipe(WIPE_VBLS);
@@ -287,7 +281,6 @@ impl MatchState {
         self.seats = self.session.career.game.map_or(self.seats, |g| g.seats);
         self.names = match_names(&self.session, self.setup, &self.cur);
         self.prev = self.cur.clone();
-        self.wall_hits = WallHits::default();
         self.phase = Phase::Playing;
         self.opened = true;
     }
@@ -352,7 +345,6 @@ fn draw_match(ms: &MatchState, canvas: &Canvas, backdrop: &Backdrop, opening: &F
         backdrop,
         &ms.sprites,
         &ms.gfx,
-        &ms.wall_hits,
         Some(opening),
         (&ms.status, ms.names),
     );

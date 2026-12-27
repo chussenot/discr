@@ -4,9 +4,10 @@ use disc_core::{GameState, PlayerId};
 
 use super::*;
 use crate::backdrop::Backdrop;
-use crate::frame::compare;
-use crate::frame::fixtures::{Record, records, records_of, sha256};
+use crate::frame::fixtures::{Record, records_of, sha256};
 
+// Lines 40 to 199 are not compared here: the fixture records the display
+// alone. Whole frames, display included, are `compose::gate`'s.
 const FIXTURE: &str = include_str!("../../../../tests/fixtures/hud_frames.ndjson");
 /// Lines 0-39, the band the display is drawn in.
 const AREA: usize = 40 * WIDTH;
@@ -125,37 +126,6 @@ fn the_recorded_states_cover_life_loss_the_discs_and_every_bonus() {
     }
     for discs in [[0, 4], [1, 3], [2, 2], [3, 1]] {
         assert!(all.iter().any(|v| v.discs == discs));
-    }
-}
-
-/// The eight reference frames of the renderer, whole band, against the local
-/// pictures.
-#[test]
-fn the_display_area_of_the_reference_frames_equals_the_original_s() {
-    let (art, backdrop) = (art(), backdrop());
-    let names = names(GameType::Challenge, [0, 0], 15);
-    for r in records() {
-        let Some(original) = r.reference() else {
-            continue;
-        };
-        let state = r.field("state");
-        let base = r.number("state_lo") as usize;
-        let word = |at: usize| u16::from_be_bytes(hex(&state[2 * (at - base)..]));
-        let pair = |a, b| [word(a), word(b)];
-        let v = Values {
-            names,
-            score: pair(0x6D12, 0x6D92),
-            clock: hex(&state[2 * (0x6C7C - base)..]),
-            energy: pair(0x6D16, 0x6D94).map(u16::cast_signed),
-            discs: pair(0x6D0C, 0x6D8C).map(u16::cast_signed),
-            bonus: pair(0x6D1C, 0x6D9A),
-        };
-        let mut drawn = backdrop.frame();
-        drawn.palette = r.palette();
-        art.draw(&mut drawn, &v);
-        let mut expected = original;
-        expected.pixels[AREA..].copy_from_slice(&drawn.pixels[AREA..]);
-        assert_eq!(compare(&drawn, &expected), None, "{}", r.name);
     }
 }
 

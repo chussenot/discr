@@ -1,4 +1,4 @@
-# Provenance: `effect_frames.ndjson`
+# Provenance: `effect_frames.ndjson`, `overlap_frames.ndjson`
 
 faithful-arena-rendering group 5 (discr-1e1.3.2.5): discs, their trails and
 shadows, wall marks, the near wall's flash, the bonus icon and the barrier.
@@ -32,9 +32,39 @@ with the original's `$121d0`. No instruction of the drawing code is patched.
 Disc heights are 60 or more; below that the original indexes its line table
 `$6aba` with a negative line.
 
+The frame records also hold the status display's values (`status`), the order
+`$9d9c` called the sorted routines in (`order`, probe at `$9e74`), the routine
+and counter of a player not standing (`bodies`), the banks of the iteration
+before where they differ (`banks_prev`) and the hash of all 64000 pixels.
+The `target_*` frames are training's first stage (`$6ca0` = 1): the gate
+`$9d8a` puts the target mark (bonus code 10) out by itself.
+
+`overlap_frames.ndjson` is the `OVERLAPS` table of the script (41 frames):
+discs across each player and the barrier from both sides of their depth, a
+disc on its wall mark, a player and discs on the bonus icon, the near wall's
+flash over them.
+
+## The order of one main-loop iteration
+
+Read from the program (`disc-oracle --disasm 0x969a 40`), straight-line code:
+
+| call | draws |
+|---|---|
+| `$9e7a` | erases the last frame's pictures |
+| `$ab98` | (hit effects, erasing) |
+| `$a4a0`, `$9c44` | (barrier, bonus erase) |
+| `$a1d4`, `$a0f2`, `$a4bc` | floors dissolving and the far tiles' flashes |
+| `$96be`..`$96cc`, `$10f16`, `$c76c` | the simulation passes and the controllers |
+| `$ab42` | wall marks with a layer |
+| `$9c36` | bonus icon |
+| `$9d9c` | discs, players, barrier, farthest first |
+| `$ab64` | wall marks of layer 0 |
+| `$a484` | near wall's flash |
+| `$9970`..`$9a36` | status display |
+
+Within `$9d9c` the measured order is each record's `order`.
+
 ## Limits
 
-* The status bar is zeroed before hashing (`match-hud-and-screens` draws it).
+* Colours are not compared: the oracle drops palette writes.
 * One backdrop (`DECOR03`), one opponent.
-* A surviving tile's flash (`$769e`) is covered by `tile_frames.ndjson`; the
-  frame test skips records that have one.

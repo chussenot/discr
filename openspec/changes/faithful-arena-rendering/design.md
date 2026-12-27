@@ -96,6 +96,31 @@ Method: `tests/fixtures/effect_frames.provenance.md`; the code is
   it from then on. The core has no screen, so it holds that slot until the
   list would have ended; only a seventh mark at once could tell.
 
+## Findings (task group 6)
+
+Method: `tests/fixtures/effect_frames.provenance.md`; the gate is
+`disc-app/src/compose/gate.rs`.
+
+- The order is the main loop's straight-line code: the floors and far wall,
+  then after the simulation marks with a layer, bonus icon, the sorted list,
+  layer-0 marks, near flash, status display. No change to group 5's order was
+  needed. The sorted order the original ran is recorded per frame (probe at
+  `$9e74`) and compared with `compose`'s.
+- **Whole-frame equality** now holds over every recorded match frame: all
+  320x200 pixels of `frames`, `effect_frames`, `overlap_frames`, `body_frames`,
+  `exchanged_frames`, `tile_frames`, `players` and `tile_restore`. No area is
+  masked in them; the status-bar masks are gone.
+- What is not compared, and why: colours outside `frames.ndjson` (the oracle
+  drops palette writes; the palette rule is checked by `frames.ndjson` and
+  `backdrop.rs`); lines 40-199 of `hud_frames.ndjson` (it records the display
+  alone); effects whose drawing call the `tile_frames` and `players` seeds
+  patch out are not drawn on either side.
+- The far tiles' flash (`$769e`) and a destroyed tile's last picture moved from
+  `disc-app` into `GameState::effects` (`tile_flashes`, `broken`), checked over
+  121 iterations (`effect_runs.ndjson`). Nothing in the simulation reads them.
+- Training's target mark is bonus code 10 and is drawn as any bonus icon; a
+  recorded frame now shows it.
+
 ## Open Questions
 
 - Resolved (discr-1e1.3.1.9): `DECOR00.DAT` (front screens, opponent number
@@ -213,7 +238,5 @@ Method: `tests/fixtures/players.provenance.md`; the code is
   (`$139ac`, `$1462a`, table `$ee6`) are installed by no instruction; the
   table's other reader, `$11fa0`, dissolves the credit cards.
 - Retracted (group 5): the bonus icon's and the discs' pixels are no longer left
-  out of the comparisons. The reference frames are compared whole but for the
-  status bar (`effect_frames.ndjson`).
-- The player areas equal the original's in 84 frames without discs and hit
-  effects, all oracle-only.
+  out of the comparisons. Since group 6 nothing is (`compose/gate.rs`).
+- The 85 player frames equal the original's whole screen, all oracle-only.

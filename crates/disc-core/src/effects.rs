@@ -1,6 +1,7 @@
 //! What the original keeps for pictures that outlive the event that made them:
-//! the discs' trails, the marks of a disc or a player against a wall, the
-//! barrier's animation cursor, and which routine draws each player. Nothing here changes how a match plays.
+//! the discs' trails, the marks of a disc or a player against a wall, the far
+//! wall's flashes, the barrier's animation cursor, and which routine draws each
+//! player. Nothing here changes how a match plays.
 //!
 //! The original advances these inside its draw routines, once per iteration of
 //! the main loop (`$12b2a`, `$14d74`, `$12438`), so [`Effects::age`] runs at
@@ -17,11 +18,12 @@
 //! $a518-$a530  the disc's two trail records take the last pass's position
 //! $a6be        a disc that struck a wall leaves a mark     -> $aae8, $722e
 //! $a3ba        ...and the near wall flashes a rectangle    -> $a434, $770e
+//! $a0c0        a far tile that stands after a hit flashes  -> $9eea, $769e
 //! $f74e ...    a player walking into the side limit marks it, $aae8 too
 //! $11242 ...   a player struck walking turns silhouette, a faller sinks
 //! ```
 
-use crate::{DISC_SLOTS, DiscSlot, Player, PlayerId, WALK_X_MAX, WALK_X_MIN, player};
+use crate::{DISC_SLOTS, DiscSlot, Player, PlayerId, Tile, WALK_X_MAX, WALK_X_MIN, player};
 
 /// The slots of `$722e`.
 pub const IMPACT_SLOTS: usize = 6;
@@ -35,6 +37,15 @@ const IMPACT_FREE: u8 = 17;
 pub const NEAR_HIT_SHOWN: u8 = 4;
 /// The age at which its slot is free again.
 const NEAR_HIT_FREE: u8 = 6;
+/// The slots of `$769e`.
+pub const TILE_FLASH_SLOTS: usize = 4;
+/// Iterations a [`TileFlash`] shows the flash: the four entries of its list.
+pub const TILE_FLASH_PICTURES: u8 = 4;
+/// The age at which its slot is free: after the flash the slot writes the new
+/// picture twice, once per screen buffer (`$14ebe`, `$ff + 3`).
+const TILE_FLASH_FREE: u8 = TILE_FLASH_PICTURES + 2;
+/// Cells of the far wall that show a picture, 1..=8.
+const WALL_CELLS: usize = 9;
 /// The height a walking player's mark is put at, `$f6f6`.
 const BUMP_HEIGHT: i16 = 0x50;
 /// The x it is put at on the right wall, `$fbfa`. On the left it is 0.
@@ -80,6 +91,23 @@ pub struct NearHit {
     pub age: u8,
 }
 
+/// A far wall tile that was hit and stands: a surviving hit, a hit on an
+/// indestructible tile or the claim of a bonus, one slot of `$769e`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct TileFlash {
+    /// 1..=8.
+    pub cell: u8,
+    /// The tile as it was: on the iteration of the hit the screen still shows
+    /// its picture.
+    pub before: Tile,
+    /// The tile as the hit left it: its type picks the flash, and its picture
+    /// follows the flash.
+    pub after: Tile,
+    /// Iterations since the one that hit.
+    pub age: u8,
+}
+
 /// Where a disc was one or two passes ago.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -101,6 +129,8 @@ pub struct Strike {
     pub mark: Option<(Wall, i16)>,
     /// The near wall's flash: cell and tile type.
     pub near_hit: Option<(u8, u16)>,
+    /// A far wall tile that was there: cell, the tile before and after.
+    pub tile: Option<(u8, Tile, Tile)>,
 }
 
 /// A player struck in one of these states is drawn as a silhouette
@@ -190,6 +220,10 @@ pub struct Effects {
     pub trail: [[Option<Ghost>; 2]; DISC_SLOTS],
     pub impacts: [Option<Impact>; IMPACT_SLOTS],
     pub near_hits: [Option<NearHit>; NEAR_HIT_SLOTS],
+    pub tile_flashes: [Option<TileFlash>; TILE_FLASH_SLOTS],
+    /// By cell, a far wall tile destroyed on this iteration, as it was. Its
+    /// picture stays up until the collapse draws over it on the next one.
+    pub broken: [Option<Tile>; WALL_CELLS],
     /// How often the barrier has been drawn since it appeared: its animation
     /// cursor `$6e18`.
     pub barrier_draws: u32,
@@ -242,6 +276,25 @@ impl Effects {
                     tile_type,
                     age: 0,
                 });
+            }
+        }
+        if let Some((cell, before, after)) = strike.tile {
+            if after.walkable() {
+                // $9eea: the first free slot; none free, no flash.
+                if let Some(slot) = self
+                    .tile_flashes
+                    .iter_mut()
+                    .find(|s| s.is_none_or(|f| f.age >= TILE_FLASH_FREE))
+                {
+                    *slot = Some(TileFlash {
+                        cell,
+                        before,
+                        after,
+                        age: 0,
+                    });
+                }
+            } else if let Some(broken) = self.broken.get_mut(usize::from(cell)) {
+                *broken = Some(before);
             }
         }
     }
@@ -370,6 +423,15 @@ impl Effects {
                 }
             }
         }
+        for slot in &mut self.tile_flashes {
+            if let Some(flash) = slot {
+                flash.age += 1;
+                if flash.age > TILE_FLASH_FREE {
+                    *slot = None;
+                }
+            }
+        }
+        self.broken = [None; WALL_CELLS];
     }
 
     /// The draw of an iteration: `$12438` steps the barrier's animation each

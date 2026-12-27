@@ -227,12 +227,8 @@ pub(crate) mod tests {
     use disc_core::{Player, PlayerId, Tile};
 
     use super::*;
-    use crate::backdrop::Backdrop;
-    use crate::compose::court;
-    use crate::frame::fixtures::{Record, records_of, sha256};
+    use crate::frame::fixtures::{Record, records_of};
     use crate::gfx::Art;
-    use crate::tiles::WallHits;
-    use crate::tiles::tests::state_of;
 
     const FIXTURE: &str = include_str!("../../../tests/fixtures/players.ndjson");
 
@@ -245,28 +241,6 @@ pub(crate) mod tests {
     fn image() -> DiskImage {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/disch/DSC");
         DiskImage::open(path).expect("the tracked disk image")
-    }
-
-    /// The numbers of a JSON list, nested or not.
-    fn numbers(record: &str) -> Vec<i32> {
-        record
-            .split(['[', ']', ','])
-            .filter(|s| !s.is_empty())
-            .map(|s| s.parse().expect("a number"))
-            .collect()
-    }
-
-    /// The bracketed value of `key`: [`Record::field`] stops at a comma.
-    fn list(line: &str, key: &str) -> Vec<i32> {
-        let at = line.find(&format!("\"{key}\":[")).expect("a list") + key.len() + 3;
-        let mut depth = 0;
-        let end = line[at..]
-            .find(|c| {
-                depth += i32::from(c == '[') - i32::from(c == ']');
-                depth == 0
-            })
-            .expect("closed");
-        numbers(&line[at..=at + end])
     }
 
     /// Where the frame block of a blit record lies among the atlas' pictures:
@@ -351,10 +325,8 @@ pub(crate) mod tests {
     }
 
     struct Setup {
-        backdrop: Backdrop,
         sprites: SpriteAtlas,
         art: Art,
-        memory: Vec<u8>,
         cells: Cells,
     }
 
@@ -363,17 +335,10 @@ pub(crate) mod tests {
         let memory = image.resident_image().unwrap();
         let art = Art::decode(&image).unwrap();
         Setup {
-            // The seed's opponent has the third picture.
-            backdrop: Backdrop::load(&image, &memory, 15).unwrap(),
             sprites: SpriteAtlas::load(&art),
             cells: Cells::new(&memory),
             art,
-            memory,
         }
-    }
-
-    fn records() -> impl Iterator<Item = (Record, &'static str)> {
-        records_of_kind("frame").into_iter()
     }
 
     fn records_of_kind(kind: &str) -> Vec<(Record, &'static str)> {
@@ -415,67 +380,6 @@ pub(crate) mod tests {
             seen += 1;
         }
         assert!(seen > 500, "{seen}");
-    }
-
-    /// The pictures' rectangles, shadows included, in the original's finished
-    /// frames: the same pixels. Frames with discs and effects in them are
-    /// compared whole in [`crate::effects`].
-    #[test]
-    fn the_player_areas_equal_the_original_s() {
-        let s = setup();
-        let (mut frames, mut wrong) = (0, Vec::new());
-        for (r, line) in records() {
-            let ram = unhex(r.field("players"));
-            let mut state = state_of(&r, &s.memory);
-            state.players = [0, 1].map(|who| s.cells.recorded(&ram, who));
-            let mut frame = court(
-                &state,
-                &s.backdrop,
-                &s.art.tiles,
-                &WallHits::default(),
-                None,
-            );
-            // The bonus icon, under the players (`$9c36` before `$9d9c`).
-            let bonus = unhex(r.field("bonus_6e00"));
-            let long = |at: usize| {
-                u32::from_be_bytes(bonus[at - 0x6E00..][..4].try_into().unwrap()) as usize
-            };
-            state.bonus.tile = bonus[0x16];
-            state.bonus.pos = u16::from(bonus[0x37]);
-            if state.bonus.tile == 0xff {
-                state.bonus.grown = ((long(0x6E20) - 0x1D51C) / 0x40) as u8;
-            }
-            // The atlas remembers the last picture: none carries over.
-            let sprites = SpriteAtlas::load(&s.art);
-            sprites.effects.draw_icon(&mut frame, &state);
-            let floor = s.art.tiles.floor_mask(&state);
-            // The farther first, player 2 first at one depth (`$9e44`).
-            let order = if state.players[0].world_y > state.players[1].world_y {
-                [0, 1]
-            } else {
-                [1, 0]
-            };
-            for who in order {
-                draw(&mut frame, &state, who, &sprites, &floor);
-            }
-            let mut inside = std::collections::BTreeSet::new();
-            for &[left, top, width, height] in list(line, "rects").as_chunks::<4>().0 {
-                for y in top.max(0)..(top + height).min(HEIGHT as i32) {
-                    for x in left.max(0)..(left + width).min(WIDTH as i32) {
-                        inside.insert(y * WIDTH as i32 + x);
-                    }
-                }
-            }
-            let pixels: Vec<u8> = inside.iter().map(|&i| frame.pixels[i as usize]).collect();
-            if sha256(&pixels) != r.field("sha256") {
-                let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tmp/players");
-                std::fs::write(format!("{dir}/{}.mine", r.name), &frame.pixels).ok();
-                wrong.push(r.name);
-            }
-            frames += 1;
-        }
-        assert!(frames > 70, "{frames}");
-        assert!(wrong.is_empty(), "{} of {frames}: {wrong:?}", wrong.len());
     }
 
     /// While a new sequence has copied no frame block, the old one stays up,

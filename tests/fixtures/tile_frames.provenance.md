@@ -40,8 +40,9 @@ The probes are `--probe 0x9700` over `$6a00..$7800` and the two screens.
 | `two` | far tile 8 and near tile 7 destroyed at once, a second and third far disc |
 
 Fields: `frame`; `state` = RAM `$6a00..$7800` at `$9700`; `banks_before` = the
-poked `$7596..$769e`; `index_sha256` = the 64000 colour indices with the status
-bar's rectangles (`HUD` in the script) zeroed.
+poked `$7596..$769e`; `banks_prev` = the banks of the iteration before;
+`status` = the status display's values (the clock as `$998c` read it);
+`index_sha256` = all 64000 colour indices.
 
 ## tile_restore.ndjson
 

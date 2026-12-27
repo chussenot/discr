@@ -19,9 +19,6 @@ import capture_frames as cf  # noqa: E402
 
 RESTORE_BUFFER = 0x1571C
 RTS = "4e75"
-# The status bar: names, meters and the clock's colon, inclusive rectangles.
-HUD = [(1, 2, 69, 30), (136, 2, 181, 17), (208, 2, 317, 30),
-       (159, 13, 159, 13), (159, 17, 159, 17)]
 NO_SPRITES = [(0x9D9C, RTS), (0xA484, RTS)]
 # No second joystick and no computer opponent, and no bonus roll.
 IDLE = [(0x6DA0, "00"), (0x6DA1, "00"), (0x6E3C, "7fff")]
@@ -151,15 +148,6 @@ def draw_tiles(oracle, seed, records, tmp):
     return out
 
 
-def covered(index):
-    """The frame's indices with the status bar zeroed."""
-    out = bytearray(index)
-    for left, top, right, bottom in HUD:
-        for y in range(top, bottom + 1):
-            out[320 * y + left:320 * y + right + 1] = bytes(right - left + 1)
-    return bytes(out)
-
-
 def restore_buffers(oracle, seed, tmp):
     """Run the round-start tile routine $121d0 on an empty buffer, for every
     tile type and hit points. [record]."""
@@ -200,12 +188,16 @@ def capture(oracle, seed, tmp):
         path, _ = poked(seed, NO_SPRITES + IDLE + pokes, tmp, name)
         seed_sha = redrawn(oracle, path, tmp)
         with open(path, "rb") as f:
-            banks = f.read()[0x7596:0x769E].hex()
+            ram = f.read()
+        banks = ram[0x7596:0x769E].hex()
+        previous = banks
         probe = os.path.join(tmp, name + ".probe")
         cmd = [oracle, "--seed", path, "--frames", str(max(wanted) + 2),
                "--trace", os.devnull, "--probe-out", probe]
         for lo, hi in (cf.STATE, cf.SCREENS):
             cmd += ["--probe", hex(cf.PRESENT_PC), hex(lo), hex(hi)]
+        cmd += ["--probe", hex(cf.TIMER_PC), hex(cf.CLOCK[0]),
+                hex(cf.CLOCK[1])]
         run = subprocess.run(cmd, stderr=subprocess.PIPE, text=True)
         if run.returncode:
             sys.exit("capture_tile_frames: %s: oracle failed:\n%s"
@@ -215,10 +207,15 @@ def capture(oracle, seed, tmp):
             for line in f:
                 r = json.loads(line)
                 mem = bytes.fromhex(r["mem"])
+                if r["pc"] == cf.TIMER_PC:
+                    clock = mem
+                    continue
                 if r["lo"] == cf.STATE[0]:
                     state = mem
                     continue
                 frame = r["frame"]
+                before, previous = previous, state[
+                    0x7596 - cf.STATE[0]:0x769E - cf.STATE[0]].hex()
                 if frame not in wanted or frame == seen:
                     continue
                 seen = frame
@@ -229,8 +226,10 @@ def capture(oracle, seed, tmp):
                     "name": "%s_%03d" % (name, frame),
                     "seed_sha256": seed_sha,
                     "banks_before": banks,
+                    "banks_prev": before,
+                    "status": cf.status_of(ram, state, clock),
                     "frame": frame,
-                    "index_sha256": cf.sha(covered(cf.decode(screen))),
+                    "index_sha256": cf.sha(cf.decode(screen)),
                     "state_lo": cf.STATE[0],
                     "state": state.hex(),
                 }, screen))

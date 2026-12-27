@@ -29,9 +29,9 @@ Compared with the simulation in `crates/disc-tools/src/bodies_runs.rs`.
 
 ## `body_frames.ndjson`
 
-Whole frames, as `effect_frames.ndjson` holds them (status bar zeroed), with
+Whole frames, as `effect_frames.ndjson` holds them, with
 the hooks and counters as each iteration's draw found them (`$9d9c`).
-Compared in `crates/disc-app/src/effects.rs`. No pixel is in the file.
+Compared in `crates/disc-app/src/compose/gate.rs`. No pixel is in the file.
 
 ## What it shows
 

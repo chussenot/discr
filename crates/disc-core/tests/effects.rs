@@ -133,6 +133,7 @@ fn the_slots_live_as_long_as_the_original_s() {
                 let strike = Strike {
                     mark: Some((wall(m[1].as_str().unwrap()), 1)),
                     near_hit: None,
+                    tile: None,
                 };
                 effects.strike(strike, &DiscSlot::default());
                 marks += 1;
@@ -145,6 +146,7 @@ fn the_slots_live_as_long_as_the_original_s() {
                 let strike = Strike {
                     mark: None,
                     near_hit: Some((1, 1)),
+                    tile: None,
                 };
                 effects.strike(strike, &DiscSlot::default());
                 hits += 1;

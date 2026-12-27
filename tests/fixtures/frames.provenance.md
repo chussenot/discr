@@ -36,6 +36,7 @@ buffer `($6aac)`.
 | `state_draw` | the same window at `$969e`, before the frame's first draw call (absent for `seed`) |
 | `palette_156fc`, `colour15_6c54` | the sources of the colours |
 | `index_sha256` | over 64000 colour indices `0..15`, row by row, one byte each |
+| (players, discs, ...) | the gate (`disc-app/src/compose/gate.rs`) draws each frame from `state`, the far bank of `state_draw` as the banks of the iteration before, and the display's values in `state` |
 | `restore_sha256` | over the 64000 indices of the restore buffer `$1571c`: the backdrop with the tiles, nothing on them |
 | `palette_sha256` | over 200 lines x 16 big-endian colour words, masked to `$0777` |
 

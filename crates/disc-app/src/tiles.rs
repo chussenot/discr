@@ -9,7 +9,7 @@
 //! |---|---|---|
 //! | `$14f38`, slots `$76de` | a far wall tile breaks: 5 pictures of 8 iterations | the far collapse |
 //! | `$14980`, slots `$775e` | the far floor tile dissolves over 48 iterations | the far collapse |
-//! | `$14eb6`, slots `$769e` | a far wall tile is hit and survives: 4 iterations of a flash | [`WallHits`] |
+//! | `$14eb6`, slots `$769e` | a far wall tile is hit and survives: 4 iterations of a flash | [`disc_core::effects::TileFlash`] |
 //! | `$14ba4`, slots `$779e` | the near floor tile dissolves | the near collapse |
 //! | `$12438` | the mid-court barrier: 8 pictures, dithered in and out | `state.bonus` |
 //!
@@ -19,8 +19,9 @@
 
 use std::rc::Rc;
 
+use disc_core::effects::TILE_FLASH_PICTURES;
 use disc_core::tile::{COLLAPSE_FRAMES, Collapse, WALK_COPY_OFFSET};
-use disc_core::{GameState, TILE_CELLS, TILE_TYPE_DESTROYED, Tile};
+use disc_core::{GameState, TILE_TYPE_DESTROYED, Tile};
 
 use crate::frame::{Frame, HEIGHT, WIDTH};
 use crate::gfx::decode_planar;
@@ -56,13 +57,6 @@ const TOP_HP: i16 = 7;
 const TYPES: [u16; 2] = [1, 2];
 /// Bit 7 of the hit-point word: a bonus sits on the tile (`$9f76`).
 const BONUS_FLAG: i16 = 0x80;
-/// Iterations a surviving hit flashes (`$5e30`/`$5e44` hold four entries).
-const FLASH_PASSES: u16 = 4;
-/// Iterations the flash's slot writes the new picture (`$14ebe`, `$ff + 3`).
-const SETTLE_PASSES: u16 = 2;
-/// The slots of `$769e`.
-const FLASH_SLOTS: usize = 4;
-
 /// Colour indices of a rectangle, row by row.
 #[derive(Debug)]
 struct Pixels {
@@ -189,7 +183,7 @@ impl TileArt {
     }
 
     /// Draw `state`'s tiles on `frame`, which holds the bare backdrop.
-    pub fn draw(&self, frame: &mut Frame, state: &GameState, hits: &WallHits) {
+    pub fn draw(&self, frame: &mut Frame, state: &GameState) {
         let Some(art) = &self.art else { return };
         let backdrop = frame.pixels.clone();
 
@@ -220,15 +214,22 @@ impl TileArt {
         for (cell, step) in steps(&state.collapse_far) {
             dissolve(frame, &backdrop, &art.far[cell], step);
         }
-        // `$a0f2`: the hits.
-        for hit in hits.slots.iter().flatten().chain(&hits.broken) {
-            let picture = match hit.passes {
-                0 => art.wall(hit.before),
-                1..=FLASH_PASSES => art.of_type(&art.flashes, hit.after.tile_type, hit.passes - 1),
-                _ => art.wall(hit.after),
+        // `$a0f2`: the hits. A tile destroyed on this iteration still shows.
+        for (cell, tile) in state.effects.broken.iter().enumerate() {
+            if let Some(picture) = tile.and_then(|t| art.wall(t)) {
+                put(frame, art.walls[cell - 1], picture);
+            }
+        }
+        for flash in state.effects.tile_flashes.iter().flatten() {
+            let picture = match flash.age {
+                0 => art.wall(flash.before),
+                n @ 1..=TILE_FLASH_PICTURES => {
+                    art.of_type(&art.flashes, flash.after.tile_type, u16::from(n) - 1)
+                }
+                _ => art.wall(flash.after),
             };
             if let Some(picture) = picture {
-                put(frame, art.walls[hit.cell - 1], picture);
+                put(frame, art.walls[usize::from(flash.cell) - 1], picture);
             }
         }
         // `$a4bc`: the near floor's collapses.
@@ -327,70 +328,6 @@ fn drawn_step(c: &Collapse) -> Option<u16> {
         Some(COLLAPSE_FRAMES - 1)
     } else {
         (COLLAPSE_FRAMES - 1).checked_sub(c.frames_left + 1)
-    }
-}
-
-/// A wall tile's hit that the picture is still showing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Hit {
-    /// 1..=8.
-    cell: usize,
-    before: Tile,
-    after: Tile,
-    /// Iterations since the one that hit.
-    passes: u16,
-}
-
-/// The far wall's recent hits: the original's `$769e` slots. They are
-/// presentation only and not part of [`GameState`], so they are followed here
-/// from one tick's banks to the next. A hit that changes nothing, on an
-/// indestructible tile, cannot be seen this way and does not flash.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct WallHits {
-    slots: [Option<Hit>; FLASH_SLOTS],
-    /// Tiles destroyed on the last tick: their old picture is still up.
-    broken: Vec<Hit>,
-}
-
-impl WallHits {
-    /// Take in one tick: the far bank before and after it, and the outer
-    /// iterations it ran (one in untimed play).
-    pub fn observe(
-        &mut self,
-        before: &[Tile; TILE_CELLS],
-        after: &[Tile; TILE_CELLS],
-        iterations: usize,
-    ) {
-        for _ in 0..iterations {
-            self.broken.clear();
-            for slot in &mut self.slots {
-                if let Some(hit) = slot {
-                    hit.passes += 1;
-                    if hit.passes > FLASH_PASSES + SETTLE_PASSES {
-                        *slot = None;
-                    }
-                }
-            }
-        }
-        for cell in 1..=TILES {
-            let (before, after) = (before[cell], after[cell]);
-            let lost_hp = after.hp & !BONUS_FLAG < before.hp & !BONUS_FLAG;
-            let lost_bonus = before.hp & !after.hp & BONUS_FLAG != 0;
-            if before.tile_type == TILE_TYPE_DESTROYED || !(lost_hp || lost_bonus) {
-                continue;
-            }
-            let hit = Hit {
-                cell,
-                before,
-                after,
-                passes: 0,
-            };
-            if after.tile_type == TILE_TYPE_DESTROYED {
-                self.broken.push(hit);
-            } else if let Some(slot) = self.slots.iter_mut().find(|s| s.is_none()) {
-                *slot = Some(hit);
-            }
-        }
     }
 }
 
@@ -535,25 +472,16 @@ pub(crate) mod tests {
     use std::io::Write;
 
     use disc_assets::DiskImage;
+    use disc_core::TILE_CELLS;
     use disc_core::tile::{COLLAPSE_SLOTS, collapse_step, damage};
 
     use super::*;
     use crate::backdrop::Backdrop;
     use crate::compose::court;
+    use crate::frame::SCREEN_BYTES;
     use crate::frame::fixtures::{Record, records, records_of, sha256};
-    use crate::frame::{SCREEN_BYTES, compare};
 
     const RESTORE: &str = include_str!("../../../tests/fixtures/tile_restore.ndjson");
-    const FRAMES: &str = include_str!("../../../tests/fixtures/tile_frames.ndjson");
-    /// The status bar, which `match-hud-and-screens` owns: inclusive.
-    const HUD: [(usize, usize, usize, usize); 5] = [
-        (1, 2, 69, 30),
-        (136, 2, 181, 17),
-        (208, 2, 317, 30),
-        (159, 13, 159, 13),
-        (159, 17, 159, 17),
-    ];
-
     fn image() -> DiskImage {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/disch/DSC");
         DiskImage::open(path).expect("the tracked disk image")
@@ -688,37 +616,6 @@ pub(crate) mod tests {
         assert!(drawn(&state).is_empty(), "removed");
     }
 
-    #[test]
-    fn a_hit_shows_the_old_picture_then_flashes_then_the_new_one() {
-        let tile = |tile_type, hp| {
-            let mut bank = [Tile::default(); TILE_CELLS];
-            bank[3] = Tile { tile_type, hp };
-            bank
-        };
-        let (whole, struck) = (tile(1, 5), tile(1, 2));
-        let mut hits = WallHits::default();
-        hits.observe(&whole, &struck, 1);
-        for passes in 0..=FLASH_PASSES + SETTLE_PASSES {
-            let hit = hits.slots[0].expect("still shown");
-            assert_eq!((hit.cell, hit.passes), (3, passes));
-            assert_eq!((hit.before.hp, hit.after.hp), (5, 2));
-            hits.observe(&struck, &struck, 1);
-        }
-        assert_eq!(hits, WallHits::default());
-    }
-
-    /// A round's new banks are no hit; a bonus taken off a tile is one.
-    #[test]
-    fn only_a_loss_is_a_hit() {
-        let bank = |hp| [Tile { tile_type: 1, hp }; TILE_CELLS];
-        let mut hits = WallHits::default();
-        hits.observe(&bank(2), &bank(5), 1);
-        hits.observe(&bank(5), &bank(5 | BONUS_FLAG), 1);
-        assert_eq!(hits, WallHits::default());
-        hits.observe(&bank(5 | BONUS_FLAG), &bank(5), 1);
-        assert_eq!(hits.slots.iter().flatten().count(), FLASH_SLOTS);
-    }
-
     /// Every type and hit points, drawn by the original's `$121d0` on an empty
     /// buffer.
     #[test]
@@ -737,67 +634,9 @@ pub(crate) mod tests {
                 ..GameState::default()
             };
             let mut frame = Frame::new();
-            tiles.draw(&mut frame, &state, &WallHits::default());
+            tiles.draw(&mut frame, &state);
             assert_eq!(sha256(&frame.pixels), r.field("index_sha256"), "{}", r.name);
         }
-    }
-
-    fn without_hud(mut frame: Frame) -> Frame {
-        for (left, top, right, bottom) in HUD {
-            frame.fill(
-                left as i32,
-                top as i32,
-                (right - left + 1) as i32,
-                (bottom - top + 1) as i32,
-                0,
-            );
-        }
-        frame
-    }
-
-    /// Hits, breaking walls and collapses, two at once, on both floors: every
-    /// pixel outside the status bar is the original's.
-    #[test]
-    fn the_court_equals_the_original_s_while_tiles_are_hit() {
-        let (backdrop, tiles) = assets();
-        let memory = memory();
-        let mut hits = WallHits::default();
-        let (mut last, mut failures) = (None::<(String, u32, GameState)>, Vec::new());
-        let records = records_of(FRAMES);
-        assert_eq!(records.len(), 55);
-        for r in records {
-            let state = state_of(&r, &memory);
-            let (programme, _) = r.name.rsplit_once('_').expect("name");
-            let frame = r.number("frame");
-            match &last {
-                // Untimed: one iteration a frame.
-                Some((p, at, before)) if p == programme => {
-                    hits.observe(&before.tiles_far, &state.tiles_far, (frame - at) as usize);
-                }
-                // The first record of a programme: from the poked seed's banks.
-                _ => {
-                    hits = WallHits::default();
-                    let seed = Ram {
-                        lo: 0x7596,
-                        bytes: unhex(r.field("banks_before")),
-                    };
-                    hits.observe(&seed.bank(0x7596), &state.tiles_far, frame as usize);
-                }
-            }
-            let drawn = without_hud(court(&state, &backdrop, &tiles, &hits, None));
-            // The indestructible tile's flash is not in the game state.
-            let unseen = programme == "hit7" && (2..=5).contains(&frame);
-            if (sha256(&drawn.pixels) == r.field("index_sha256")) == unseen {
-                let theirs = r.original().map(|original| {
-                    let mut original = without_hud(original);
-                    original.palette = drawn.palette;
-                    compare(&drawn, &original)
-                });
-                failures.push(format!("{}: {theirs:?}", r.name));
-            }
-            last = Some((programme.to_string(), frame, state));
-        }
-        assert!(failures.is_empty(), "{failures:#?}");
     }
 
     /// The reference frames of `frames.ndjson`, natural play: without the
@@ -811,7 +650,7 @@ pub(crate) mod tests {
             let mut state = state_of(&r, &memory);
             state.collapse = Default::default();
             state.collapse_far = Default::default();
-            let drawn = court(&state, &backdrop, &tiles, &WallHits::default(), None);
+            let drawn = court(&state, &backdrop, &tiles, None);
             assert_eq!(
                 sha256(&drawn.pixels),
                 r.field("restore_sha256"),
@@ -850,7 +689,7 @@ pub(crate) mod tests {
             tiles_far: ram.bank(0x7596),
             ..GameState::default()
         };
-        let drawn = court(&state, &backdrop, &tiles, &WallHits::default(), None);
+        let drawn = court(&state, &backdrop, &tiles, None);
         assert_eq!(drawn.pixels, theirs.pixels);
     }
 }

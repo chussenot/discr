@@ -24,17 +24,18 @@ and into the court, with fire). Pictures of each frame record go to
 |---|---|---|
 | `proj` | `$a6b2` (disc), `$12d9a`, `$140d8` (players) | world `x`, `y` (height), `z` (depth) and screen `sx`, `sy`; one per distinct input |
 | `blit` | `$12da6`, `$140e4` | a player's frame block (`$6ce4` pixels, rows, offsets, `+$14`, `+$15`) and the picture's top left; one per distinct block and position |
-| `frame` | `$9700` | player bytes `$6ca0..$6d90`, `state` = `$7596..$77de`, the rectangles of both shadows and pictures, the SHA-256 of the colour indices inside them (each pixel once, row by row) |
+| `frame` | `$9700` | player bytes `$6ca0..$6d90`, `state` = `$7596..$77de`, the status display's values, the far bank of the iteration before where it differs, the rectangles of both shadows and pictures, the SHA-256 of the colour indices inside them (`sha256`) and of the whole screen (`index_sha256`) |
 
 The `frame` records named `idle_*`, `play_*`, `walk_*` are from a copy of the
 seed with `RTS` at `$aa98` (discs), `$12438` (barrier), `$ab98`, `$ab42`,
 `$ab64`, `$a484` (effects of hits): **not natural play**. `ref_seed` is the
 seed's own displayed buffer, its projected points looked up by the script in
-the seed's tables. The reference frames with discs and effects in them are
-compared whole by `effect_frames.ndjson`.
+the seed's tables, with its `objects` (`$6e00..$7340`) since it shows a disc.
+Every record is compared over the whole screen by `disc-app`'s gate
+(`compose/gate.rs`).
 
-Frames where a player's draw hook was not `$12d30`/`$14072`, or a wall tile
-was flashing, would be skipped; in these runs none was.
+Frames where a player's draw hook was not `$12d30`/`$14072` would be skipped;
+in these runs none was.
 
 ## What it shows
 

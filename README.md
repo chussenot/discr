@@ -56,8 +56,11 @@ recorded loop timing, `player+$12`, `+$6e`, `+$70` and the disc's owner byte
 * **Assets** (`disc-assets`): the disk directory, Ice! depacking and the program
   segments, checked by hash (`crates/disc-assets/tests`).
 * **Front end** (`disc-app`): the court, tiles, fighters, discs, wall marks,
-  bonus icons, barrier and status display drawn from the game's own data,
-  compared with recorded frames of the original (`tests/fixtures/*frames*`); the
+  bonus icons, barrier and status display drawn from the game's own data.
+  Every recorded match frame of the original equals the recreation's over all
+  320x200 pixels (`crates/disc-app/src/compose/gate.rs`, oracle recordings);
+  the pause and result text and the lines under the picture are this front
+  end's own; the
   original's samples, started where the simulation reports a sound; the opening
   (logo, then title) decoded from the disk image's animations, silent.
 
@@ -66,7 +69,6 @@ recorded loop timing, `player+$12`, `+$6e`, `+$70` and the disc's owner byte
 * The original's credit cards, menu, selection and result screens (the menus
   are text), and the opening music (measured, not played; an owner decision). See
   `openspec/changes/match-hud-and-screens` and `original-audio`.
-* Training's target mark is not drawn (bead `discr-1e1.3.2.11`).
 * Nobody has looked at the running window or listened to it (the build machine
   has no display or sound device; `discr-1e1.3.1.7`).
 * Frame-exact slowdown under load, and gamepads.

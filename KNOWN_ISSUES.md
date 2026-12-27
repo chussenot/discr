@@ -54,15 +54,15 @@ Bead ids are in `bd`; this list is a snapshot.
 ### Not drawn or not done
 
 * A wall mark that leaves the screen keeps its slot in `disc-core`
-  (discr-1e1.3.2.13); the far-tile hit flash in two-player play is not compared
-  (discr-1e1.3.2.14).
-* Training's target mark (discr-1e1.3.2.11); the match-opening dissolve
+  (discr-1e1.3.2.13).
+* The match-opening dissolve
   (discr-1e1.4.1.7); the 20-frame wipe (discr-1e1.4.1.8); screen fades between
   front-end screens (discr-1e1.4.1.10).
 * The original's menu and result screens (discr-1e1.4.1.5, .6, .9).
 * **Opening music:** measured on Hatari, not played; what to do is an owner
   decision (discr-1e1.6.1.5, `original-audio` design, findings of group 5).
-* The hit flash on an indestructible wall tile (discr-1e1.3.2.7).
+* The whole-frame gate compares colours only for the eight frames of
+  `frames.ndjson`: the oracle drops palette writes.
 
 ### Tooling
 

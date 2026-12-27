@@ -619,6 +619,10 @@ pub fn step(
                     record,
                     events,
                 );
+                // $a0c0: a tile that was there flashes, or breaks.
+                if tile.walkable() {
+                    strike.tile = Some((cell as u8, tile, tiles_far[cell]));
+                }
             } else {
                 // $a5e2-$a5fa: owner arriving at 0 (real player 2's disc)
                 // transfers possession instead: the four counters move from

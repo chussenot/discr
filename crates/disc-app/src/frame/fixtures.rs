@@ -34,6 +34,11 @@ pub struct Record {
 }
 
 impl Record {
+    /// The whole line, for keys that hold lists and objects.
+    pub fn line(&self) -> &'static str {
+        self.line
+    }
+
     /// The text of `key`'s value: a number, or a string without its quotes.
     pub fn field(&self, key: &str) -> &'static str {
         let tag = format!("\"{key}\":");

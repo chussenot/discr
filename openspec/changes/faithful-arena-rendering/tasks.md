@@ -54,6 +54,6 @@ Implements: rendering / "Drawing order"; rendering / "Frame fidelity"
 Depends on: 3, 4, 5; match-hud-and-screens#2
 Validation: `mise run app-check` including all frame fixtures
 
-- [ ] 6.1 Fix the order from the measured call sequence; overlap fixtures pass
-- [ ] 6.2 Make whole-frame equality the gate over every fixture; list any excluded area with its reason
-- [ ] 6.3 Remove the remaining placeholder drawing and update README
+- [x] 6.1 Fix the order from the measured call sequence; overlap fixtures pass
+- [x] 6.2 Make whole-frame equality the gate over every fixture; list any excluded area with its reason
+- [x] 6.3 Remove the remaining placeholder drawing and update README

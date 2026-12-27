@@ -238,7 +238,7 @@ them.
 | `players[n].threw_left` | `$6ca8`, `$6d28` | the last side; walking and throwing write it |
 | `players[n].diag_step` | `$6cd4`, `$6d54` | see above |
 | `players[n].pending_state`, `anim_base`, `anim_hold`, `anim_cell`, `anim_shown` | `$6caa`, `$6cda`, `$6ce2`, `$6ce4` | the animation engine; only `anim_cursor` is compared |
-| `effects` | `disc+$1a`, `$6e18`, the wall-mark and flash slots | `disc_core::effects`: disc trails and size depth, wall marks, near-wall flashes, the barrier's draw cursor, and each player's draw hook and counter (`$6cce`/`$6cd2`, `$6d4e`/`$6d52`; `bodies`). Nothing in the simulation reads it and `tracecheck` has no column; `tests/fixtures/{effect_frames,effect_runs,body_runs}.ndjson` check it (oracle only) |
+| `effects` | `disc+$1a`, `$6e18`, the wall-mark and flash slots | `disc_core::effects`: disc trails and size depth, wall marks, near-wall flashes, the far tiles' flash slots `$769e` (`tile_flashes`) and the walls destroyed on this iteration (`broken`), the barrier's draw cursor, and each player's draw hook and counter (`$6cce`/`$6cd2`, `$6d4e`/`$6d52`; `bodies`). Nothing in the simulation reads it and `tracecheck` has no column; `tests/fixtures/{effect_frames,effect_runs,body_runs}.ndjson` check it (oracle only) |
 | `in_setup_frame` | -- | the next tick is the first iteration, run in set-up's own frame: it counts no VBL (`new_match` sets it) |
 | `updates` | -- | retired (see its doc comment) |
 

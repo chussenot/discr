@@ -11,10 +11,11 @@ probes give, at the end of every main-loop iteration ($9700):
   marks   [slot, wall, x, height, depth, layer, age] of each busy $722e slot;
           the world point is the one $aae8 was called for
   near    [slot, cell, tile type, age] of each busy $770e slot
+  far     [slot, cell, age] of each busy $769e slot (a far tile's flash)
   bar     $6e17 and the list entry $6e18 names (0..31)
 
 A "start" record holds `sizes`, and [slot, owner] of the newer trails and the
-`near` slots, as the first pass found them. See
+`near` and `far` slots, as the first pass found them. See
 tests/fixtures/effect_runs.provenance.md.
 
     python3 scripts/capture_effect_runs.py            # regenerate
@@ -25,6 +26,7 @@ import argparse, json, os, subprocess, sys, tempfile
 sys.dont_write_bytecode = True
 import capture_frames as cf
 import capture_effect_frames as fx
+from capture_tile_frames import poked
 
 FIXTURES = os.path.join(cf.ROOT, "tests", "fixtures")
 
@@ -32,6 +34,15 @@ FIXTURES = os.path.join(cf.ROOT, "tests", "fixtures")
 WALK_SCRIPT = [(10, 0x04), (60, 0x84), (70, 0x04), (80, 0x00), (85, 0x08),
                (150, 0x88), (160, 0x08), (175, 0x05), (195, 0x06),
                (215, 0x00)]
+
+# Every far tile at 5 hit points, one of them indestructible, and player 1's
+# discs put on their way to the far wall.
+FLASH_POKES = ([(0x7596 + 8 * cell + 2, "0007" if cell == 8 else "0005")
+                for cell in range(1, 9)]
+               + fx.LEDGER
+               + fx.disc(0, 130, 81, 70, owner=0xFF)
+               + fx.disc(1, 40, 60, 66, owner=0xFF)
+               + fx.disc(2, 100, 60, 58, owner=0xFF))
 
 # name: (frames, seed pokes, extra oracle arguments, the trace, new?)
 RUNS = {
@@ -41,25 +52,8 @@ RUNS = {
     "rally": (240, [], ["--autopilot", "11", "4", "10"], "rally.ndjson",
               False),
     "walk": (240, [], [], "effects_walk.ndjson", True),
+    "flash": (121, FLASH_POKES, [], "effects_flash.ndjson", True),
 }
-
-
-def patched(seed, pokes, tmp, name):
-    if not pokes:
-        return seed
-    with open(seed, "rb") as f:
-        ram = bytearray(f.read())
-    with open(seed + ".json") as f:
-        meta = json.load(f)
-    for at, value in pokes:
-        data = bytes.fromhex(value)
-        ram[at:at + len(data)] = data
-    path = os.path.join(tmp, name + ".seed")
-    with open(path, "wb") as f:
-        f.write(ram)
-    with open(path + ".json", "w") as f:
-        json.dump(dict(meta, sha256=cf.sha(ram), ram=path), f)
-    return path
 
 
 def bands(discs):
@@ -68,7 +62,7 @@ def bands(discs):
             for i in range(8)]
 
 
-def iteration(objects, tiles, spawned, near_offsets):
+def iteration(ram, objects, tiles, spawned, near_offsets):
     """The record of one finished iteration."""
     def at(address, n=1):
         return int.from_bytes(
@@ -116,6 +110,7 @@ def iteration(objects, tiles, spawned, near_offsets):
         "trails": trails,
         "marks": marks,
         "near": near,
+        "far": fx.far_flashes(ram, tiles),
         "bar": [at(0x6E17), (at(0x6E18, 4) - 0x4F94) // 4],
     }
 
@@ -135,7 +130,8 @@ def same_run(old, new):
 
 def record(oracle, seed, name, tmp):
     frames, pokes, extra, trace, new = RUNS[name]
-    seed = patched(seed, pokes, tmp, name)
+    if pokes:
+        seed, _ = poked(seed, pokes, tmp, name)
     with open(seed, "rb") as f:
         ram = f.read()
     # $a472, by cell.
@@ -170,7 +166,7 @@ def record(oracle, seed, name, tmp):
                     started = True
                     # The newer trail of each slot, which the first pass
                     # makes the older one.
-                    before = iteration(fx.cut(m, lo, fx.OBJECTS),
+                    before = iteration(ram, fx.cut(m, lo, fx.OBJECTS),
                                        fx.cut(m, lo, fx.TILES), spawned,
                                        near_offsets)
                     # A mark's world point is only known from its making, and
@@ -181,7 +177,7 @@ def record(oracle, seed, name, tmp):
                             if m[0x704E + 0x3C * i + 4 - lo] & 0x80]
                     records.append({
                         "kind": "start", "run": name, "trails": live,
-                        "near": before["near"],
+                        "near": before["near"], "far": before["far"],
                         "sizes": bands(fx.cut(m, lo, fx.DISCS))})
             elif pc == fx.PROJECT_PC:
                 a = regs[13] - fx.DISCS[0]
@@ -207,7 +203,7 @@ def record(oracle, seed, name, tmp):
                 objects = fx.cut(m, lo, fx.OBJECTS)
                 records.append(dict(
                     {"kind": "iteration", "run": name, "frame": r["frame"]},
-                    **iteration(objects, fx.cut(m, lo, fx.TILES), spawned,
+                    **iteration(ram, objects, fx.cut(m, lo, fx.TILES), spawned,
                                 near_offsets)))
                 busy = [objects[0x722E + 0x28 * i + 0xA - fx.OBJECTS[0]]
                         for i in range(6)]
