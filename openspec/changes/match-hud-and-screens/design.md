@@ -103,7 +103,27 @@ Records: `tests/fixtures/hud_frames.ndjson`; the code is `disc-app/src/status.rs
 - Not in the recreation: the game's title line (training stage, tournament match), which
   is not the original's, is now below the picture.
 
+## Findings (group 4)
+
+- All 86 frames decoded by `disc-assets` equal the screens recorded on Hatari and the
+  Python decoder's. The logo is shown with the file's colours; the title with sixteen
+  words of `LAUNCHER.HA` at `$2f32`, not with its own palette records.
+- The group 3 times were taken at 60 Hz: the repository's TOS is a US build and
+  `LAUNCHER.HA` never writes `$ff820a`. A European ST runs it at 50 Hz.
+- Time on screen, measured flip to flip at 50 Hz (`screens_opening_flips.ndjson`): logo
+  frame 0 10 VBLs, the rest 6; title frames 3 to 8, but frame 0 51 and frame 49 49, so
+  a turn is 403 VBLs. The times of `screens_opening.ndjson` (end of one turn of the
+  loop to the next) miss the long frames: they never timed title frame 0.
+- The original holds the last logo frame about 1030 VBLs while it reads `50.NSQ` from
+  the floppy, and loads again after the title. The recreation does not reproduce disk
+  time.
+- The requirement's seven credit cards are not in tasks 4.1-4.2 and are not drawn:
+  they are `PROGRAM.HA`'s (`$9536`, `DISC.DAT`, `GENERIC.DAT`) with a dissolve. Leaving
+  the title goes straight to the menu.
+- The opening is silent until original-audio group 5.
+
 ## Open Questions
 
 - Owner: include `DISC.PCH` (not original)? Offer any non-original keys (for example Esc
   from game over)?
+- Owner: keep the floppy's pauses in the opening? (Not kept.)

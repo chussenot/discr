@@ -38,6 +38,24 @@ written only because both runs gave the same screens.
 - `vbls` (opening only): VBLs since the capture before, one value per run.
   They agree within one.
 
+## screens_opening_flips.ndjson
+
+    python3 scripts/opening_flips_hatari.py --work DIR
+
+Same emulator, image and TOS as above, except that the script writes 2 to
+`$ff820a` once LAUNCHER runs: the US TOS leaves 60 Hz, a European one 50 Hz, and
+LAUNCHER does not set it. The other screens_opening/skip records were taken at
+60 Hz; screens and palettes do not depend on it, `vbls` does. A breakpoint on each flip of the logo
+and title loops (`$2cfa`, `$2df6`: the palette copy after the wait for the VBL)
+prints the frame and the VBL count. `vbls` is how long the frame stayed on
+screen: two values for a logo frame (one per run), four for a title frame (two
+turns of the loop in each of two runs). `logo35_to_title00` is the time the last
+logo frame stays up while `50.NSQ` is read, one value per run. The script writes
+the file only if each frame's values are within one VBL of each other.
+
+`vbls` of screens_opening.ndjson is something else: the VBLs between the ends of
+two turns of a loop.
+
 ## Pokes
 
 | scenario | written | why |

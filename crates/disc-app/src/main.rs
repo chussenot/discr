@@ -45,6 +45,7 @@ mod gfx;
 mod hud;
 mod menu;
 mod menu_view;
+mod opening;
 mod players;
 mod project;
 mod screen;
@@ -64,6 +65,7 @@ use flow::{BANNER_VBLS, Session, WIPE_VBLS};
 use frame::Fade;
 use gfx::{Art, SpriteAtlas};
 use menu::{Menu, Setup};
+use opening::{Movie, Show};
 use screen::Canvas;
 use status::{Name, StatusArt};
 use tiles::{TileArt, WallHits};
@@ -430,6 +432,12 @@ impl Menus {
 }
 
 enum Screen {
+    /// The logo and the title, before the first menu.
+    Opening {
+        show: Show,
+        session: Session,
+        clock: Clock,
+    },
     Menu(Box<Menus>),
     Match(Box<MatchState>),
 }
@@ -448,6 +456,8 @@ struct Assets {
     art: Art,
     /// One for each opponent number, from 1.
     backdrops: Vec<Backdrop>,
+    /// The logo and title animations.
+    movie: Movie,
 }
 
 /// Read and decode the image at `path`. The error names the path: there is no
@@ -460,10 +470,12 @@ fn load_assets(path: &std::path::Path) -> Result<Assets, String> {
     let backdrops = (1..=18)
         .map(|opponent| Backdrop::load(&image, &memory, opponent).map_err(fail))
         .collect::<Result<_, _>>()?;
+    let movie = Movie::load(&image).map_err(fail)?;
     Ok(Assets {
         image,
         art,
         backdrops,
+        movie,
     })
 }
 
@@ -475,7 +487,7 @@ fn exit_without_assets(err: &str) -> ! {
 fn main() {
     let assets = load_assets(&disk_image_path()).unwrap_or_else(|err| exit_without_assets(&err));
     if let Some(request) = dump::Request::from_args(std::env::args().skip(1)) {
-        let done = request.and_then(|r| r.write(&assets.art, &assets.backdrops));
+        let done = request.and_then(|r| r.write(&assets.art, &assets.backdrops, &assets.movie));
         if let Err(err) = done {
             eprintln!("disc-app: {err}");
             std::process::exit(2);
@@ -510,7 +522,11 @@ async fn run(assets: Assets) {
     // original opens a match before its main loop runs.
     let mut opening = Fade::from_black();
 
-    let mut screen = Screen::Menu(Box::new(Menus::new(Menu::new(true), Session::default())));
+    let mut screen = Screen::Opening {
+        show: Show::new(),
+        session: Session::default(),
+        clock: Clock::default(),
+    };
     let start = |session, setup| {
         Screen::Match(Box::new(
             MatchState::new(session, setup)
@@ -524,6 +540,24 @@ async fn run(assets: Assets) {
     loop {
         let mut next_screen = None;
         match &mut screen {
+            Screen::Opening {
+                show,
+                session,
+                clock,
+            } => {
+                // Space, or fire as the menus read port 1: who plays is not
+                // chosen yet.
+                let skip = Controllers::either_fire(|k| is_key_down(k.code()));
+                for _ in 0..clock.feed(f64::from(get_frame_time())) {
+                    session.vbl = session.vbl.wrapping_add(1);
+                    if show.vbl(&assets.movie, skip) {
+                        let menus = Menus::new(Menu::new(true), *session);
+                        next_screen = Some(Screen::Menu(Box::new(menus)));
+                        break;
+                    }
+                }
+                canvas.show(show.picture(&assets.movie));
+            }
             Screen::Menu(menus) => {
                 menus
                     .pads
@@ -578,6 +612,7 @@ async fn run(assets: Assets) {
             match &mut s {
                 Screen::Menu(menus) => menus.pads.settle(down),
                 Screen::Match(ms) => ms.pads.settle(down),
+                Screen::Opening { .. } => {}
             }
             screen = s;
         }

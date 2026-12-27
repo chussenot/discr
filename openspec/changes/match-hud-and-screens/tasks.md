@@ -33,8 +33,8 @@ Implements: game-ui / "Opening sequence"
 Depends on: 3; faithful-arena-rendering#2
 Validation: `cargo test -p disc-assets && mise run app-check`
 
-- [ ] 4.1 Port the NSQ decoder; all 86 frames match reference hashes
-- [ ] 4.2 Play logo then title with measured timing and skip behaviour
+- [x] 4.1 Port the NSQ decoder; all 86 frames match reference hashes
+- [x] 4.2 Play logo then title with measured timing and skip behaviour
 
 ## 5. Menus and selection
 

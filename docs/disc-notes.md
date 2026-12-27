@@ -4099,11 +4099,20 @@ Versus, result and victory wait for fire (either joystick), with no time limit.
 
 ### Opening
 
-* `LORI.NSQ`: 36 frames, 6 VBLs each; frames 29-35 are one still picture.
-  Space and fire do not shorten it.
-* `50.NSQ`: 50 frames, 3 to 10 VBLs each (about 360 a loop:
-  the decoder's own time, so one can differ by a VBL between runs), looping until Space or fire on joystick 1. A letter or
-  Return does nothing.
+* `LORI.NSQ`: 36 frames, 6 VBLs each (the first 10); frames 29-35 are one
+  still picture. Space and fire do not shorten it.
+* `50.NSQ`: 50 frames, looping until Space or fire on joystick 1, looked at
+  once a frame (`$2e38`). A letter or Return does nothing. The loop takes the
+  decoder's own time: at 50 Hz 3 to 8 VBLs a frame, but 51 for frame 0 (a
+  whole new picture) and 49 for frame 49, which stays up while it is decoded;
+  403 VBLs a turn. One frame can differ by a VBL between runs.
+* **Retracted**: "3 to 10 VBLs each (about 360 a loop)". Those were counted at
+  60 Hz (the US TOS of the recordings; `LAUNCHER.HA` never writes `$ff820a`),
+  between the ends of two turns, and title frame 0 was never timed.
+  `screens_opening_flips.ndjson` times every screen flip at 50 Hz.
+* The logo's colours are the file's own records; the title is shown with
+  sixteen words of `LAUNCHER.HA` at `$2f32`, not with `50.NSQ`'s records.
+* The last logo frame stays up about 1030 VBLs while `50.NSQ` is read.
 * Credits (`PROGRAM.HA`): seven cards, 211 VBLs each including the dissolve,
   looping. Any key, or fire on either joystick, goes to the menu.
 * Music (original-audio 5.1, `tests/fixtures/music.provenance.md`): silent
@@ -4111,7 +4120,8 @@ Versus, result and victory wait for fire (either joystick), with no time limit.
   sample player (Timer A mixer `$25c2`, Timer B sequencer `$1ac0`, song
   `$7de76`) that loops until the title is left (`$195a`). Nothing else has
   music. Under the US EmuTOS of these captures the launcher runs at 60 Hz, so
-  the VBL counts above are 60 Hz frames; `PROGRAM.HA` runs at 50 Hz.
+  the VBL counts in that record are 60 Hz frames (the frame times above were
+  taken with 50 Hz set); `PROGRAM.HA` runs at 50 Hz.
 
 ### Controls, screen by screen
 

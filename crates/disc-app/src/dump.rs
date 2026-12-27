@@ -2,6 +2,9 @@
 //! file and leave, without a window or a sound device. The frame is the
 //! challenge match's after `ticks` ticks (default 0) with no joystick input, the
 //! frame counter starting at 0.
+//!
+//! `disc-app --dump-frame <path> logo|title <frame>` writes a frame of the
+//! opening instead, counted from 0.
 
 use disc_core::career::GameType;
 
@@ -12,6 +15,7 @@ use crate::flow::Session;
 use crate::frame::{Frame, HEIGHT, WIDTH};
 use crate::gfx::{Art, SpriteAtlas};
 use crate::menu::Setup;
+use crate::opening::{Movie, Part};
 
 const FLAG: &str = "--dump-frame";
 
@@ -19,7 +23,16 @@ const FLAG: &str = "--dump-frame";
 #[derive(Debug, PartialEq, Eq)]
 pub struct Request {
     path: String,
-    ticks: u32,
+    what: What,
+}
+
+/// The picture to write.
+#[derive(Debug, PartialEq, Eq)]
+enum What {
+    /// The challenge match after this many ticks.
+    Match(u32),
+    /// A frame of the opening.
+    Opening(Part, usize),
 }
 
 /// The match a dumped frame shows: the first character against EAGLE.
@@ -33,36 +46,56 @@ impl Request {
     /// `None` if `args` does not ask for a dump.
     pub fn from_args(mut args: impl Iterator<Item = String>) -> Option<Result<Self, String>> {
         args.find(|a| a == FLAG)?;
-        let usage = || format!("usage: {FLAG} <file.ppm> [ticks]");
+        let usage = || format!("usage: {FLAG} <file.ppm> [ticks | logo <frame> | title <frame>]");
         Some((|| {
             let path = args.next().ok_or_else(usage)?;
-            let ticks = match args.next() {
-                Some(n) => n.parse().map_err(|_| usage())?,
-                None => 0,
+            let what = match args.next().as_deref() {
+                None => What::Match(0),
+                Some(part @ ("logo" | "title")) => {
+                    let part = if part == "logo" {
+                        Part::Logo
+                    } else {
+                        Part::Title
+                    };
+                    let n = args.next().and_then(|n| n.parse().ok());
+                    What::Opening(part, n.ok_or_else(usage)?)
+                }
+                Some(ticks) => What::Match(ticks.parse().map_err(|_| usage())?),
             };
-            Ok(Self { path, ticks })
+            Ok(Self { path, what })
         })())
     }
 
-    pub fn write(&self, art: &Art, backdrops: &[Backdrop]) -> Result<(), String> {
-        let mut ms = MatchState::new(Session::default(), CHALLENGE)
-            .with_gfx(art.tiles.clone())
-            .with_sprites(SpriteAtlas::load(art))
-            .with_status(art.status.clone());
-        for _ in 0..self.ticks {
-            ms.step_tick();
-        }
-        let frame = compose::match_frame(
-            &ms.cur,
-            &backdrops[usize::from(ms.cur.match_record.opponent) - 1],
-            &ms.sprites,
-            &ms.gfx,
-            &ms.wall_hits,
-            None,
-            (&ms.status, ms.names),
-        );
+    pub fn write(&self, art: &Art, backdrops: &[Backdrop], movie: &Movie) -> Result<(), String> {
+        let frame = match self.what {
+            What::Match(ticks) => match_after(ticks, art, backdrops),
+            What::Opening(part, n) => movie
+                .frame(part, n)
+                .ok_or_else(|| format!("the opening has no frame {n} there"))?
+                .clone(),
+        };
         std::fs::write(&self.path, ppm(&frame)).map_err(|e| format!("{}: {e}", self.path))
     }
+}
+
+/// The challenge match's picture after `ticks` ticks.
+fn match_after(ticks: u32, art: &Art, backdrops: &[Backdrop]) -> Frame {
+    let mut ms = MatchState::new(Session::default(), CHALLENGE)
+        .with_gfx(art.tiles.clone())
+        .with_sprites(SpriteAtlas::load(art))
+        .with_status(art.status.clone());
+    for _ in 0..ticks {
+        ms.step_tick();
+    }
+    compose::match_frame(
+        &ms.cur,
+        &backdrops[usize::from(ms.cur.match_record.opponent) - 1],
+        &ms.sprites,
+        &ms.gfx,
+        &ms.wall_hits,
+        None,
+        (&ms.status, ms.names),
+    )
 }
 
 /// The frame as a binary PPM.
@@ -82,17 +115,27 @@ mod tests {
 
     #[test]
     fn the_flag_takes_a_path_and_a_number_of_ticks() {
-        let dump = |ticks| {
+        let dumped = |what| {
             Some(Ok(Request {
                 path: "a.ppm".into(),
-                ticks,
+                what,
             }))
         };
+        let dump = |ticks| dumped(What::Match(ticks));
         assert_eq!(request(&[]), None);
         assert_eq!(request(&["--dump-frame", "a.ppm"]), dump(0));
         assert_eq!(request(&["--dump-frame", "a.ppm", "90"]), dump(90));
         assert!(request(&["--dump-frame"]).unwrap().is_err());
         assert!(request(&["--dump-frame", "a.ppm", "x"]).unwrap().is_err());
+        assert_eq!(
+            request(&["--dump-frame", "a.ppm", "title", "7"]),
+            dumped(What::Opening(Part::Title, 7))
+        );
+        assert!(
+            request(&["--dump-frame", "a.ppm", "logo"])
+                .unwrap()
+                .is_err()
+        );
     }
 
     #[test]

@@ -47,9 +47,9 @@ Evidence: measured - `hud_frames.ndjson`: codes 1 and 2 picked up in play, each 
 - **THEN** its caption appears beside their name and goes again, as in the fixture
 
 ### Requirement: Opening sequence
-On start the game SHALL show the publisher logo animation (36 frames of 6 VBLs), which nothing shortens, then the title animation (50 frames of 3 to 10 VBLs), looping until Space or fire, then seven credit cards of 211 VBLs each, looping until any key or fire, then the main menu.
+On start the game SHALL show the publisher logo animation (36 frames of 6 VBLs), which nothing shortens, then the title animation (50 frames of 3 to 51 VBLs at 50 Hz), looping until Space or fire, then seven credit cards of 211 VBLs each, looping until any key or fire, then the main menu.
 
-Evidence: measured - `screens_opening.ndjson`, `screens_skip.ndjson` (Hatari); LAUNCHER `$2d9e`-`$2e44`, `$9536`. Fire on the second joystick leaving the credits: `screens_two_players.ndjson`.
+Evidence: measured - `screens_opening*.ndjson`, `screens_skip.ndjson` (Hatari); LAUNCHER `$2d9e`-`$2e44`, `$9536`. Second joystick: `screens_two_players`.
 
 #### Scenario: Nothing pressed
 - **WHEN** the game starts and no control is touched until the title animation

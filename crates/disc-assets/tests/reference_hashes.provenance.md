@@ -36,3 +36,21 @@ the token loop only at `$3b4`, after a literal run, so when the last token is a
 match it still reads that empty run's flag, and the bit `$33e` tests is the one
 after. Reading the flag as that bit skipped the bit-plane pass (`$344`) for the
 one file that asks for it. No other line changed.
+
+# nsq_hashes.txt
+
+The 86 frames of `LORI.NSQ` (`logo00`-`logo35`) and `50.NSQ`
+(`title00`-`title49`): the SHA-256 of the 32000 byte screen after each, and the
+frame's own palette record.
+
+    python3 scripts/nsq_hashes.py assets/disch/DSC \
+        > crates/disc-assets/tests/nsq_hashes.txt
+
+from `scripts/loriciel_depack.py` alone, on the same image.
+
+`tests/nsq.rs` checks every frame twice: against this file, and against the
+screen the original showed on Hatari (`tests/fixtures/screens_opening.ndjson`,
+whose tags are the same). All 86 screens were recorded, so none rests on the
+Python decoder only. The 36 logo palettes equal the recorded ones too. The
+title's palette records are compared with Python only: the game does not use
+them, it shows the title with sixteen words of `LAUNCHER.HA` (`$2f32`).

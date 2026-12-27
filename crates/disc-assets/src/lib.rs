@@ -17,6 +17,7 @@
 pub mod dir;
 pub mod habs;
 pub mod ice;
+pub mod nsq;
 pub mod resident;
 
 use std::fmt;
