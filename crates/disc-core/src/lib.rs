@@ -241,6 +241,7 @@ impl GameState {
         if let Some(right) = effects::side_bump(&before, p) {
             self.effects.bump(right, p.world_y);
         }
+        self.effects.dispatched(who, &before, p);
         if let Some(anim) = swing {
             player::shield_swing(p, anim);
         }
@@ -289,6 +290,7 @@ impl GameState {
         for slot in 0..DISC_SLOTS {
             self.effects.trail_pass(slot, &self.discs[slot]);
             let simulated = self.discs[slot].simulated();
+            let reported = events.len();
             let strike = disc::step(
                 &mut self.discs[slot],
                 slot,
@@ -302,6 +304,13 @@ impl GameState {
                 events,
             );
             self.effects.strike(strike, &self.discs[slot]);
+            // Only the player at the disc's end of the court can have been hit.
+            if events[reported..].contains(&Event::Sound(Cue::Struck)) {
+                let near = self.discs[slot].world_z < 40;
+                let who = if near { PlayerId::One } else { PlayerId::Two };
+                self.effects
+                    .struck(who, self.players[who.index()].state_index);
+            }
             if simulated {
                 self.effects.projected(slot, &self.discs[slot]);
             }
@@ -484,6 +493,7 @@ impl GameState {
         // ST $96e0 bsr $9d9c: the barrier's animation steps as it is drawn.
         for _ in 0..outer {
             self.effects.drawn(self.bonus.barrier);
+            self.effects.draw_bodies(&self.players);
         }
         // ST $96dc bsr $9c36, once per outer iteration too.
         for _ in 0..outer {
@@ -500,6 +510,7 @@ impl GameState {
             (1, PlayerId::Two, &self.tiles_far),
         ] {
             if player::floor_check(&mut self.players[i], who, bank) {
+                self.effects.floor_gone(who, self.players[i].grid_cell);
                 events.push(Event::PlayerFell { player: who });
                 events.push(Event::Sound(Cue::Fall(who)));
             }

@@ -31,6 +31,8 @@ Steps:
                              condition) and src: game (default) or launcher
                              random_opponent: true leaves the drawn opponent
                              out of the record
+  volatile: true             (on a capture) leave the screen's hash out: only
+                             the palette and state are reproducible
   capture_seq: [{...}]       one capture for each value of a register, all
                              armed together: tag, pc, reg, values or
                              first/last, src
@@ -261,6 +263,9 @@ class Session:
             at = AT.get(s["at"], s["at"])
             armed = self.arm_capture(s["capture"], at)
             rec, _ = self.finish_capture(s["capture"], armed, at, src)
+            if s.get("volatile"):
+                # A match frame on an arena drawn by chance: palette only.
+                del rec["screen"]
             if s.get("random_opponent"):
                 # The program drew an opponent by chance: not reproducible.
                 state = rec["state"]

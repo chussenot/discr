@@ -7,19 +7,23 @@
 //! 48 pixels, player 2's one line of 32, each a picture per shift within a
 //! 16-pixel group (tables `$4d46`, `$4d86`).
 //!
-//! **Not drawn.** The other hooks the original puts in `$6cce`/`$6d4e`: the
-//! silhouette of a player struck while walking (`$130da`, `$141f6`), and the
-//! sinking and dissolving of a faller (`$1334a`, `$138e4`, `$14324`,
-//! `$1455c`). Their counters are not in [`GameState`]. A faller is drawn
-//! standing, without a shadow (those hooks draw none).
+//! Which hook a player is drawn by, and how far a faller has sunk, are
+//! [`disc_core::effects::Body`]:
+//!
+//! * Struck while walking (`$130da`, `$141f6`): the shadow, then the
+//!   picture's shape in colour 4.
+//! * Falling (`$1334a`, `$138e4`, `$14324`, `$1455c`): no shadow; the picture
+//!   moved down, cut at line 200 (player 1) or 26 lines under the projected
+//!   point (player 2). `$1334a` and `$14324` draw it behind the floor, from
+//!   line 143 and 111 on.
 
 use std::rc::Rc;
 
-use disc_core::player::STATE_FALLING;
+use disc_core::effects::Shown;
 use disc_core::{GameState, Player};
 
 use crate::frame::{Frame, HEIGHT, WIDTH};
-use crate::gfx::{Picture, SpriteAtlas};
+use crate::gfx::{Picture, SPRITE_OR, SPRITE_TRANSPARENT, SpriteAtlas};
 
 /// A player's height above the floor's origin, `player+$04`: 99 for both, set
 /// once (`$11482`, `$ccbe`) and never moved.
@@ -30,6 +34,16 @@ const NEAR_SHADOWS: usize = 0x4D46;
 const FAR_SHADOWS: usize = 0x4D86;
 /// The bits the shadow ORs in: it writes planes 0 and 1.
 const SHADOW_BITS: u8 = 3;
+
+/// The colour of a struck walker's shape: the hook sets plane 2 alone.
+const SILHOUETTE: u8 = 4;
+/// `$6cd8`: player 1's faller is cut at this line.
+const NEAR_CUT: i32 = 200;
+/// `$6d58`: player 2's, this far under the projected point.
+const FAR_CUT: i32 = 26;
+/// The first line on which the floor hides a faller behind it, per player
+/// (`$6ae80 + $1658`, `+ $1158`).
+const FLOOR_HIDES_FROM: [usize; 2] = [143, 111];
 
 /// A shadow: rows of 16-pixel words, for each of the sixteen shifts.
 #[derive(Debug, Default)]
@@ -113,11 +127,12 @@ impl Shadows {
 }
 
 /// Draw player `who` (0 or 1) with `picture` at (`x`, `height`, `depth`) from
-/// `player`, over the floor `floor`.
+/// `player`, over the floor `floor`, the way `shown` says.
 fn draw_one(
     frame: &mut Frame,
     who: usize,
     player: &Player,
+    shown: Shown,
     picture: &Picture,
     sprites: &SpriteAtlas,
     floor: &[bool],
@@ -128,16 +143,61 @@ fn draw_one(
     else {
         return;
     };
-    if player.state_index != STATE_FALLING {
-        sprites.shadows.draw(frame, floor, who, (x, y), picture.dx);
-    }
+    let left = i32::from(x) + i32::from(picture.dx);
+    let top = i32::from(y) + i32::from(picture.dy);
     // `$12dec`-`$13094`.
-    frame.blit(
-        i32::from(x) + i32::from(picture.dx),
-        i32::from(y) + i32::from(picture.dy),
-        picture.width,
-        &picture.indices,
-    );
+    match shown {
+        Shown::Standing => {
+            sprites.shadows.draw(frame, floor, who, (x, y), picture.dx);
+            frame.blit(left, top, picture.width, &picture.indices);
+        }
+        Shown::Silhouette => {
+            sprites.shadows.draw(frame, floor, who, (x, y), picture.dx);
+            // The mask alone: the bits ORed in under it are not read.
+            let shape: Vec<u8> = picture
+                .indices
+                .iter()
+                .map(|&i| {
+                    if i < SPRITE_OR {
+                        SILHOUETTE
+                    } else {
+                        SPRITE_TRANSPARENT
+                    }
+                })
+                .collect();
+            frame.blit(left, top, picture.width, &shape);
+        }
+        Shown::Sinking { drop, behind_floor } => {
+            let top = top + i32::from(drop);
+            let cut = if who == 0 {
+                NEAR_CUT
+            } else {
+                i32::from(y) + FAR_CUT
+            };
+            let width = usize::from(picture.width.max(1));
+            let rows = usize::try_from(cut - top).unwrap_or(0);
+            let mut cells: Vec<u8> = picture
+                .indices
+                .iter()
+                .copied()
+                .take(rows.saturating_mul(width))
+                .collect();
+            if behind_floor {
+                for (i, cell) in cells.iter_mut().enumerate() {
+                    let column = left + (i % width) as i32;
+                    let line = top + (i / width) as i32;
+                    if let (Ok(column), Ok(line)) = (usize::try_from(column), usize::try_from(line))
+                        && column < WIDTH
+                        && (FLOOR_HIDES_FROM[who]..HEIGHT).contains(&line)
+                        && floor[line * WIDTH + column]
+                    {
+                        *cell = SPRITE_TRANSPARENT;
+                    }
+                }
+            }
+            frame.blit(left, top, picture.width, &cells);
+        }
+    }
 }
 
 /// Draw player `who` of `state`, unless its end sequence is over (`$6cab` no
@@ -155,7 +215,8 @@ pub fn draw(
         return;
     }
     if let Some(picture) = sprites.picture(who, player) {
-        draw_one(frame, who, player, picture, sprites, floor);
+        let shown = state.effects.bodies[who].shown;
+        draw_one(frame, who, player, shown, picture, sprites, floor);
     }
 }
 

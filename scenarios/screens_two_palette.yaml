@@ -1,0 +1,28 @@
+# The sixteen colours of a two-player match, before and after the players
+# exchange sides ($6c97): captured at $9700 of the first two matches. The arena
+# is drawn by chance, so their screen hashes are left out (`volatile`).
+name: screens_two_palette
+random_state: [opp_6c60]
+steps:
+  - {boot: true}
+  - {menu: true}
+  - {tap: Right}
+  - {tap: Fire}          # TWO PLAYERS
+  - {wait: 100}
+  - {capture: two_select_first, at: faces}
+  - {tap: Fire}          # MACDO
+  - {wait: 100}
+  - {capture: two_select_second, at: faces}
+  - {joy2: 8}
+  - {capture: two_select_second_right, at: faces}
+  - {joy2: 4}
+  - {capture: two_select_second_left, at: faces}
+  - {joy2: 128}
+  - {capture: v1, at: versus}
+  - {tap: Fire}
+  - {capture: m1, at: "pc = $9700", volatile: true}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $5", "w w $6d92 $1", "w l $6c7c 0", "w b $6c81 0"]
+  - {capture: v2, at: versus}
+  - {tap: Fire}
+  - {capture: m2, at: "pc = $9700", volatile: true}

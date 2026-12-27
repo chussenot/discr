@@ -82,10 +82,19 @@ Method: `tests/fixtures/effect_frames.provenance.md`; the code is
 - **In the core:** the simulation now carries `GameState::effects` (trails,
   disc size depth, marks, flashes, the barrier cursor), as decision 4 wants. It
   adds no rule: nothing in the simulation reads it.
-- Not drawn: the two-player disc colours (`$6c97`); a mark or disc whose
+- The two-player disc colours (`$6c97`) were drawn later
+  (`exchanged_frames.provenance.md`).
+- Not drawn: a mark or disc whose
   projected line is off the screen (the original reads `$6aba` out of bounds;
   no court position was found that projects there with a height of 60 or more).
-- `tracecheck` has no column for `effects`; the evidence is the fixture.
+- `tracecheck` has no column for `effects`; the evidence is
+  `effect_frames.ndjson` and, tick by tick over four runs (1540 iterations),
+  `effect_runs.ndjson` (`disc-tools/src/effects_runs.rs`): trails, disc size
+  depth, mark and flash slots and the barrier cursor are the original's.
+- Measured there: a mark ends at its first picture that is off the screen
+  (`$12c00`, `$12ac8` add 2 to the slot's state). `disc-app` no longer draws
+  it from then on. The core has no screen, so it holds that slot until the
+  list would have ended; only a seventh mark at once could tell.
 
 ## Open Questions
 
@@ -93,9 +102,10 @@ Method: `tests/fixtures/effect_frames.provenance.md`; the code is
   0) differed from the original in 14572 of 32032 bytes. It was a bug in both
   depackers, not a transform by the loader: they misread the bit that asks for
   the bit-plane pass (`offline-asset-pipeline` design, findings of group 1).
-- Formats of DISC.DAT and GENERIC.DAT, and who reads the table at `$5f10` that
-  points into them. No match routine does. (DISC01, IMPACT01, BONUS01: findings
-  of group 5.)
+- Resolved (5.1): DISC.DAT is the title logo and GENERIC.DAT the text of the
+  credit cards; `$5f10` holds the cards' records and `$9536` reads it. No match
+  routine reads either, so drawing them is match-hud-and-screens' work
+  (`docs/loriciel-formats.md`, section 4).
 - Is the opponent's art per character, or one sprite set for all opponents?
 - Owner: is a CRT or aspect-ratio (4:3 pixel) option wanted? Default proposed: square
   pixels, integer scale, nothing else.
@@ -135,7 +145,8 @@ Method and numbers: `tests/fixtures/frames.provenance.md`.
 - `$115d4` moves the picture's colour 15 to `$6c54` and writes `$0200` to
   `$1571a`; that, not the file, is the lower band's colour 15.
 - Two-player games (`$6c96`) replace the sixteen colours with the table at
-  `$11644` or `$11664` (`$11622`). Code-read; the app has no such mode.
+  `$11644` or `$11664` (`$11622`); drawn so, and equal to Hatari's palette in
+  both matches (`exchanged_frames.provenance.md`).
 - No palette cycling: one value over every frame of two oracle runs.
 - Fades: `$8250`-`$82f2`. The court appears at a match's opening by a fade in
   from black (`$12142`, inside `$121d0`, before `$6c4a` is set) together with
@@ -194,10 +205,13 @@ Method: `tests/fixtures/players.provenance.md`; the code is
 - Player 1's picture stays in `$6ce4` while a new sequence has copied none;
   disc-core keeps no such register, so `SpriteAtlas` remembers the last cell
   drawn (against decision 4, presentation only).
-- **Not drawn:** the silhouette of a player struck while walking (`$130da`,
-  `$141f6`, four iterations in `$6cd2`/`$6d52`) and the sinking and
-  dissolving of a faller (`$1334a`, `$138e4`, `$14324`, `$1455c`). disc-core
-  has neither counter. A faller is drawn standing, without a shadow.
+- The silhouette of a player struck while walking (`$130da`, `$141f6`) and
+  the sinking of a faller (`$1334a`, `$138e4`, `$14324`, `$1455c`) were
+  drawn later (discr-1e1.3.2.9, `body_runs.provenance.md`): the hook and the
+  counter are `GameState::effects.bodies`, checked over 21 runs and 61 whole
+  frames. Retracted: "dissolving". The two player hooks that would dissolve
+  (`$139ac`, `$1462a`, table `$ee6`) are installed by no instruction; the
+  table's other reader, `$11fa0`, dissolves the credit cards.
 - Retracted (group 5): the bonus icon's and the discs' pixels are no longer left
   out of the comparisons. The reference frames are compared whole but for the
   status bar (`effect_frames.ndjson`).

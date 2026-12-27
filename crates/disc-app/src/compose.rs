@@ -2,6 +2,7 @@
 //! discs, effects and status display, without interpolation between ticks.
 
 use disc_core::GameState;
+use disc_core::match_setup::Mode;
 
 use crate::backdrop::Backdrop;
 use crate::frame::{Fade, Frame, HEIGHT};
@@ -20,7 +21,11 @@ pub fn court(
     hits: &WallHits,
     opening: Option<&Fade>,
 ) -> Frame {
-    let mut frame = backdrop.frame();
+    let mut frame = if state.match_record.mode == Mode::TwoPlayers {
+        backdrop.series_frame(state.effects.exchanged)
+    } else {
+        backdrop.frame()
+    };
     if let Some(fade) = opening.filter(|f| f.running()) {
         frame.palette = [fade.colours; HEIGHT];
     }

@@ -94,8 +94,24 @@ chain: `reports/part13-formats.md` §3.
 | `DISC01.DAT` | `Ice!`, 6912 B, at `$5BED2` | Disc pictures: 4 depth bands x 3 (disc, newer trail, older trail) x 16 shifts x 36 B. A picture is 3 rows of 2 groups of (data word, mask word, mask word). Table `$4a46`, `$c0` bytes a band (`crates/disc-app/src/discs.rs`) |
 | `IMPACT01.DAT` | `Ice!`, 15552 B, at `$5D9D2` | Wall marks. Lists `$4eb6` (far), `$4f00` (side), `$4f4a` (near) of 5 x 14-byte entries: table of 4 shift pictures, rows, dx, dy, width flag (0: 2 groups, else 3), byte, hold (3). Same 6-byte groups (`effects.rs`) |
 | `BONUS01.DAT` | `Ice!`, 7296 B, at `$61692` | The barrier's pictures, reached by the list `$4f94` of 32 entries (`tiles.rs`). The bonus **icon** is not here: it is in `DALLES01.DAT` (`$1e41c`/`$1e51c`, 32x16, 4 planes; masks `$1d51c`, 8 of `$40` B; table `$5028`) |
-| `DISC.DAT`, `GENERIC.DAT`, `OPTIONS.DAT` | `Ice!`, 4288 / 2812 / 37260 B; the load lists from `$67f2` send them to `$6ae80`, `$6bf40` and `$6ae80` | Layout not decoded here. No drawing routine of a match reads them: `$115fa` clears `$6ae80` for the floor mask. A table at `$5f10` points into the first two; its reader is not identified |
+| `DISC.DAT` | `Ice!`, 4288 B, loaded at `$6ae80` for the credit cards (list `$67fa`) | The title logo: one picture of 67 rows of 8 groups of 4 plane words (128x67), colour 0 clear. `$11f1a` draws it over the backdrop at screen offset `$e90` (x 96, line 23) |
+| `GENERIC.DAT` | `Ice!`, 2812 B, loaded at `$6bf40` (same list) | The text of the seven credit cards: seven one-plane pictures, drawn in colour 1. Records of 10 bytes at `$5f10`-`$5f4c`: `u32` address, `u16` screen offset, `u16` words a row less 1, `u16` rows less 1. They lie end to end and fill the file |
+| `OPTIONS.DAT` | `Ice!`, 37260 B, loaded at `$6ae80` for the front screens | Layout not decoded here. The tables from `$5f56` point into it |
 | `DISC.ALL` | u16 field + 4×u32 header, then nested 0xFFFF-terminated sub-tables (see below) | Master index over its own packed-payload region — not a flat index of the 29 aliased files (mechanically tested and rejected, see below) |
+
+**The credit cards** (`$9536`, outside a match; no routine of a match reads
+`DISC.DAT` or `GENERIC.DAT`, and `$115fa` reuses `$6ae80` for the floor mask).
+`$9552` draws the backdrop and the logo (`$11f1a`), then `$11fa0` dissolves a
+card in: eight steps of one VBL each, every word of the card ANDed with the
+next of 16 mask words, a new 16 for each step (table `$ee6`). The card is held
+for 200 passes of a VBL wait,
+`$12024` restores its rectangle from the backdrop, and `A5` steps 10 bytes,
+from `$5f4c` back to `$5f10`, until a key or fire. Evidence: the code; the seven
+record sizes `2 * words * rows` add up to 2812 and the logo's to 4288; both
+files, depacked, decode to the logo and to legible credits.
+
+**Retraction** (2026-12-27): this table said that `$5f10` points into both
+files and that its reader was not identified.
 
 The sizes above are those of the true contents (see "The TRUE Ice! containers"
 below); `Ice!` sizes are packed → depacked.

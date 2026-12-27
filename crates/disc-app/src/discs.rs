@@ -11,8 +11,9 @@
 //! The shadow is the disc picture's data where the floor mask is set, ORed into
 //! colour bits 0 and 1, at the floor under the disc.
 //!
-//! **Not reached:** two-player games (`$6c97`) draw player 2's discs in another
-//! colour; the app's two-player games use the challenge's palette.
+//! When the players of a series have exchanged sides (`$6c97`) the three
+//! routines paint player 2's discs and trails with other planes, so that a
+//! disc keeps the colour of the person who threw it.
 
 use std::rc::Rc;
 
@@ -59,6 +60,11 @@ const PAINT: [[[Plane; 4]; 2]; KINDS] = [
     [[And, And, And, Or], [And, Or, And, And]],
     [[Or, And, And, Or], [Or, Or, And, And]],
 ];
+
+/// Player 2's row of [`PAINT`] with the sides exchanged (`$12686`, `$128f6`,
+/// `$129aa`).
+const EXCHANGED: [[Plane; 4]; KINDS] =
+    [[And, And, Or, And], [Or, And, Or, And], [And, Or, Or, And]];
 
 /// One row: data word and mask word of its two groups.
 #[derive(Clone, Copy, Debug, Default)]
@@ -126,8 +132,13 @@ impl DiscArt {
         base: i32,
         kind: usize,
         owner: PlayerId,
+        exchanged: bool,
     ) {
-        let planes = PAINT[kind][owner.index()];
+        let planes = if exchanged && owner == PlayerId::Two {
+            EXCHANGED[kind]
+        } else {
+            PAINT[kind][owner.index()]
+        };
         for (r, row) in rows.iter().enumerate() {
             for i in 0..PIXELS {
                 let data = row.data >> (31 - i) & 1 != 0;
@@ -159,22 +170,36 @@ impl DiscArt {
     ) {
         for (age, kind) in [(1, 2), (0, 1)] {
             if let Some(ghost) = state.effects.trail[slot][age] {
-                self.ghost(frame, ghost, kind, projection);
+                self.ghost(frame, ghost, kind, projection, state.effects.exchanged);
             }
         }
         let disc = &state.discs[slot];
         if disc.simulated() {
             let size_depth = state.effects.size_depth[slot];
-            self.disc(frame, disc, size_depth, projection, floor);
+            self.disc(
+                frame,
+                disc,
+                size_depth,
+                projection,
+                floor,
+                state.effects.exchanged,
+            );
         }
     }
 
-    fn ghost(&self, frame: &mut Frame, ghost: Ghost, kind: usize, projection: &Projection) {
+    fn ghost(
+        &self,
+        frame: &mut Frame,
+        ghost: Ghost,
+        kind: usize,
+        projection: &Projection,
+        exchanged: bool,
+    ) {
         if let Some(at) = projection.project(ghost.x, ghost.height, ghost.depth)
             && let Some(rows) = self.picture(ghost.size_depth, kind, at.0)
             && let Some(base) = screen_byte(at.0, at.1)
         {
-            self.paint(frame, rows, base, kind, ghost.owner);
+            self.paint(frame, rows, base, kind, ghost.owner, exchanged);
         }
     }
 
@@ -185,6 +210,7 @@ impl DiscArt {
         size_depth: i16,
         projection: &Projection,
         floor: &[bool],
+        exchanged: bool,
     ) {
         let Some(at) = projection.project(disc.world_x, disc.world_y, disc.world_z) else {
             return;
@@ -213,7 +239,7 @@ impl DiscArt {
             }
         }
         if let Some(base) = screen_byte(at.0, at.1) {
-            self.paint(frame, rows, base, 0, disc.aim);
+            self.paint(frame, rows, base, 0, disc.aim, exchanged);
         }
     }
 }

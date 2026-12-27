@@ -1,18 +1,24 @@
 //! What the original keeps for pictures that outlive the event that made them:
-//! the discs' trails, the marks of a disc or a player against a wall, and the
-//! barrier's animation cursor. Nothing here changes how a match plays.
+//! the discs' trails, the marks of a disc or a player against a wall, the
+//! barrier's animation cursor, and which routine draws each player. Nothing here changes how a match plays.
 //!
 //! The original advances these inside its draw routines, once per iteration of
 //! the main loop (`$12b2a`, `$14d74`, `$12438`), so [`Effects::age`] runs at
 //! the start of an iteration and [`Effects::drawn`] at its end, and `age` is
 //! the age of the picture on the screen. Recorded in
-//! `tests/fixtures/effect_frames.ndjson`.
+//! `tests/fixtures/effect_frames.ndjson`, and compared iteration by iteration
+//! over whole runs with `tests/fixtures/effect_runs.ndjson`.
+//!
+//! **Not modelled:** the original also ends a mark at its first picture that
+//! is off the screen (`$12c00`, `$12ac8`). The screen is not known here; the
+//! front end draws nothing from then on, and the slot stays taken.
 //!
 //! ```text
 //! $a518-$a530  the disc's two trail records take the last pass's position
 //! $a6be        a disc that struck a wall leaves a mark     -> $aae8, $722e
 //! $a3ba        ...and the near wall flashes a rectangle    -> $a434, $770e
 //! $f74e ...    a player walking into the side limit marks it, $aae8 too
+//! $11242 ...   a player struck walking turns silhouette, a faller sinks
 //! ```
 
 use crate::{DISC_SLOTS, DiscSlot, Player, PlayerId, WALK_X_MAX, WALK_X_MIN, player};
@@ -97,6 +103,79 @@ pub struct Strike {
     pub near_hit: Option<(u8, u16)>,
 }
 
+/// A player struck in one of these states is drawn as a silhouette
+/// (`$111da`-`$11208`, `$ca12`-`$ca40`): the walks and turns.
+const fn walking(state: u8) -> bool {
+    matches!(state, 1..=4 | 0x15 | 0x16)
+}
+/// The draw hook's counter for a silhouette (`move.w #$4`, `$1124a`,
+/// `$ca82`): it is drawn this often plus one.
+const SILHOUETTE_COUNT: i16 = 4;
+/// Lines a faller drops per draw (`addq.w #2`).
+const SINK_STEP: i16 = 2;
+
+/// Player 2's faller is drawn down to this many lines under the projected
+/// point: `$6d58`, the point plus `$1a`.
+const FAR_SINK_LIMIT: i16 = 26;
+/// The line offset (`+$08` of the frame block) of each cell of player 2's four
+/// falling sequences. It is all the clip against [`FAR_SINK_LIMIT`] needs,
+/// both sides being measured from the projected point.
+const FAR_FALL_DY: [(u32, [i16; 6]); 4] = [
+    (0x49a6, [-26, -25, -27, -26, -27, -25]),
+    (0x49ce, [-25, -24, -26, -25, -26, -27]),
+    (0x49f6, [-22, -25, -22, -24, -24, -22]),
+    (0x4a1e, [-22, -25, -22, -24, -24, -22]),
+];
+
+/// Whether player 2, `sunk` lines into its fall, is below the clip: the hook
+/// then draws nothing and leaves its counter (`$1435c`-`$143ac`). Player 1's
+/// clip is the bottom of the picture (`$6cd8`, line 200), which no fall
+/// reaches.
+fn under_the_floor(player: &Player, sunk: i16) -> bool {
+    FAR_FALL_DY
+        .iter()
+        .find(|(start, _)| *start == player.anim_base)
+        .and_then(|(_, dy)| dy.get(usize::from(player.anim_shown)))
+        .is_some_and(|dy| dy + sunk >= FAR_SINK_LIMIT)
+}
+
+/// Which routine draws a player: the long at `$6cce` / `$6d4e`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Hook {
+    /// `$12d30`, `$14072`: the shadow and the picture.
+    #[default]
+    Standing,
+    /// `$130da`, `$141f6`.
+    Silhouette,
+    /// `$1334a` and `$14324` sink behind the floor; `$138e4` and `$1455c`
+    /// in front of it.
+    Sinking { behind_floor: bool },
+}
+
+/// What the last draw of a player showed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Shown {
+    /// The shadow and the picture.
+    #[default]
+    Standing,
+    /// The shadow and the picture's shape in one colour.
+    Silhouette,
+    /// The picture `drop` lines lower, and no shadow.
+    Sinking { drop: i16, behind_floor: bool },
+}
+
+/// How a player is drawn.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Body {
+    pub hook: Hook,
+    /// `$6cd2` / `$6d52`: draws left of a silhouette, lines sunk by a faller.
+    pub counter: i16,
+    pub shown: Shown,
+}
+
 /// All of them.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -114,6 +193,11 @@ pub struct Effects {
     /// How often the barrier has been drawn since it appeared: its animation
     /// cursor `$6e18`.
     pub barrier_draws: u32,
+    /// `$6c97`: the two players of a series have exchanged sides. The front
+    /// end sets it; only the colours depend on it.
+    pub exchanged: bool,
+    /// Indexed by [`PlayerId::index`].
+    pub bodies: [Body; 2],
 }
 
 impl Effects {
@@ -179,6 +263,91 @@ impl Effects {
                 layer,
                 age: 0,
             });
+        }
+    }
+
+    /// A disc struck `who`, who is in `state`.
+    pub fn struck(&mut self, who: PlayerId, state: u8) {
+        if walking(state) {
+            let body = &mut self.bodies[who.index()];
+            body.hook = Hook::Silhouette;
+            body.counter = SILHOUETTE_COUNT;
+        }
+    }
+
+    /// Around a player's dispatch: what the handlers do to the draw hook. Each
+    /// site that enters state 31 installs its own routine and clears the
+    /// counter; entering the victory sequence clears the counter alone
+    /// (`$f168`, `$ac14`).
+    pub fn dispatched(&mut self, who: PlayerId, before: &Player, after: &Player) {
+        let entered = |state| after.state_index == state && before.state_index != state;
+        if entered(player::STATE_WON) {
+            self.bodies[who.index()].counter = 0;
+        }
+        if !entered(player::STATE_FALLING) {
+            return;
+        }
+        // Told apart by the sequence the site starts, `+$0c` of the block.
+        let behind_floor = match (who, after.anim_base) {
+            // $10bfa: walked off the near edge.
+            (PlayerId::One, 0x2fba) => false,
+            (PlayerId::One, _) => true,
+            // The stumbles, $bf6e and $c02a.
+            (PlayerId::Two, 0x49f6 | 0x4a1e) => true,
+            // Off the back walking ($c43a); knocked over it ($bece) is not.
+            (PlayerId::Two, 0x49ce) => before.state_index != player::STATE_STRUCK_UP,
+            (PlayerId::Two, _) => false,
+        };
+        self.sink(who, behind_floor);
+    }
+
+    /// The floor under `who` vanished (`$10fb6`, `$c804`): the row picks the
+    /// routine.
+    pub fn floor_gone(&mut self, who: PlayerId, cell: u16) {
+        self.sink(who, (cell >= 13) == (who == PlayerId::One));
+    }
+
+    fn sink(&mut self, who: PlayerId, behind_floor: bool) {
+        let body = &mut self.bodies[who.index()];
+        body.hook = Hook::Sinking { behind_floor };
+        body.counter = 0;
+    }
+
+    /// The players' draw of an iteration. A player whose end sequence is over
+    /// is not drawn and its counter stands still (`$6cab`).
+    ///
+    /// Player 2 first, the farther one, which is the order the depth sort gives
+    /// (`$9d9c`). Player 1's sinking draw steps player 2's counter as well as
+    /// its own (`$13418`, `$139a4`). **ST bug**, kept.
+    pub fn draw_bodies(&mut self, players: &[Player; 2]) {
+        for who in [PlayerId::Two, PlayerId::One] {
+            if players[who.index()].end_done {
+                continue;
+            }
+            let body = &mut self.bodies[who.index()];
+            match body.hook {
+                Hook::Standing => body.shown = Shown::Standing,
+                Hook::Silhouette => {
+                    body.shown = Shown::Silhouette;
+                    body.counter -= 1;
+                    if body.counter < 0 {
+                        body.hook = Hook::Standing;
+                    }
+                }
+                Hook::Sinking { behind_floor } => {
+                    body.shown = Shown::Sinking {
+                        drop: body.counter,
+                        behind_floor,
+                    };
+                    if who == PlayerId::Two && under_the_floor(&players[1], body.counter) {
+                        continue;
+                    }
+                    body.counter += SINK_STEP;
+                    if who == PlayerId::One {
+                        self.bodies[1].counter += SINK_STEP;
+                    }
+                }
+            }
         }
     }
 

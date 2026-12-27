@@ -1,0 +1,206 @@
+//! `GameState::effects` over whole runs of the original: each trace is
+//! replayed with the computed opponent and, at the end of every main-loop
+//! iteration, the simulation's trails, disc sizes, wall marks, near-wall
+//! flashes and barrier cursor are compared with what the original holds
+//! (`tests/fixtures/effect_runs.ndjson`, `scripts/capture_effect_runs.py`).
+
+use std::path::PathBuf;
+
+use disc_core::effects::{Ghost, IMPACT_SHOWN, NEAR_HIT_SHOWN, NearHit, Wall};
+use disc_core::{DISC_SLOTS, GameState, PlayerId};
+use serde_json::{Value, json};
+
+use crate::computed::Computed;
+use crate::{Frame, drive, feed_disc_inputs, seed_from};
+
+const FIXTURE: &str = include_str!("../../../tests/fixtures/effect_runs.ndjson");
+
+/// The age from which a `$722e` slot, then a `$770e` slot, is free in the
+/// original. The simulation empties it at the next iteration's start.
+const IMPACT_GONE: u8 = IMPACT_SHOWN + 1;
+const NEAR_GONE: u8 = NEAR_HIT_SHOWN + 1;
+
+/// Disc sizes come in depth bands of 20.
+fn band(depth: i16) -> i16 {
+    depth.clamp(0, 79) / 20
+}
+
+/// The model in the shape of a fixture record.
+fn model(state: &GameState) -> Value {
+    let effects = &state.effects;
+    let occupied: Vec<usize> = (0..DISC_SLOTS)
+        .filter(|&i| state.discs[i].occupied())
+        .collect();
+    let owner = |who| if who == PlayerId::One { 0xff } else { 0 };
+    let trails: Vec<Value> = occupied
+        .iter()
+        .flat_map(|&slot| (0..2).map(move |age| (slot, age)))
+        .filter_map(|(slot, age)| {
+            let ghost = effects.trail[slot][age]?;
+            Some(json!([
+                slot,
+                age,
+                owner(ghost.owner),
+                band(ghost.size_depth)
+            ]))
+        })
+        .collect();
+    let marks: Vec<Value> = effects
+        .impacts
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, mark)| {
+            let m = mark.filter(|m| m.age < IMPACT_GONE)?;
+            let wall = match m.wall {
+                Wall::Side => "side",
+                Wall::Far => "far",
+                Wall::Near => "near",
+            };
+            Some(json!([slot, wall, m.x, m.height, m.depth, m.layer, m.age]))
+        })
+        .collect();
+    let near: Vec<Value> = effects
+        .near_hits
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, hit)| {
+            let h = hit.filter(|h| h.age < NEAR_GONE)?;
+            Some(json!([slot, h.cell, h.tile_type, h.age]))
+        })
+        .collect();
+    json!({
+        "sizes": effects.size_depth.map(band),
+        "discs": occupied.iter().map(|&i| 1_u32 << i).sum::<u32>(),
+        "trails": trails,
+        "marks": marks,
+        "near": near,
+        // `$6e18` names the entry the next draw shows, of a list of 32.
+        "bar": [state.bonus.barrier, (effects.barrier_draws % 32) as u8],
+    })
+}
+
+/// Replay the trace of `run` and compare every iteration. Returns how many
+/// iterations had a trail, a mark, a flash and a barrier.
+fn check(run: &str, trace: &str) -> [usize; 4] {
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../tests/fixtures/{trace}"));
+    let text = std::fs::read_to_string(&path).expect("the trace");
+    let frames: Vec<Frame> = text
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("a trace row"))
+        .collect();
+    let records: Vec<Value> = FIXTURE
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).expect("a record"))
+        .filter(|r| r["run"] == run)
+        .collect();
+    let (start, records) = records.split_first().expect("records");
+    assert_eq!(start["kind"], "start", "{run}");
+
+    let mut state = seed_from(&frames);
+    Computed::load(&path, &text)
+        .expect("mode loads")
+        .seed(&mut state);
+    // What the seed's discs were last drawn at; a band stands for its depth.
+    for (slot, band) in start["sizes"].as_array().expect("sizes").iter().enumerate() {
+        state.effects.size_depth[slot] = band.as_i64().expect("a band") as i16 * 20;
+    }
+
+    for trail in start["trails"].as_array().expect("trails") {
+        let slot = trail[0].as_u64().expect("a slot") as usize;
+        // Where it was is not compared; its size is taken again as it ages.
+        state.effects.trail[slot][0] = Some(Ghost {
+            x: 0,
+            height: 0,
+            depth: 0,
+            owner: if trail[1] == 0 {
+                PlayerId::Two
+            } else {
+                PlayerId::One
+            },
+            size_depth: 0,
+        });
+    }
+
+    for hit in start["near"].as_array().expect("near") {
+        let n = |i: usize| hit[i].as_u64().expect("a number");
+        state.effects.near_hits[n(0) as usize] = Some(NearHit {
+            cell: n(1) as u8,
+            tile_type: n(2) as u16,
+            age: n(3) as u8,
+        });
+    }
+
+    let mut expected = records.iter();
+    let mut seen = [0; 4];
+    let mut cut = 0;
+    // The barrier's cursor keeps its value while no barrier is out.
+    for (n, row) in frames.iter().enumerate().skip(1) {
+        feed_disc_inputs(&mut state, &frames[n - 1].seed());
+        drive(&mut state, row, false).expect("pacing");
+        if row.outer == 0 {
+            continue;
+        }
+        let want = expected.next().expect("a record per iteration");
+        // A slow iteration reaches its end frames after it started.
+        let at = want["frame"].as_u64().expect("a frame") as usize;
+        assert!(
+            (n - 1..n + 2).contains(&at),
+            "{run} row {n}: iterations out of step, {at}"
+        );
+        // $12c00, $12ac8: a mark whose picture leaves the screen is over at
+        // once. The core has no screen, so its slot stays taken until the
+        // list would have ended; take it out, as the original's is free.
+        // `disc-app` draws nothing for it from there on.
+        let mut want = want.clone();
+        let marks = want["marks"].as_array_mut().expect("marks");
+        for mark in marks.iter() {
+            if mark[6].as_i64().expect("an age") < 0 {
+                let slot = mark[0].as_u64().expect("a slot") as usize;
+                state.effects.impacts[slot] = None;
+                cut += 1;
+            }
+        }
+        marks.retain(|m| m[6].as_i64().expect("an age") >= 0);
+        let got = model(&state);
+        for field in ["discs", "sizes", "trails", "marks", "near", "bar"] {
+            if field == "bar" && state.bonus.barrier == 0 {
+                assert_eq!(want["bar"][0], 0, "{run} row {n} barrier");
+                continue;
+            }
+            assert_eq!(got[field], want[field], "{run} row {n} {field}");
+        }
+        for (count, field) in seen.iter_mut().zip(["trails", "marks", "near"]) {
+            *count += usize::from(want[field].as_array().is_some_and(|a| !a.is_empty()));
+        }
+        seen[3] += usize::from(want["bar"][0] != 0);
+    }
+    assert_eq!(expected.count(), 0, "{run}: iterations not replayed");
+    println!("{run}: {cut} marks cut short off the screen");
+    seen
+}
+
+#[test]
+fn the_effects_of_the_idle_match_are_the_original_s() {
+    let [trails, marks, near, barrier] = check("idle", "match_idle.ndjson");
+    assert!(trails > 100 && marks > 100 && near > 0 && barrier > 0);
+}
+
+#[test]
+fn the_barrier_s_cursor_is_the_original_s() {
+    let [.., barrier] = check("barrier", "barrier_match.ndjson");
+    assert!(barrier > 30, "{barrier}");
+}
+
+#[test]
+fn the_effects_of_a_rally_are_the_original_s() {
+    let [trails, marks, near, _] = check("rally", "rally.ndjson");
+    assert!(trails > 50 && marks > 50 && near > 0);
+}
+
+/// Player 1 walks into both side walls.
+#[test]
+fn the_marks_of_a_walking_player_are_the_original_s() {
+    let [trails, marks, ..] = check("walk", "effects_walk.ndjson");
+    assert!(trails > 50 && marks > 30);
+}

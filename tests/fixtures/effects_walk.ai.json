@@ -1,0 +1,14 @@
+{
+ "source": "seeds/match_challenge.seed (sha256 e0132ceb...), the seed of this trace: $6dac steps e30a/003c/0036 and e2b2, cursor $6dfc = $6dac, watched $6e00 = $6e3e (slot 0). See match_idle.provenance.md.",
+ "plan": [
+  {
+   "Walk": [
+    60,
+    54
+   ]
+  },
+  "Wait"
+ ],
+ "at": 0,
+ "watched": 0
+}

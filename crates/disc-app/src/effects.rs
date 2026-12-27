@@ -198,20 +198,23 @@ impl Art {
             return;
         }
         let list = MARK_LISTS.iter().position(|&(wall, _)| wall == mark.wall);
-        let Some(picture) = list.map(|l| &self.marks[l][usize::from(mark.age / HOLD)]) else {
+        let Some(list) = list.map(|l| &self.marks[l]) else {
             return;
         };
-        let Some((x, y)) = to.project(mark.x, mark.height, mark.depth) else {
+        let Some(at) = to.project(mark.x, mark.height, mark.depth) else {
             return;
         };
-        let (x, y) = (
-            x.wrapping_add(picture.dx as i16),
-            y.wrapping_add(picture.dy as i16),
-        );
-        // $12a1e-$12a26, $12b3c-$12b48: only $12b2a looks at `y`.
-        if !(0..=MARK_RIGHT).contains(&i32::from(x)) || (floor.is_some() && y < 0) {
+        let shown = usize::from(mark.age / HOLD);
+        // The first picture off the screen ends the mark: its later pictures
+        // are not drawn even where they would fit.
+        let Some((picture, (x, y))) = list[..=shown]
+            .iter()
+            .map(|p| Some((p, placed(p, at, floor.is_some())?)))
+            .collect::<Option<Vec<_>>>()
+            .and_then(|pictures| pictures.last().copied())
+        else {
             return;
-        }
+        };
         let Some(base) = screen_byte(x, y) else {
             return;
         };
@@ -239,6 +242,15 @@ impl Art {
             }
         }
     }
+}
+
+/// Where a mark's picture goes, its point projected to `at`; `None` where the
+/// original bails out: `$12a1e`-`$12a26`, `$12b3c`-`$12b48`. Only `$12b2a`, the
+/// routine of the marks with a layer, looks at `y`.
+fn placed(picture: &Mark, at: (i16, i16), layered: bool) -> Option<(i16, i16)> {
+    let x = at.0.wrapping_add(picture.dx as i16);
+    let y = at.1.wrapping_add(picture.dy as i16);
+    ((0..=MARK_RIGHT).contains(&i32::from(x)) && !(layered && y < 0)).then_some((x, y))
 }
 
 /// The top left pixel of a screen offset, for a picture of `rows` lines.
@@ -306,6 +318,7 @@ impl Memory<'_> {
 #[cfg(test)]
 mod tests {
     use disc_assets::DiskImage;
+    use disc_core::effects::Hook;
     use disc_core::{DiscSlot, PlayerId};
 
     use super::*;
@@ -579,5 +592,155 @@ mod tests {
         assert_eq!(references, 7);
         assert!(frames > 75, "{frames}");
         assert!(seen.iter().all(|&n| n > 5), "{seen:?}");
+    }
+
+    /// `tests/fixtures/effect_runs.ndjson`: the original ends a mark at its
+    /// first picture that falls off the screen (age `-1 - picture`), and no
+    /// mark it keeps has had such a picture.
+    #[test]
+    fn a_mark_is_over_where_the_original_ends_it() {
+        const RUNS: &str = include_str!("../../../tests/fixtures/effect_runs.ndjson");
+        let s = setup();
+        let art = s.pictures.effects.art.as_ref().expect("art");
+        let (mut kept, mut cut) = (0, 0);
+        for line in RUNS.lines() {
+            let Some(from) = line.find("\"marks\":[") else {
+                continue;
+            };
+            let end = line.find(",\"near\":").expect("a list end");
+            // [slot, wall, x, height, depth, layer, age] each.
+            for row in line[from + 9..end - 1].split('[').skip(1) {
+                let fields: Vec<&str> = row.trim_end_matches([']', ',']).split(',').collect();
+                let n = |i: usize| fields[i].parse::<i16>().expect("a number");
+                let wall = match fields[1] {
+                    "\"side\"" => Wall::Side,
+                    "\"far\"" => Wall::Far,
+                    _ => Wall::Near,
+                };
+                let list = MARK_LISTS.iter().position(|&(w, _)| w == wall).unwrap();
+                let at = s.sprites.projection.project(n(2), n(3), n(4)).unwrap();
+                let fits = |p: usize| placed(&art.marks[list][p], at, n(5) != 0).is_some();
+                let age = n(6);
+                if age < 0 {
+                    let last = usize::try_from(-1 - age).unwrap();
+                    assert!((0..last).all(fits) && !fits(last), "{line}");
+                    cut += 1;
+                } else if age < i16::from(IMPACT_SHOWN) {
+                    assert!((0..=usize::from(age as u8 / HOLD)).all(fits), "{line}");
+                    kept += 1;
+                }
+            }
+        }
+        assert!(kept > 300 && cut > 0, "{kept} {cut}");
+    }
+
+    /// `tests/fixtures/body_frames.ndjson`: a player struck walking and a
+    /// faller, whole frames. The record holds each player's hook and counter as
+    /// that iteration's draw found them; the draw is the simulation's.
+    #[test]
+    fn struck_and_falling_players_equal_the_original_s() {
+        const BODIES: &str = include_str!("../../../tests/fixtures/body_frames.ndjson");
+        let s = setup();
+        let (mut frames, mut wrong, mut seen) = (0, Vec::new(), [0; 3]);
+        for (r, line) in records_of(BODIES).into_iter().zip(BODIES.lines()) {
+            let mut state = state(&s, &r, line);
+            let at = line.find("\"bodies\":[").expect("bodies") + 10;
+            let fields: Vec<&str> = line[at..]
+                .split(['[', ']', ','])
+                .filter(|f| !f.is_empty())
+                .take(4)
+                .collect();
+            for (who, pair) in fields.as_chunks::<2>().0.iter().enumerate() {
+                let hook = match pair[0] {
+                    "\"stand\"" => Hook::Standing,
+                    "\"silhouette\"" => Hook::Silhouette,
+                    "\"behind\"" => Hook::Sinking { behind_floor: true },
+                    "\"front\"" => Hook::Sinking {
+                        behind_floor: false,
+                    },
+                    other => panic!("no hook {other}"),
+                };
+                seen[0] += u32::from(hook == Hook::Silhouette);
+                seen[1] += u32::from(hook == Hook::Sinking { behind_floor: true });
+                seen[2] += u32::from(
+                    hook == Hook::Sinking {
+                        behind_floor: false,
+                    },
+                );
+                state.effects.bodies[who].hook = hook;
+                state.effects.bodies[who].counter = pair[1].parse().expect("a counter");
+            }
+            // The draw: a player already gone was not stepped.
+            state.effects.draw_bodies(&state.players.clone());
+            let sprites = SpriteAtlas::load(&s.pictures);
+            let mut frame = match_frame(
+                &state,
+                &s.backdrop,
+                &sprites,
+                &s.pictures.tiles,
+                &WallHits::default(),
+                None,
+                (&s.pictures.status, names(GameType::Challenge, [0, 0], 15)),
+            );
+            for (left, top, right, bottom) in HUD {
+                for y in top..=bottom {
+                    frame.pixels[y * WIDTH + left..=y * WIDTH + right].fill(0);
+                }
+            }
+            if sha256(&frame.pixels) != r.field("index_sha256") {
+                let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tmp/bodies");
+                std::fs::write(format!("{dir}/{}.mine", r.name), &frame.pixels).ok();
+                wrong.push(r.name);
+            }
+            frames += 1;
+        }
+        assert!(wrong.is_empty(), "{} of {frames}: {wrong:?}", wrong.len());
+        assert!(seen.iter().all(|&n| n > 5), "{seen:?}");
+    }
+
+    /// `tests/fixtures/exchanged_frames.ndjson`: two players, sides exchanged.
+    #[test]
+    fn exchanged_discs_equal_the_original_s() {
+        const EXCHANGED: &str = include_str!("../../../tests/fixtures/exchanged_frames.ndjson");
+        let s = setup();
+        let (mut frames, mut wrong, mut twos) = (0, Vec::new(), [0; 2]);
+        for (r, line) in records_of(EXCHANGED).into_iter().zip(EXCHANGED.lines()) {
+            let mut state = state(&s, &r, line);
+            state.effects.exchanged = true;
+            let theirs = |owner| owner == PlayerId::Two;
+            twos[0] += u32::from(state.discs.iter().any(|d| d.occupied() && theirs(d.aim)));
+            twos[1] += u32::from(
+                state
+                    .effects
+                    .trail
+                    .iter()
+                    .flatten()
+                    .flatten()
+                    .any(|g| theirs(g.owner)),
+            );
+            let sprites = SpriteAtlas::load(&s.pictures);
+            let mut frame = match_frame(
+                &state,
+                &s.backdrop,
+                &sprites,
+                &s.pictures.tiles,
+                &WallHits::default(),
+                None,
+                (&s.pictures.status, names(GameType::Challenge, [0, 0], 15)),
+            );
+            for (left, top, right, bottom) in HUD {
+                for y in top..=bottom {
+                    frame.pixels[y * WIDTH + left..=y * WIDTH + right].fill(0);
+                }
+            }
+            if sha256(&frame.pixels) != r.field("index_sha256") {
+                let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tmp/exchanged");
+                std::fs::write(format!("{dir}/{}.mine", r.name), &frame.pixels).ok();
+                wrong.push(r.name);
+            }
+            frames += 1;
+        }
+        assert!(wrong.is_empty(), "{} of {frames}: {wrong:?}", wrong.len());
+        assert!(twos.iter().all(|&n| n > 5), "{twos:?}");
     }
 }

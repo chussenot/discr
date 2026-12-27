@@ -27,7 +27,12 @@ pub struct Backdrop {
     pub table: LineColours,
     /// Colour 15 of the court band, `$6c54`.
     court_colour_15: u16,
+    /// The colours of a two-player match, as it starts and exchanged.
+    series: [LineColours; 2],
 }
+
+/// `$11644` and `$11664`: see [`Backdrop::series_frame`].
+const SERIES_COLOURS: [usize; 2] = [0x11644, 0x11664];
 
 impl Backdrop {
     /// The backdrop of a match against `opponent` (1-18). `memory` is the
@@ -52,10 +57,19 @@ impl Backdrop {
             std::array::from_fn(|i| u16::from_be_bytes([words[2 * i], words[2 * i + 1]]));
         let court_colour_15 = std::mem::replace(&mut table[15], LOWER_COLOUR_15);
         let picture = Frame::from_screen(screen, [[0; 16]; HEIGHT]).pixels;
+        let mut series = [[0; 16]; 2];
+        for (colours, at) in series.iter_mut().zip(SERIES_COLOURS) {
+            let words = memory
+                .get(at..at + TABLE_BYTES)
+                .ok_or_else(|| format!("${at:X} is outside memory"))?;
+            *colours =
+                std::array::from_fn(|i| u16::from_be_bytes([words[2 * i], words[2 * i + 1]]));
+        }
         Ok(Self {
             picture,
             table,
             court_colour_15,
+            series,
         })
     }
 
@@ -64,6 +78,18 @@ impl Backdrop {
         Frame {
             pixels: self.picture.clone(),
             palette: match_palette(self.table, self.court_colour_15),
+        }
+    }
+
+    /// A new frame of a two-player match (`$11622`): the picture, with the
+    /// game's own sixteen colours in place of the file's, by whether the
+    /// players have exchanged sides.
+    pub fn series_frame(&self, exchanged: bool) -> Frame {
+        let mut table = self.series[usize::from(exchanged)];
+        let court_colour_15 = std::mem::replace(&mut table[15], LOWER_COLOUR_15);
+        Frame {
+            pixels: self.picture.clone(),
+            palette: match_palette(table, court_colour_15),
         }
     }
 }
@@ -92,6 +118,27 @@ mod tests {
     fn image() -> DiskImage {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/disch/DSC");
         DiskImage::open(std::path::Path::new(path)).expect("the tracked disk image")
+    }
+
+    /// Hatari's `$156fc` in the first and second match of a two-player
+    /// series (`screens_two_palette.ndjson`).
+    #[test]
+    fn a_two_player_match_has_the_original_s_colours() {
+        const SERIES: &str = include_str!("../../../tests/fixtures/screens_two_palette.ndjson");
+        let backdrop = challenge();
+        for (tag, exchanged) in [("m1", false), ("m2", true)] {
+            let line = SERIES
+                .lines()
+                .find(|l| l.contains(&format!("\"tag\":\"{tag}\"")))
+                .expect("the record");
+            let at = line.find("\"palette\":\"").expect("a palette") + 11;
+            let words: LineColours = std::array::from_fn(|i| {
+                u16::from_str_radix(&line[at + 4 * i..at + 4 * i + 4], 16).expect("a colour")
+            });
+            // The lower band shows `$156fc` itself.
+            let drawn = backdrop.series_frame(exchanged);
+            assert_eq!(drawn.palette[HEIGHT - 1], words, "{tag}");
+        }
     }
 
     /// The file each number selects holds what Hatari found at `$156fc` after

@@ -53,7 +53,11 @@
 //! Player 2 in a two-player trace is the other joystick (`pass_joy2`); against
 //! the computer it is `$6da1`, or `--computed-opponent`.
 
+#[cfg(test)]
+mod bodies_runs;
 mod computed;
+#[cfg(test)]
+mod effects_runs;
 mod sounds;
 
 use std::fmt::Write as _;

@@ -217,6 +217,7 @@ impl MatchState {
                 // A series exchanges the sides after every match.
                 let swapped = self.session.career.game.is_some_and(|g| g.swapped);
                 self.pads.set_swapped(swapped);
+                self.cur.effects.exchanged = swapped;
                 // Against the computer the second byte is empty and unread:
                 // the simulation decides for player 2 itself.
                 let events = self.cur.tick(self.pads.take());
