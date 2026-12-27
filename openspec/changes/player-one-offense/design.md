@@ -178,3 +178,22 @@ both players:
 - State 28 (`$10c94`) and what enters state 26 are unread.
 - What catch assistance does fire give? The manual says it helps; the disc
   steering hooks are the candidate, unconfirmed.
+
+## Findings (core3: the floor collapses before the passes, bd discr-1e1.2.1.14)
+
+- The "left-walk animation" that held longer than simulated was the floor, not
+  the walk. `$a4bc` (near) and `$a1d4` (far) run where an outer iteration opens
+  (`$96ae`/`$96b6`), before the passes; disc-core ran the collapse step after
+  them, so the passes of the clearing iteration still saw the tile. Here the
+  walk probe (`$f60a`) of that iteration finds the hole and holds the cell.
+- disc-core also counted one step too many (48 entries, then the terminator,
+  then the clear: 50), which its end-of-tick order made up for. It is 49, the
+  first in the iteration after the hit: the step that draws the last entry finds
+  the terminator (`$14c72`). Rows are unchanged; only what the passes of the
+  clearing iteration see differs.
+- Retracted: the reading that running the step first destroys a cell a player
+  walks onto in the same iteration (`p1_walk` frame 143). All trace gates pass
+  with the original's order.
+- `tests/fixtures/match_walk.ndjson` (oracle only). Input seeds 0..24 of
+  `scripts/match_whole.py` now replay to the exit except 6, 11, 21 (`pass_joy`)
+  and 22 (retired disc), as reported before.

@@ -52,6 +52,25 @@ pub enum Mode {
     Challenge,
 }
 
+/// What a match inherits from the one before: what set-up (`$963e`-`$9694`)
+/// does not write and the simulation holds. Found by running the set-up with
+/// each byte of `$6a00`-`$7a60` changed in turn and keeping those that come
+/// through; see the game-modes-and-progression design notes.
+///
+/// [`Carried::default`] is a program that has played no match.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Carried {
+    /// `$6ca8` / `$6d28`: each fighter's last side was the right one
+    /// ([`Player::threw_left`]). A later fire with no left or right reads it.
+    pub last_right: [bool; 2],
+    /// `$6e36`: where the last bonus tile, barrier or training mark was.
+    pub mark: u16,
+    /// The disc records `$6e3e`. `$aa50` only rewrites their Y, live byte and
+    /// owner.
+    pub discs: [DiscSlot; crate::DISC_SLOTS],
+}
+
 /// What a match is chosen by.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -163,6 +182,7 @@ impl GameState {
     /// setup, which seeds the generator (`$968a`): the same config, value and
     /// inputs give the same match. The first tick is set-up's own frame
     /// ([`GameState::in_setup_frame`]): the counter still reads `vbl` after it.
+    /// Its iteration lasts into the second ([`GameState::in_first_iteration`]).
     ///
     /// Both fighters are in their entrance and heed no input until it ends,
     /// 77 passes later. In training player 2 takes no part: it is never
@@ -174,6 +194,27 @@ impl GameState {
     /// If the opponent is not 1..=18.
     #[must_use]
     pub fn new_match(config: MatchConfig, vbl: u32) -> Self {
+        Self::new_match_after(config, vbl, &Carried::default())
+    }
+
+    /// What the next match inherits from this one.
+    #[must_use]
+    pub fn carried(&self) -> Carried {
+        Carried {
+            last_right: self.players.map(|p| p.threw_left),
+            mark: self.bonus.pos,
+            discs: self.discs,
+        }
+    }
+
+    /// [`Self::new_match`] in a program that has already played a match:
+    /// `before` is that one's [`Self::carried`].
+    ///
+    /// # Panics
+    ///
+    /// If the opponent is not 1..=18.
+    #[must_use]
+    pub fn new_match_after(config: MatchConfig, vbl: u32, before: &Carried) -> Self {
         let id = config.effective_opponent();
         let n = usize::from(id).wrapping_sub(1);
         assert!(n < tables::ARENAS.len(), "no opponent {id}");
@@ -181,12 +222,14 @@ impl GameState {
         let mut st = GameState {
             frame: vbl,
             in_setup_frame: true,
+            in_first_iteration: true,
             // $9690 clr.w $6ab8.
             loop_frames: 0,
             ..GameState::default()
         };
         st.seed_rng();
         st.bonus = crate::Bonus::new_match(config.mode);
+        st.bonus.pos = before.mark;
 
         // $9e92: entries 1..=16 of both banks.
         for (i, &(tile_type, hp)) in tables::ARENAS[n].iter().enumerate() {
@@ -195,10 +238,12 @@ impl GameState {
         }
 
         // $aa50.
-        st.discs = [DiscSlot {
+        st.discs = before.discs.map(|disc| DiscSlot {
+            active: 0,
+            aim: DiscSlot::default().aim,
             world_y: DISC_Y,
-            ..DiscSlot::default()
-        }; crate::DISC_SLOTS];
+            ..disc
+        });
 
         // $11684.
         let (caps, clock) = tables::CAPS_CLOCK[n];
@@ -233,6 +278,8 @@ impl GameState {
                 throw_dir_kind: speed,
                 throw_damage: damage,
                 disc_cap: caps[i],
+                // $6ca8 / $6d28.
+                threw_left: before.last_right[i],
                 ..Player::default()
             };
         }

@@ -10,11 +10,21 @@ training_traces.provenance.md). Columns a replay does not read are dropped.
 
     python3 scripts/training_traces.py --seed seeds/match_training.seed \
         --oracle oracle/disc-oracle --out tests/fixtures
+
+`--chain` writes instead the three stages of one session, training_chain1..3,
+for the replay that carries each stage's state into the next. Its input stops
+where stage 3 is set up, but for one press of fire with no direction, so that
+both sides' serves there show what stage 2 left; stage 3 is cut after
+CHAIN_LAST rows.
 """
 import argparse, json, os, random, subprocess, tempfile
 
 # (stage from 0, seed of the input script)
 STAGES = ((0, 2680), (1, 64), (2, 2680))
+CHAIN = ((0, 4954), (1, 4954), (2, 4954))
+CHAIN_QUIET = 372                   # released from here (stage 3 starts at 599)
+CHAIN_FIRE = 414                    # fire alone, for eight frames
+CHAIN_LAST = 110
 FRAMES = 2600
 PLAN = 0x6DA0, 0x6E08
 ROUTINES = {0xE30A: "Walk", 0xE37A: "Through", 0xE2AC: "Stroke", 0xE2B2: "Wait",
@@ -22,10 +32,10 @@ ROUTINES = {0xE30A: "Walk", 0xE37A: "Through", 0xE2AC: "Stroke", 0xE2B2: "Wait",
 POOL = (0, 0, 1, 2, 4, 8, 0x80, 0x81, 0x82, 0x84, 0x88, 0x80, 0x89, 0x85)
 
 
-def script(seed):
+def script(seed, quiet=FRAMES):
     r = random.Random(seed)
     lines, f = [], 2
-    while f < FRAMES:
+    while f < quiet:
         lines.append("j %d %02x 00" % (f, r.choice(POOL)))
         f += r.randint(3, 25)
     return "\n".join(lines) + "\n"
@@ -75,12 +85,18 @@ def main():
     ap.add_argument("--seed", required=True)
     ap.add_argument("--oracle", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--chain", action="store_true")
     a = ap.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        for stage, k in STAGES:
+        for stage, k in CHAIN if a.chain else STAGES:
             sp, tp, pp = (os.path.join(tmp, n) for n in ("s", "t", "p"))
             with open(sp, "w") as f:
-                f.write(script(k))
+                if a.chain:
+                    f.write(script(k, CHAIN_QUIET))
+                    f.write("j %d 00 00\nj %d 80 00\nj %d 00 00\n"
+                            % (CHAIN_QUIET, CHAIN_FIRE, CHAIN_FIRE + 8))
+                else:
+                    f.write(script(k))
             subprocess.run([a.oracle, "--seed", a.seed, "--script", sp,
                             "--frames", str(FRAMES), "--permissive", "--trace", tp,
                             "--probe", "0x8198", hex(PLAN[0]), hex(PLAN[1]),
@@ -88,8 +104,11 @@ def main():
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             rows = [json.loads(x) for x in open(tp)]
             first, end = list(stages(rows))[stage]
-            name = os.path.join(a.out, "training_stage%d" % (stage + 1))
+            name = os.path.join(a.out, "training_%s%d"
+                                % ("chain" if a.chain else "stage", stage + 1))
             with open(name + ".ndjson", "w") as f:
+                if a.chain and stage == 2:
+                    end = first + CHAIN_LAST
                 for r in rows[first:end]:
                     del r["state_sha256"]
                     for d in r["disc"]:

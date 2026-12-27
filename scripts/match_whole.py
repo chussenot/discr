@@ -6,6 +6,9 @@ rows from set-up's own frame to three past the one that stops the clock.
 Columns no replay reads are dropped. `match_whole.progression.json` holds `$6c5d`
 and `$6ab4` as `$11782`, progression, finds them.
 
+`--input-seed N --rows N --name X` writes the first N rows of another input seed's
+match to `X.ndjson`, with no progression file (`match_walk`: 10, 230).
+
     python3 scripts/match_whole.py --seed seeds/match_challenge.seed \
         --oracle oracle/disc-oracle --out tests/fixtures
 """
@@ -34,6 +37,9 @@ def main():
     ap.add_argument("--seed", required=True)
     ap.add_argument("--oracle", default="./oracle/disc-oracle")
     ap.add_argument("--out", default="tests/fixtures")
+    ap.add_argument("--input-seed", type=int, default=SCRIPT_SEED)
+    ap.add_argument("--rows", type=int, help="keep the first ROWS rows only")
+    ap.add_argument("--name", default="match_whole")
     a = ap.parse_args()
     meta = json.load(open(a.seed + ".json"))
     ram = from_setup(open(a.seed, "rb").read(), meta, OPPONENT)
@@ -42,7 +48,7 @@ def main():
         open(seed, "wb").write(ram)
         json.dump(dict(meta, sha256=hashlib.sha256(ram).hexdigest()),
                   open(seed + ".json", "w"))
-        open(sc, "w").write(script(SCRIPT_SEED))
+        open(sc, "w").write(script(a.input_seed))
         subprocess.run([a.oracle, "--seed", seed, "--script", sc, "--permissive",
                         "--frames", str(FRAMES), "--trace", tr,
                         "--probe", hex(PROGRESSION), "0x6ab4", "0x6c5e",
@@ -56,19 +62,22 @@ def main():
     m = probes[0]["mem"]        # $6ab4 to $6c5d
     m = bytes.fromhex(m) if isinstance(m, str) else bytes(m)
 
-    path = os.path.join(a.out, "match_whole.ndjson")
+    path = os.path.join(a.out, a.name + ".ndjson")
+    kept = rows[start:stop + 4][:a.rows]
     with open(path, "w") as f:
-        for r in rows[start:stop + 4]:
+        for r in kept:
             r.pop("state_sha256", None)
             for d in r["disc"]:
                 del d["sx"], d["sy"]
             f.write(json.dumps(r, separators=(",", ":")) + "\n")
+    print(path, os.path.getsize(path), "rows", len(kept))
+    if a.rows:
+        return
     # A file of its own: the pacing test reads every line of a trace as a frame.
     with open(os.path.join(a.out, "match_whole.progression.json"), "w") as f:
         json.dump({"rng_6c5d": m[0x6C5D - 0x6AB4],
                    "vbl_6ab4": int.from_bytes(m[:2], "big")}, f)
         f.write("\n")
-    print(path, os.path.getsize(path), "rows", stop + 4 - start)
 
 
 if __name__ == "__main__":

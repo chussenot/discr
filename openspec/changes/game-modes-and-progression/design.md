@@ -256,3 +256,28 @@ Fixtures `training_stage{1,2,3}.ndjson` (oracle, whole stages) and
   disc's count of a long iteration (`reports/main-loop-pacing.md` section 6);
   one (10) holds player 1's left-walk cell at `$2a90` (10896) ten frames where
   the simulation advances after four: unexplained, follow-up.
+
+## Findings (core3: what a match leaves to the next, bd discr-1e1.5.1.16)
+
+- Measured: the set-up chain (`$116ac`-`$99a8` and `$9682`-`$9698`) run by
+  `--call` once for each byte of `$6a00`-`$7a60` with that byte inverted, then
+  again with its low bit flipped; a byte that comes through changed is one
+  set-up does not write. What the simulation holds among them: both last sides
+  (`$6ca8`, `$6d28`), the position word `$6e36`, and each disc record except
+  its Y (`$52`), live and owner bytes (`$aa50`). All three are now
+  `match_setup::Carried`: `Career::carried`, `Career::keep` and
+  `Career::set_up`; `GameState::new_match` is a program that has played none.
+- Also left as they were, and not carried: what the pictures draw from (disc
+  trails `$704e`, wall marks, the far wall's hit slots `$769e`), and the
+  opponent's plan `$6dac` and watched disc `$6e00`, which only a latch reads;
+  set-up does clear the latch `$6da6` and its priority. `$6da1` is cleared by
+  `$d2cc` before it is read. Player fields such as the shield's box (`$6cc4`)
+  and the jump step (`$6cd4`) are written by the state that reads them.
+- `tests/fixtures/training_chain{1,2,3}.ndjson` (oracle only) is one session's
+  three stages; `computed::training_stages::each_stage_inherits_what_the_one_
+  before_left` sets stages 2 and 3 up from the simulation's own stage before.
+  Without `$6e36` or the discs it fails at stage 2's first row, without player
+  2's side at stage 3's row 78. Player 1's side does not show in this session:
+  carried on the measurement above alone.
+- The paragraph above that says `Career` does not carry the last side is
+  superseded.

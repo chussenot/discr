@@ -272,6 +272,7 @@ mod tests {
 mod training_stages {
     use super::Computed;
     use crate::{Frame, checks, drive, feed_disc_inputs, seed_from};
+    use disc_core::career::{Career, MatchResult};
     use disc_core::{GameState, MatchConfig, Mode};
 
     /// game-modes / "Training stages": stages 2 and 3 as `new_match` sets them
@@ -331,6 +332,12 @@ mod training_stages {
     /// the recording: the frame counter at set-up and the disc records the
     /// match before left. Returns the state after the last row.
     fn replay_from_set_up(rows: &[&str]) -> GameState {
+        replay_set_up_paced(rows, false)
+    }
+
+    /// [`replay_from_set_up`], with `own_pacing` under `GameState::tick` alone:
+    /// no recorded timing.
+    fn replay_set_up_paced(rows: &[&str], own_pacing: bool) -> GameState {
         let frames: Vec<Frame> = rows
             .iter()
             .map(|l| serde_json::from_str(l).expect("fixture line"))
@@ -343,7 +350,7 @@ mod training_stages {
             if n > 0 {
                 feed_disc_inputs(&mut state, &frames[n - 1].seed());
             }
-            let (passes, _) = drive(&mut state, frame, false).expect("pacing");
+            let (passes, _) = drive(&mut state, frame, own_pacing).expect("pacing");
             for c in checks(frame, &state) {
                 assert_eq!(c.got, c.expected, "row {n}: {}", c.field);
             }
@@ -401,6 +408,109 @@ mod training_stages {
         // wipe then takes twenty frames (`$97ee`-`$980e`).
         let exit = state.frame - 3;
         assert_eq!(Some(u64::from(exit) + 20), at["vbl_6ab4"].as_u64());
+    }
+
+    /// The first iteration's two frames are the simulation's own: with no
+    /// recorded timing, both matches set up here keep every value and the
+    /// generator up to the next iteration the original takes two frames over.
+    #[test]
+    fn own_pacing_from_set_up_holds_until_the_loop_falls_behind() {
+        for name in ["match_whole", "match_walk"] {
+            let path = format!(
+                "{}/../../tests/fixtures/{name}.ndjson",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let text = std::fs::read_to_string(path).expect("fixture");
+            let rows: Vec<&str> = text.lines().collect();
+            // Row 1 is the first iteration's second frame; the next row with no
+            // iteration of its own is the first the CPU's load made long.
+            let outer = |line: &&str| {
+                serde_json::from_str::<serde_json::Value>(line).expect("json")["outer"] != 0
+            };
+            assert!(!outer(&rows[1]), "{name}");
+            let long = 2 + rows[2..]
+                .iter()
+                .position(|l| !outer(l))
+                .expect("a long one");
+            assert!(long > 100, "{name}: {long}");
+            replay_set_up_paced(&rows[..long], true);
+        }
+    }
+
+    /// Another match's first 230 rows: player 1 walks left toward a tile that
+    /// collapses on the way, and the walk probe of the iteration that clears it
+    /// already holds the animation (row 201).
+    #[test]
+    fn a_walk_probe_sees_the_floor_its_own_iteration_cleared() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/match_walk.ndjson"
+        );
+        let text = std::fs::read_to_string(path).expect("fixture");
+        replay_from_set_up(&text.lines().collect::<Vec<_>>());
+    }
+
+    /// One session's three training stages. The first, which the recording
+    /// enters mid-match, is seeded from its first row; the other two are set up
+    /// by [`Career`] from what the simulation's own stage before left, with
+    /// nothing from the recording but the frame counter.
+    #[test]
+    fn each_stage_inherits_what_the_one_before_left() {
+        let read = |stage: u8| {
+            let path = format!(
+                "{}/../../tests/fixtures/training_chain{stage}.ndjson",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let text = std::fs::read_to_string(&path).expect("fixture");
+            (path, text)
+        };
+        let mut career = Career::default();
+        career.start_training(0).expect("a character");
+        for stage in 1..=3u8 {
+            let (path, text) = read(stage);
+            let frames: Vec<Frame> = text
+                .lines()
+                .map(|l| serde_json::from_str(l).expect("fixture line"))
+                .collect();
+            let computed = Computed::load(std::path::Path::new(&path), &text).expect("mode loads");
+            let mut state = if stage == 1 {
+                let mut state = seed_from(&frames);
+                computed.seed(&mut state);
+                state
+            } else {
+                career
+                    .set_up(u32::from(frames[0].vbl_6ab4))
+                    .expect("a game in progress")
+            };
+            for (n, (line, frame)) in text.lines().zip(&frames).enumerate() {
+                if stage == 1 && n == 0 {
+                    continue;
+                }
+                if n > 0 {
+                    feed_disc_inputs(&mut state, &frames[n - 1].seed());
+                }
+                let before = state.clone();
+                let (passes, _) = drive(&mut state, frame, false).expect("pacing");
+                let mut all = checks(frame, &state);
+                all.extend(computed.checks(n, &before, &passes, &state));
+                for c in all {
+                    assert_eq!(c.got, c.expected, "stage {stage} row {n}: {}", c.field);
+                }
+                let row: serde_json::Value = serde_json::from_str(line).expect("json");
+                assert_eq!(
+                    u64::from(state.rng),
+                    row["rng_6c5d"].as_u64().expect("rng"),
+                    "stage {stage} row {n}: rng"
+                );
+            }
+            // The third stage's rows stop after the serves.
+            if stage < 3 {
+                let result = MatchResult::from_record(&state.match_record).expect("a result");
+                career.keep(&state);
+                let mut rng = state.rng;
+                career.finish(result, &mut rng, state.frame as u8);
+            }
+        }
     }
 
     /// The target practice stage, which the recording enters mid-match: seeded

@@ -159,7 +159,7 @@ impl MatchState {
     /// The game the menus chose.
     fn new(mut session: Session, setup: Setup) -> Self {
         let config = session.start(setup).expect("a game the menus offer");
-        let cur = GameState::new_match(config, session.vbl);
+        let cur = GameState::new_match_after(config, session.vbl, &session.career.carried);
         let names = match_names(&session, setup, &cur);
         MatchState {
             config,
@@ -272,6 +272,7 @@ impl MatchState {
     /// original shows no screen after training or an abandoned match, so
     /// neither does this.
     fn apply_result(&mut self) {
+        self.session.career.keep(&self.cur);
         let step = self.session.finish(&self.cur).unwrap_or_default();
         self.phase = if step.next.is_none() && step.screen.is_none() {
             Phase::Menu
@@ -286,7 +287,7 @@ impl MatchState {
     /// Set up the next match of the game.
     fn open(&mut self, config: MatchConfig) {
         self.config = config;
-        self.cur = GameState::new_match(config, self.cur.frame);
+        self.cur = GameState::new_match_after(config, self.cur.frame, &self.session.career.carried);
         self.seats = self.session.career.game.map_or(self.seats, |g| g.seats);
         self.names = match_names(&self.session, self.setup, &self.cur);
         self.prev = self.cur.clone();
@@ -311,7 +312,11 @@ impl MatchState {
             .flatten();
         if show.vbl(wanted, colours) {
             self.versus = None;
-            self.cur = GameState::new_match(self.config, self.session.vbl);
+            self.cur = GameState::new_match_after(
+                self.config,
+                self.session.vbl,
+                &self.session.career.carried,
+            );
             self.prev = self.cur.clone();
         }
     }
@@ -482,6 +487,9 @@ impl Menus {
     }
 }
 
+// The opening holds its `Session` by value, which holds what one match leaves
+// the next; there is one `Screen` at a time.
+#[allow(clippy::large_enum_variant)]
 enum Screen {
     /// The logo and the title, before the first menu.
     Opening {

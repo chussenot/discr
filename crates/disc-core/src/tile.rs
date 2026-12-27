@@ -112,14 +112,13 @@ pub struct Collapse {
     ///
     /// Modelling the byte rather than a frame count is what gets the timing
     /// right without a fudge: `$14bac tst.b (a6); bmi` sends a **negative** byte
-    /// to the blitter, so the claiming tick's own pass advances the sprite
-    /// cursor and does not count down anything else.
+    /// to the blitter, which only advances the sprite cursor.
     pub busy: u8,
     /// The cell whose type word will be cleared: the struck cell plus
     /// [`WALK_COPY_OFFSET`]. ST `$77a2`.
     pub cell: usize,
-    /// Animation frames still to run. ST: the distance from `$77aa` to the
-    /// terminator of the `$5be4` list.
+    /// Cursor advances still to make. ST: the distance from `$77aa` to the
+    /// last entry of the `$5be4` list.
     pub frames_left: u16,
 }
 
@@ -129,9 +128,10 @@ pub struct Collapse {
 /// #3,D6; tst.b (A6); beq (skip a free slot); jsr $14ba4; lea ($10,A6),A6;
 /// dbra D6`) -- same stride and slot order as the claim loop in [`damage`].
 ///
-/// Called **before** the disc loop, so a collapse claimed by a destruction this
-/// tick is not advanced until the next one -- which is what puts the clear 49
-/// ticks after the destroy rather than 48.
+/// Runs where an outer iteration opens (`$a4bc` from `$96b6`), **before** the
+/// passes: a collapse claimed by a destruction is first advanced by the next
+/// iteration, the clear is the 49th step, and the passes of that iteration
+/// already find the floor gone.
 pub fn collapse_step(
     slots: &mut [Option<Collapse>; COLLAPSE_SLOTS],
     tiles: &mut [Tile; TILE_CELLS],
@@ -146,8 +146,9 @@ pub fn collapse_step(
                 // $14c42/$14c7a: one cell of the $5be4 list per pass.
                 c.frames_left -= 1;
             } else {
-                // $14c72 tst.l (a0); $14c76 addq.b #2,(a6) -- the list ran
-                // out, and $ff + 2 is $01, which is positive.
+                // $14c72 tst.l (a0); $14c76 addq.b #2,(a6): the step that draws
+                // the last entry finds the terminator, and $ff + 2 is $01,
+                // which is positive.
                 c.busy = c.busy.wrapping_add(2);
             }
             continue;
@@ -238,7 +239,7 @@ pub fn damage_any(
                 // $a390 st (a2).
                 busy: 0xff,
                 cell: cell + WALK_COPY_OFFSET,
-                frames_left: COLLAPSE_FRAMES,
+                frames_left: COLLAPSE_FRAMES - 1,
             });
         }
     } else {
@@ -405,7 +406,7 @@ mod tests {
         (tiles[3], events)
     }
 
-    /// The clear lands after 48 collapse STEPS, however many frames those take.
+    /// The clear lands after 49 collapse STEPS, however many frames those take.
     /// `p1_walk` destroys cell 6 at frame 188 and the ST clears cell 14 at 275,
     /// because only 85 of those frames ran an outer main-loop iteration.
     #[test]
@@ -417,16 +418,17 @@ mod tests {
         let cell = slots[0]
             .expect("the destroy claimed the first free slot")
             .cell;
-        // 48 list entries, then one step for the terminator ($14c76 addq.b #2),
-        // then the step that finds a positive byte and clears: 50.
+        // 48 list entries, the step that draws the last one finding the
+        // terminator ($14c76 addq.b #2), then the step that finds a positive
+        // byte and clears: 49.
         tiles[cell].tile_type = 2;
-        for n in 0..49 {
+        for n in 0..48 {
             collapse_step(&mut slots, &mut tiles, &mut ev);
             assert_eq!(tiles[cell].tile_type, 2, "still animating after {n}");
             assert!(slots[0].is_some(), "slot still held after {n}");
         }
         collapse_step(&mut slots, &mut tiles, &mut ev);
-        assert_eq!(tiles[cell].tile_type, TILE_TYPE_DESTROYED, "step 50 clears");
+        assert_eq!(tiles[cell].tile_type, TILE_TYPE_DESTROYED, "step 49 clears");
         assert!(slots[0].is_none(), "and frees the slot");
     }
 

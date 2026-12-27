@@ -40,3 +40,22 @@ the opponent's bytes and `$6c5d`. Stages 2 and 3 are also replayed from
 A session with other input (`random.Random(2602)`, its third stage) diverged
 while the simulation lacked the fall from the far edge (`$105a4`); it replays in
 full since that was added.
+
+## training_chain1..3.ndjson (bd discr-1e1.5.1.16)
+
+The three stages of **one** session, so that each set-up follows the stage
+before it.
+
+    python3 scripts/training_traces.py --chain --seed seeds/match_training.seed \
+        --oracle oracle/disc-oracle --out tests/fixtures
+
+| file | sha256 |
+|---|---|
+| `training_chain1.ndjson` | `8ed43f26952e8086095b1c9385f5c3625540d56a5332822b849598d29a2c18c8` |
+| `training_chain2.ndjson` | `815488e57d7d1cf1f1a20eb1bdf0bd19ce7843814d4984b708be08701b1703db` |
+| `training_chain3.ndjson` | `e2c9674c2c7fa875a42a8a2232811c653265ea735a2f4a6d3343c24ae919b151` |
+| `training_chain3.ai.json` | `275efa477d4b1e0a8ada7561625b35c849c36eb46cdf36944403e9a384ce43fb` |
+
+Oracle only, same seed. Input `random.Random(4954)` up to frame 372, where
+stage 3 is set up, then nothing but fire with no direction for frames 414-421.
+Stages 1 and 2 are whole; stage 3 is its first 110 rows (the serves).

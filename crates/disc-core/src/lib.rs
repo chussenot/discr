@@ -24,6 +24,8 @@
 //!    so the frame counter advances first. The exception is the first tick of
 //!    a match from [`GameState::new_match`]: the original runs its first
 //!    iteration in set-up's frame, before any VBL ([`GameState::in_setup_frame`]).
+//!    That iteration lasts two video frames, so none starts on the second tick
+//!    ([`GameState::starts_iteration`]).
 //! 2. Once per game pass:
 //!    * `$a4ea` -- the disc update loop (`lea $6e3e,a5`), once per slot. Tile
 //!      damage happens *inside* this loop at `$a31c`-`$a360`, so
@@ -159,6 +161,13 @@ pub struct GameState {
     /// clock and the timed powers.
     #[cfg_attr(feature = "serde", serde(default))]
     pub in_setup_frame: bool,
+    /// The iteration of set-up's frame is still running: it lasts two video
+    /// frames in every recorded set-up (the draws into both screen buffers),
+    /// so the second starts none and the iteration after it runs two passes.
+    /// Set by [`Self::new_match`]; [`Self::tick`] heeds it, declared timing
+    /// ([`Self::tick_timed`]) says for itself.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub in_first_iteration: bool,
 }
 
 impl GameState {
@@ -364,13 +373,21 @@ impl GameState {
     }
 
     /// Run one PAL VBL with no timing supplied: a loop iteration starts in it,
-    /// so an unloaded match gets one pass and one collapse step per frame.
+    /// so an unloaded match gets one pass and one collapse step per frame. The
+    /// exception is the second frame of a match set up here
+    /// ([`Self::in_first_iteration`]).
     ///
     /// `inputs` is indexed by [`PlayerId::index`]; player 2's is ignored when
     /// [`Self::opponent`] is set. See the module docs for the
     /// frame order and the ST sites it mirrors.
     pub fn tick(&mut self, inputs: [Input; 2]) -> Vec<Event> {
-        self.tick_timed(true, |_| inputs)
+        self.tick_timed(self.starts_iteration(), |_| inputs)
+    }
+
+    /// Whether [`Self::tick`] starts a loop iteration in the next frame.
+    #[must_use]
+    pub const fn starts_iteration(&self) -> bool {
+        self.in_setup_frame || !self.in_first_iteration
     }
 
     /// Passes a main-loop iteration starting in the next frame would run: as
@@ -429,6 +446,8 @@ impl GameState {
         // No VBL has come before the first iteration of a match set up here
         // (`in_setup_frame`).
         if !std::mem::take(&mut self.in_setup_frame) {
+            // Any later frame is past the second of the first iteration.
+            self.in_first_iteration = false;
             // ST $8198: addq.w #1,$6ab4 is the VBL handler's first instruction.
             self.frame = self.frame.wrapping_add(1);
             // ST $81dc, the clock; then $8230 in the same handler, where the
@@ -449,6 +468,17 @@ impl GameState {
         // What the last draw left up is a pass older ($12b2a, $14d74).
         for _ in 0..outer {
             self.effects.age();
+        }
+
+        // ST $96ae `bsr $a1d4` (far), $96b6 `bsr $a4bc` (near): the floor
+        // collapses step where an outer iteration opens, above the $96be
+        // repeat target, so once however many passes it runs, and the passes
+        // already see a floor this clears (tests/fixtures/match_walk.ndjson,
+        // row 201: the walk probe holds the animation at a tile cleared by this
+        // iteration).
+        for _ in 0..outer {
+            tile::collapse_step(&mut self.collapse_far, &mut self.tiles_far, &mut events);
+            tile::collapse_step(&mut self.collapse, &mut self.tiles, &mut events);
         }
 
         // ST $96be-$96c6, once per pass. A fire used up in one pass is absent
@@ -472,28 +502,7 @@ impl GameState {
             }
         }
 
-        // ST $14ba4: the tile-collapse effect, LAST -- it lives in the render
-        // pass, not the game update. Ordering it first (as Part 10e did) makes
-        // the 49-tick delay come out right and then destroys the cell a player
-        // is about to walk onto in the same tick, which is what p1_walk frame
-        // 143 catches: player 2 walks off cell 15 on the frame the collapse
-        // clears it, and the ST lets it.
-        //
-        // The delay still comes out right because collapse_step's own first
-        // decrement now lands on the claiming tick instead of the one after.
-        //
-        // Once per OUTER iteration, not once per frame and not once per pass:
-        // $96b6 bsr $a4bc is above the $96be repeat target.
-        for _ in 0..outer {
-            // $96ae bsr $a1d4 (far) runs before $96b6 bsr $a4bc (near).
-            tile::collapse_step(&mut self.collapse_far, &mut self.tiles_far, &mut events);
-            tile::collapse_step(&mut self.collapse, &mut self.tiles, &mut events);
-        }
-
-        // ST $96d0 / $96d4, once per outer iteration after the passes. Here it
-        // follows the collapse step too: that step is the one the original's
-        // NEXT iteration opens with, and it is sampled on the same row
-        // (tests/fixtures/fall_p1.ndjson, frame 55).
+        // ST $96d0 / $96d4, once per outer iteration after the passes.
         if outer > 0 {
             self.check_floors(&mut events);
         }

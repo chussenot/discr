@@ -170,3 +170,16 @@ Detail and method: `reports/main-loop-pacing.md`.
   needs the sprite sizes and sample durations in the simulation and reproduces
   at best the oracle's schedule, which is not Hatari's.
 
+
+## Findings (core3: the first iteration after set-up, bd discr-1e1.1.2.10)
+
+- Every recorded set-up opens `(outer, updates)` = (1, 1), (0, 0), (1, 2): the
+  first iteration lasts two video frames. It is a fact of set-up, not of the
+  load the cycle budget would decide, and is modelled as one
+  (`GameState::in_first_iteration`): `tick` starts no iteration on the second
+  frame, so the third runs two passes. Declared timing (`tick_timed`,
+  `tick_frame`) says for itself, as before.
+- Under `tick` alone, both whole-match fixtures now agree from set-up, `$6c5d`
+  included, up to the next iteration the original takes two frames over
+  (`computed::training_stages::own_pacing_from_set_up_...`).
+- `MATCH_IDLE_OWN_MIN_AGREE` is unmoved (282): that trace starts mid-match.

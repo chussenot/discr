@@ -9,9 +9,9 @@
 //! [`crate::match_setup::strength_values`] (`$11542`). What is checked against
 //! the original: `tests/career.rs`.
 
-use crate::match_setup::{MatchConfig, Mode, TRAINING_OPPONENT, tables};
+use crate::match_setup::{Carried, MatchConfig, Mode, TRAINING_OPPONENT, tables};
 use crate::round::Outcome;
-use crate::{MatchRecord, PlayerId};
+use crate::{GameState, MatchRecord, PlayerId};
 
 /// Roster opponents, `$6c60` = 1 (WEIRD) to 15 (EAGLE).
 pub const OPPONENTS: u8 = 15;
@@ -189,7 +189,7 @@ pub struct Step {
     pub won: bool,
 }
 
-/// The ratings, kept while the program runs, and the game in progress.
+/// The ratings, what one match leaves to the next, and the game in progress.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Career {
@@ -197,6 +197,9 @@ pub struct Career {
     pub ratings: [u16; CHARACTERS],
     /// `None` in the menus.
     pub game: Option<Game>,
+    /// What the last match left in memory for the next, menus or not.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub carried: Carried,
 }
 
 impl Career {
@@ -205,6 +208,22 @@ impl Career {
         if let Some(rating) = self.ratings.get_mut(usize::from(character)) {
             *rating = 0;
         }
+    }
+
+    /// Set up the match to be played now, as the program's memory stands.
+    /// `vbl` is [`GameState::new_match`]'s. `None` in the menus.
+    #[must_use]
+    pub fn set_up(&self, vbl: u32) -> Option<GameState> {
+        Some(GameState::new_match_after(
+            self.config()?,
+            vbl,
+            &self.carried,
+        ))
+    }
+
+    /// Keep what the finished match `state` leaves for the next.
+    pub fn keep(&mut self, state: &GameState) {
+        self.carried = state.carried();
     }
 
     /// Three stages of training. `None` if there is no such character.

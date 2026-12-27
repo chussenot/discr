@@ -320,8 +320,8 @@ fn steps(slots: &[Option<Collapse>]) -> impl Iterator<Item = (usize, usize)> + '
 }
 
 /// Which entry of its 48 a collapse has on screen; `None` on the tick that
-/// claimed it. disc-core counts its first step on that tick, where the
-/// original draws from the next iteration on, hence the one.
+/// claimed it: the first step is the next iteration's. `frames_left` counts
+/// the entries after the next one to draw, hence the one.
 fn drawn_step(c: &Collapse) -> Option<u16> {
     if c.busy & 0x80 == 0 {
         // The list ran out.
@@ -561,7 +561,7 @@ pub(crate) mod tests {
                     &mut slots,
                     &mut events,
                 );
-                for _ in 0..=passes {
+                for _ in 0..passes {
                     collapse_step(&mut slots, &mut tiles, &mut events);
                 }
                 slots[0]

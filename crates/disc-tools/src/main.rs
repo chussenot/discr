@@ -878,8 +878,13 @@ type Driven = (Vec<[Input; 2]>, Vec<Event>);
 /// trace's. Own pacing reads neither column.
 fn drive(state: &mut GameState, expected: &Frame, own_pacing: bool) -> Result<Driven, String> {
     let n = if own_pacing {
-        // A fresh or unloaded loop; never anything else on this path.
-        state.passes_due()
+        // A fresh or unloaded loop, or the first iteration of a match set up
+        // here; never anything else on this path.
+        if state.starts_iteration() {
+            state.passes_due()
+        } else {
+            0
+        }
     } else {
         let due = if expected.outer == 0 {
             0
@@ -896,7 +901,8 @@ fn drive(state: &mut GameState, expected: &Frame, own_pacing: bool) -> Result<Dr
     };
     let passes = expected.passes(n);
     let events = if own_pacing {
-        state.tick(passes[0])
+        // Unread in a frame that starts no iteration.
+        state.tick(passes.first().copied().unwrap_or_default())
     } else {
         state.tick_timed(expected.outer != 0, |k| passes[k])
     };
