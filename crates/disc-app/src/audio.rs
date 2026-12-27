@@ -1,47 +1,53 @@
 //! Original `.SPL` sound effects, read at startup from the disk image through
-//! `disc-assets`.
+//! `disc-assets`, and the front end's share of when they start.
 //!
 //! Each of the image's 11 `*.SPL` files is headerless signed 8-bit mono PCM
 //! ending in one zero byte, the value the original's streamer stops on
 //! (`openspec/changes/original-audio/design.md`). The true contents are not
 //! the bytes at the directory's declared offset, which is why this module
 //! does not read `assets/original/` (`docs/loriciel-formats.md` §6). Each
-//! sample is wrapped in an in-memory WAV container (`sample * 256`, exact) so
-//! macroquad's `audio` feature can decode it. Nothing derived is written to
-//! disk.
+//! sample goes through the original's volume table ([`mixer`]) and is wrapped
+//! in an in-memory WAV container so macroquad's `audio` feature can decode it.
+//! Nothing derived is written to disk.
 //!
-//! # The event mapping
+//! # One voice
 //!
-//! Nine of the eleven samples map to something `disc-core`/this crate's own
-//! `round.rs` can actually observe. Two (`DIC13`, `VITRE15K`) are
-//! undocumented (`dscfs`'s own `EVENT_MAP` calls them "unknown") and are
-//! loaded but never cued -- see [`Cue`]'s doc for exactly which state each
-//! wired sample fires on and why.
+//! The original has one voice with a priority per start; [`mixer::Slot`] keeps
+//! it, and [`Sfx::tick`] counts its time in simulation ticks.
 //!
-//! # Sample rate
+//! # Which sample, and when
 //!
-//! [`RATE_HZ`] is the original's replay rate for these samples: Timer A with
-//! prescaler 4 and data 124, 2457600 / 4 / 124 = 4954.8 values per second
-//! (`openspec/changes/original-audio`, requirement "Replay rate").
-//!
-//! The volume table, the one-voice priority and the true trigger points are
-//! not applied here; they belong to that change.
+//! The samples and priorities are those of the original's large-memory set,
+//! measured at its start sites (`tests/fixtures/sound_starts.provenance.md`).
+//! `disc-core` does not report sounds yet (`original-audio` group 4), so the
+//! front end cues only what it can already see: [`event_cue`], [`state_cues`]
+//! and, in `main.rs`, the throw and the end of a round. Unheard for now:
+//! rebounds ([`Cue::Rebound`]), the bonus mark ([`Cue::Bonus`]), the parry
+//! (`disc-core` has [`Event::DiscReflected`] but never emits it in play), time
+//! up ([`Cue::TimeUp`], the app has no clock) and a hit on a player that
+//! neither costs energy nor knocks them down. `DIC13` is never started by the
+//! original.
 //!
 //! # Missing image
 //!
-//! [`load`] fails if the image or one of its samples cannot be read; there is
-//! no substitute source. A sample macroquad cannot decode is logged and its
-//! cue stays silent.
+//! [`load`] fails if the image, the table or one of the samples cannot be
+//! read; there is no substitute source. A sample macroquad cannot decode is
+//! logged and its cue stays silent.
+
+mod mixer;
+
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use disc_assets::{AssetError, DiskImage};
-use macroquad::audio::{Sound, load_sound_from_bytes, play_sound_once};
+use disc_core::player::{STATE_DEAD, STATE_STRUCK_DOWN, STATE_STRUCK_UP};
+use disc_core::tile::WALK_COPY_OFFSET;
+use disc_core::{Event, Player, PlayerId};
+use macroquad::audio::{Sound, load_sound_from_bytes, play_sound_once, stop_sound};
 
-/// The original's replay rate, rounded to a whole number for the WAV header.
-/// See the module doc.
-const RATE_HZ: u32 = 4955;
+use mixer::{OUTPUT_HZ, Slot, VolumeTable};
 
-/// Every sample file of the disk. `DIC13` and `VITRE15K` are read but not
-/// cued.
+/// Every sample file of the disk; [`Cue::sample`] indexes it.
 const SAMPLE_FILES: [&str; 11] = [
     "CHUTE.SPL",
     "DESDALLE.SPL",
@@ -55,6 +61,16 @@ const SAMPLE_FILES: [&str; 11] = [
     "VITRE15K.SPL",
     "DIC13.SPL",
 ];
+const CHUTE: usize = 0;
+const DESDALLE: usize = 1;
+const IMPACT: usize = 2;
+const LAUNCH: usize = 3;
+const MORT: usize = 4;
+const PARADE: usize = 5;
+const VICTOIRE: usize = 6;
+const GONG: usize = 7;
+const TOUCHDEF: usize = 8;
+const VITRE15K: usize = 9;
 
 /// The true contents of every sample file, in [`SAMPLE_FILES`] order.
 fn read_samples(image: &DiskImage) -> Result<Vec<(&'static str, Vec<u8>)>, AssetError> {
@@ -64,135 +80,178 @@ fn read_samples(image: &DiskImage) -> Result<Vec<(&'static str, Vec<u8>)>, Asset
         .collect()
 }
 
-/// One event this crate can trigger a sample for.
-///
-/// Four map onto real `disc-core::Event`s returned by
-/// [`disc_core::GameState::tick`] (`Serve`/`Block`/`TileDestroyed`/`Impact`);
-/// the rest are edge-detected in `main.rs`/`round.rs` against state this
-/// crate already tracks for its own bookkeeping -- `disc-core` itself does
-/// not model death, round-over or win/loss (`round.rs`'s own module doc), so
-/// there is no core event to hang them off. None of this is a decode of
-/// which ST code site queues which sample; it is this crate's own policy for
-/// when each ALREADY-DECODED sample is a reasonable fit, exactly the same
-/// status as `round.rs`'s other app-level policy choices.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// One reason the original starts a sample. `PlayerId::One` is the player of a
+/// one-player match, `Two` the opponent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cue {
-    /// `LAUNCH.SPL`. `disc_core::Event::DiscServed`, or
-    /// `MatchState::serve_workaround` putting a disc in play (the workaround
-    /// calls `disc-core`'s own `disc::serve` directly, bypassing the event
-    /// list -- see that method's doc).
-    Serve,
-    /// `PARADE.SPL`. `disc_core::Event::DiscReflected` -- a disc turning
-    /// around (`disc::reflect`, `$a606`). "Block" is dscfs's own
-    /// `EVENT_MAP` gloss for `PARADE`; a reflected disc is the one thing
-    /// this crate's event stream reports that plausibly fits it.
-    Block,
-    /// `DESDALLE.SPL`. `disc_core::Event::TileDestroyed` -- direct, exact
-    /// match to dscfs's own `EVENT_MAP` gloss.
+    /// A disc is thrown (`$a894`, `$a972`).
+    Throw,
+    /// A disc rings off a wall and no tile takes it (`$a6e8`).
+    #[allow(dead_code, reason = "no event yet: original-audio group 4")]
+    Rebound,
+    /// A back wall tile takes a hit and stays (`$a0de`, `$a3d8`).
+    TileHit,
+    /// A back wall tile is destroyed (`$a0a4`, `$a372`).
     TileDestroyed,
-    /// `IMPACT.SPL`. `disc_core::Event::TileDamaged` -- a disc struck a
-    /// cell and reduced its HP without destroying it: the literal "disc
-    /// impact" dscfs's own `EVENT_MAP` gloss names.
-    Impact,
-    /// `MORT.SPL`. A player's `state_index` entering
-    /// `disc_core::player::STATE_DEAD`, edge-detected against the previous
-    /// tick's state (same edge `round::Match::observe`'s own `was_dead`
-    /// tracks, read independently here so the cue fires the tick death
-    /// actually happens rather than the tick `observe` tallies it).
-    Death,
-    /// `VICTOIRE.SPL`. `round::Phase` transitioning into `GameOver`.
-    Win,
-    /// `GONG.SPL`. A fresh round being dealt (`round::Phase::RoundOver` ->
-    /// `Playing`), including the first round of a new match.
-    Round,
-    /// `TOUCHDEF.SPL`. A player's `state_index` entering
-    /// `disc_core::player::STATE_INTERCEPT` or `STATE_CATCH19` -- the two
-    /// states `player.rs`'s own animation tables name as a defensive catch
-    /// (`ANIM_INTERCEPT`/`ANIM_P1_CATCH19_COMMIT` docs), the closest fit on
-    /// hand to dscfs's "hit_defended" gloss.
-    DefendedHit,
-    /// `CHUTE.SPL`. A player's `state_index` entering
-    /// `disc_core::player::STATE_STRUCK_DOWN` or `STATE_STRUCK_UP` -- a
-    /// knock-down, the closest fit on hand to dscfs's "fall" gloss.
-    Fall,
+    /// A disc strikes a player (`$1115e`, `$c996`).
+    Struck,
+    /// A disc hits the bonus mark (`$9baa`, `$9c1c`).
+    #[allow(dead_code, reason = "no event yet: original-audio group 4")]
+    Bonus,
+    /// A shield turns a disc back (`$11086`, `$c8d4`).
+    Parry,
+    /// A player loses their footing (`$105c2`-`$10f92`, `$bebe`-`$c7e0`).
+    Fall(PlayerId),
+    /// Player one is knocked out (`$f190`). The opponent has no such sound.
+    KnockedOut,
+    /// A player wins (`$f144`, `$abf0`).
+    Victory(PlayerId),
+    /// The match clock runs out (`$9792`).
+    #[allow(dead_code, reason = "the app has no match clock yet")]
+    TimeUp,
 }
 
-/// The cued samples, decoded once at startup. `None` when a sample failed to
-/// decode, or in [`Sfx::default`].
-#[derive(Clone, Default)]
-pub struct Sfx {
-    launch: Option<Sound>,
-    parade: Option<Sound>,
-    desdalle: Option<Sound>,
-    impact: Option<Sound>,
-    mort: Option<Sound>,
-    victoire: Option<Sound>,
-    gong: Option<Sound>,
-    touchdef: Option<Sound>,
-    chute: Option<Sound>,
-}
-
-impl Sfx {
-    /// Play `cue`'s sample once, or do nothing if it never loaded.
-    pub fn play(&self, cue: Cue) {
-        let sound = match cue {
-            Cue::Serve => &self.launch,
-            Cue::Block => &self.parade,
-            Cue::TileDestroyed => &self.desdalle,
-            Cue::Impact => &self.impact,
-            Cue::Death => &self.mort,
-            Cue::Win => &self.victoire,
-            Cue::Round => &self.gong,
-            Cue::DefendedHit => &self.touchdef,
-            Cue::Fall => &self.chute,
-        };
-        if let Some(sound) = sound {
-            play_sound_once(sound);
+impl Cue {
+    /// The sample, as an index into [`SAMPLE_FILES`], and the priority the
+    /// start site tests against `$6c5c`.
+    const fn sample(self) -> (usize, u8) {
+        match self {
+            Cue::Throw => (LAUNCH, 1),
+            Cue::Rebound => (VITRE15K, 1),
+            Cue::TileHit => (IMPACT, 1),
+            Cue::TileDestroyed => (DESDALLE, 3),
+            Cue::Struck | Cue::Bonus => (TOUCHDEF, 1),
+            Cue::Parry => (PARADE, 1),
+            Cue::Fall(PlayerId::One) => (CHUTE, 5),
+            Cue::Fall(PlayerId::Two) => (CHUTE, 4),
+            Cue::KnockedOut => (MORT, 5),
+            Cue::Victory(PlayerId::One) => (VICTOIRE, 5),
+            Cue::Victory(PlayerId::Two) => (VICTOIRE, 4),
+            Cue::TimeUp => (GONG, 6),
         }
     }
 }
 
-/// Read every sample from `image` and decode the cued ones. Call once, before
-/// the first match starts.
-pub async fn load(image: &DiskImage) -> Result<Sfx, AssetError> {
-    let mut sfx = Sfx::default();
-    for (name, raw) in read_samples(image)? {
-        let slot = match name {
-            "LAUNCH.SPL" => &mut sfx.launch,
-            "PARADE.SPL" => &mut sfx.parade,
-            "DESDALLE.SPL" => &mut sfx.desdalle,
-            "IMPACT.SPL" => &mut sfx.impact,
-            "MORT.SPL" => &mut sfx.mort,
-            "VICTOIRE.SPL" => &mut sfx.victoire,
-            "GONG.SPL" => &mut sfx.gong,
-            "TOUCHDEF.SPL" => &mut sfx.touchdef,
-            "CHUTE.SPL" => &mut sfx.chute,
-            _ => continue,
+/// The cue for one `disc-core` event, if it has one.
+pub fn event_cue(event: &Event) -> Option<Cue> {
+    match *event {
+        Event::DiscServed { .. } => Some(Cue::Throw),
+        Event::DiscReflected { .. } => Some(Cue::Parry),
+        Event::TileDamaged { .. } => Some(Cue::TileHit),
+        // The same event comes again when the collapse ends, naming the copy
+        // of the cell the movement code reads; the original is silent then.
+        Event::TileDestroyed { cell } if cell <= WALK_COPY_OFFSET => Some(Cue::TileDestroyed),
+        Event::PlayerFell { player } => Some(Cue::Fall(player)),
+        _ => None,
+    }
+}
+
+/// The cues that only show as a change of the players over one tick: a hit
+/// (energy lost, or knocked down) and player one's knock-out.
+pub fn state_cues(prev: &[Player; 2], cur: &[Player; 2]) -> Vec<Cue> {
+    let mut cues = Vec::new();
+    for (i, (prev, cur)) in prev.iter().zip(cur).enumerate() {
+        let entered = |states: &[u8]| {
+            states.contains(&cur.state_index) && !states.contains(&prev.state_index)
         };
-        match load_sound_from_bytes(&spl_to_wav16(&raw, RATE_HZ)).await {
-            Ok(sound) => *slot = Some(sound),
+        if cur.energy < prev.energy || entered(&[STATE_STRUCK_DOWN, STATE_STRUCK_UP]) {
+            cues.push(Cue::Struck);
+        }
+        if i == 0 && entered(&[STATE_DEAD]) {
+            cues.push(Cue::KnockedOut);
+        }
+    }
+    cues
+}
+
+/// The one voice and how many values each sample has.
+#[derive(Debug, Default)]
+struct Voice {
+    slot: Slot,
+    values: [usize; SAMPLE_FILES.len()],
+    /// The sample last handed to the mixer.
+    playing: Option<usize>,
+}
+
+impl Voice {
+    /// The sample to start for `cue`, or `None` if a higher priority holds the
+    /// voice.
+    fn request(&mut self, cue: Cue) -> Option<usize> {
+        let (sample, priority) = cue.sample();
+        self.slot
+            .start(priority, self.values[sample])
+            .then_some(sample)
+    }
+}
+
+/// The samples, converted once at startup, and the voice that plays them.
+/// Clones share the voice. A sample is `None` when it failed to decode, or in
+/// [`Sfx::default`].
+#[derive(Clone, Default)]
+pub struct Sfx {
+    sounds: [Option<Sound>; SAMPLE_FILES.len()],
+    voice: Rc<RefCell<Voice>>,
+}
+
+impl Sfx {
+    /// Start `cue`'s sample, cutting the one playing, unless that one has a
+    /// higher priority.
+    pub fn play(&self, cue: Cue) {
+        let mut voice = self.voice.borrow_mut();
+        let Some(sample) = voice.request(cue) else {
+            return;
+        };
+        self.stop(voice.playing.replace(sample));
+        if let Some(sound) = &self.sounds[sample] {
+            play_sound_once(sound);
+        }
+    }
+
+    /// One simulation tick of the playing sample passes. Call before the
+    /// tick's cues.
+    pub fn tick(&self) {
+        self.voice.borrow_mut().slot.tick();
+    }
+
+    /// Cut whatever plays and free the voice.
+    pub fn silence(&self) {
+        let mut voice = self.voice.borrow_mut();
+        voice.slot.clear();
+        self.stop(voice.playing.take());
+    }
+
+    fn stop(&self, sample: Option<usize>) {
+        if let Some(sound) = sample.and_then(|s| self.sounds[s].as_ref()) {
+            stop_sound(sound);
+        }
+    }
+}
+
+/// Read the volume table and every sample from `image` and convert them. Call
+/// once, before the first match starts.
+pub async fn load(image: &DiskImage) -> Result<Sfx, String> {
+    let memory = image.resident_image().map_err(|e| e.to_string())?;
+    let table = VolumeTable::from_memory(&memory)
+        .ok_or_else(|| "the program has no volume table at $8410".to_string())?;
+    let mut sfx = Sfx::default();
+    let samples = read_samples(image).map_err(|e| e.to_string())?;
+    for (i, (name, raw)) in samples.iter().enumerate() {
+        let body = mixer::body(raw);
+        sfx.voice.borrow_mut().values[i] = body.len();
+        let wav = wav16(&mixer::convert(body, &table), OUTPUT_HZ);
+        match load_sound_from_bytes(&wav).await {
+            Ok(sound) => sfx.sounds[i] = Some(sound),
             Err(err) => eprintln!(
-                "disc-app: audio: {name} failed to decode ({err:?}); this cue will be silent"
+                "disc-app: audio: {name} failed to decode ({err:?}); this sample will be silent"
             ),
         }
     }
     Ok(sfx)
 }
 
-/// Wrap headerless signed 8-bit mono PCM as a 16-bit-per-sample mono WAV
-/// file at `rate` Hz, in memory. Mirrors
-/// `crates/disc-tools/src/bin/dscfs.rs`'s `pcm8_to_wav16` byte for byte
-/// (same scale-up, same chunk layout) -- duplicated rather than imported so
-/// `disc-app` does not have to pull in `disc-tools`' dependency tree (clap
-/// etc.) for one WAV header, matching this crate's own "the only dependency"
-/// policy in `Cargo.toml`.
-fn spl_to_wav16(samples: &[u8], rate: u32) -> Vec<u8> {
-    let mut pcm16 = Vec::with_capacity(samples.len() * 2);
-    for &b in samples {
-        let s16 = i16::from(b as i8) * 256;
-        pcm16.extend_from_slice(&s16.to_le_bytes());
-    }
-
+/// Wrap signed 16-bit mono PCM as a WAV file at `rate` Hz, in memory.
+fn wav16(samples: &[i16], rate: u32) -> Vec<u8> {
+    let pcm16: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
     const BITS_PER_SAMPLE: u16 = 16;
     const CHANNELS: u16 = 1;
     let block_align: u16 = CHANNELS * BITS_PER_SAMPLE / 8;
@@ -223,13 +282,10 @@ mod tests {
     use super::*;
     use sha2::{Digest, Sha256};
 
-    /// The WAV container this module builds must be byte-identical to
-    /// `dscfs`'s own `pcm8_to_wav16` for the same input -- both exist so
-    /// `disc-app` never shells out to `dscfs`, but they must still agree.
     #[test]
-    fn wav_header_is_well_formed_and_scale_up_is_exact() {
-        let samples = [0x00_u8, 0x01, 0xFF, 0x80, 0x7F];
-        let wav = spl_to_wav16(&samples, 8000);
+    fn wav_header_is_well_formed_and_the_values_are_kept() {
+        let samples = [0_i16, 256, -256, -32768, 32512];
+        let wav = wav16(&samples, 8000);
 
         assert_eq!(&wav[0..4], b"RIFF");
         assert_eq!(&wav[8..12], b"WAVE");
@@ -250,10 +306,7 @@ mod tests {
         let data_len = u32::from_le_bytes([wav[40], wav[41], wav[42], wav[43]]) as usize;
         assert_eq!(data_len, samples.len() * 2);
         let pcm = &wav[44..44 + data_len];
-        // 0x00 -> 0, 0x01 -> 256, 0xFF (-1) -> -256, 0x80 (-128) -> -32768,
-        // 0x7F (127) -> 32512 -- exact *256, no clipping or rounding.
-        let want: [i16; 5] = [0, 256, -256, -32768, 32512];
-        for (i, &w) in want.iter().enumerate() {
+        for (i, &w) in samples.iter().enumerate() {
             let got = i16::from_le_bytes([pcm[i * 2], pcm[i * 2 + 1]]);
             assert_eq!(got, w, "sample {i}");
         }
@@ -294,22 +347,92 @@ mod tests {
         assert_eq!(samples.len(), 11);
     }
 
-    /// A cue with nothing loaded must not panic.
+    fn voice() -> Voice {
+        let image = DiskImage::open(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/disch/DSC"
+        ))
+        .expect("the tracked image parses");
+        let mut voice = Voice::default();
+        for (i, (_, data)) in read_samples(&image).expect("reads").iter().enumerate() {
+            voice.values[i] = mixer::body(data).len();
+        }
+        voice
+    }
+
+    #[test]
+    fn a_hit_during_a_destruction_is_silent() {
+        let mut v = voice();
+        assert_eq!(v.request(Cue::TileDestroyed), Some(DESDALLE));
+        v.slot.tick();
+        assert_eq!(v.request(Cue::TileHit), None);
+        assert_eq!(v.request(Cue::Throw), None);
+    }
+
+    /// `sound_starts.provenance.md`: the opponent's victory sample is dropped
+    /// while player one's death sample plays.
+    #[test]
+    fn player_ones_death_drops_the_opponents_victory() {
+        let mut v = voice();
+        assert_eq!(v.request(Cue::Struck), Some(TOUCHDEF));
+        assert_eq!(v.request(Cue::KnockedOut), Some(MORT));
+        assert_eq!(v.request(Cue::Victory(PlayerId::Two)), None);
+        let mut v = voice();
+        assert_eq!(v.request(Cue::Fall(PlayerId::Two)), Some(CHUTE));
+        assert_eq!(v.request(Cue::Victory(PlayerId::One)), Some(VICTOIRE));
+    }
+
+    #[test]
+    fn events_map_to_the_original_samples() {
+        assert_eq!(event_cue(&Event::DiscServed { slot: 0 }), Some(Cue::Throw));
+        assert_eq!(
+            event_cue(&Event::TileDamaged { cell: 3, hp: 1 }),
+            Some(Cue::TileHit)
+        );
+        assert_eq!(
+            event_cue(&Event::TileDestroyed { cell: 8 }),
+            Some(Cue::TileDestroyed)
+        );
+        // The end of cell 8's collapse, 49 ticks later.
+        assert_eq!(event_cue(&Event::TileDestroyed { cell: 16 }), None);
+        assert_eq!(
+            event_cue(&Event::PlayerFell {
+                player: PlayerId::Two
+            }),
+            Some(Cue::Fall(PlayerId::Two))
+        );
+    }
+
+    #[test]
+    fn hits_and_the_knock_out_are_seen_from_the_players() {
+        let prev = [Player {
+            energy: 1,
+            ..Player::default()
+        }; 2];
+        assert_eq!(state_cues(&prev, &prev), []);
+
+        let mut cur = prev;
+        cur[1].energy = 0;
+        assert_eq!(state_cues(&prev, &cur), [Cue::Struck]);
+
+        let mut cur = prev;
+        cur[0].state_index = STATE_STRUCK_UP;
+        assert_eq!(state_cues(&prev, &cur), [Cue::Struck]);
+
+        let mut cur = prev;
+        cur[0].state_index = STATE_DEAD;
+        cur[1].state_index = STATE_DEAD;
+        assert_eq!(state_cues(&prev, &cur), [Cue::KnockedOut]);
+    }
+
+    /// With nothing loaded, as in `Sfx::default`, a cue plays nothing and the
+    /// voice stays free.
     #[test]
     fn playing_an_unloaded_cue_is_a_silent_no_op() {
         let sfx = Sfx::default();
-        for cue in [
-            Cue::Serve,
-            Cue::Block,
-            Cue::TileDestroyed,
-            Cue::Impact,
-            Cue::Death,
-            Cue::Win,
-            Cue::Round,
-            Cue::DefendedHit,
-            Cue::Fall,
-        ] {
-            sfx.play(cue); // must not panic
-        }
+        sfx.play(Cue::TimeUp);
+        sfx.tick();
+        sfx.silence();
+        assert!(!sfx.voice.borrow().slot.busy());
     }
 }

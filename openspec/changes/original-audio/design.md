@@ -79,6 +79,38 @@ made by `scripts/sound_log.py`; the tables are in their provenance files.
   glass sample is not". "End of round sounds" should add that the winner's
   sample is dropped while player one's death sample plays.
 
+## Findings (task group 2)
+
+Evidence: `tests/fixtures/sound_capture.provenance.md` (Hatari WAV against the
+converted samples).
+
+- Duration and rate agree: matching windows of the capture sit where 4954.8
+  values per second puts them, and the 10 ms envelope correlates at 0.91 to
+  0.9996.
+- The table byte index is unsigned (`moveq #0,d0; move.b (a0)+,d0; lsl.w #3`).
+- The curve sum is a slightly worse model than the bytes themselves. Plain
+  signed PCM, inverted, correlates with the capture at 0.977-0.989 and the
+  curve sum at 0.954-0.973: the table undoes the chip's non-linear mixing,
+  which adding three single-voice levels does not. A closer model would use a
+  measured three-voice table (Hatari's `ym2149_fixed_vol.h`) in place of the
+  sum. Not done: the decision above stands until the owner changes it.
+
+## Findings (task group 3)
+
+- The voice is a slot in the front end counting simulation ticks
+  (`crates/disc-app/src/audio/mixer.rs`, `Slot`): a sample holds it for its
+  length at the replay rate, within one tick of the measured frames.
+- Until group 4 the app cues what it can see: tile hit and destruction, fall
+  (events), throw, hit on a player (energy lost or knocked down), player one's
+  knock-out and the winner of a round. The victory cue comes on the tick the
+  round ends; the original starts it when the winner is next idle, two frames
+  or more later (`sound_starts.ndjson`, `patch_two*`).
+- Not cued, for group 4: rebounds off walls; the bonus mark; the parry
+  (`Event::DiscReflected` is never emitted in play); a hit that neither costs
+  energy nor knocks down; time up (the app has no clock).
+- `Event::TileDestroyed` comes twice per tile, the second time when the
+  collapse ends, naming cell + 8. Only the first has a sound.
+
 ## Open Questions
 
 - What the opening music data is and where (`DISC.ALL` is the likely source), and

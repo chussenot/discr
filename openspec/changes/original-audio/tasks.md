@@ -16,8 +16,8 @@ Implements: audio / "Sample conversion"; audio / "Replay rate"
 Depends on: offline-asset-pipeline#4
 Validation: `mise run app-check`
 
-- [ ] 2.1 Convert through the table read from the image; tests on length, rate and table levels for several bytes
-- [ ] 2.2 Capture one Hatari WAV of a serve and compare envelope and duration; record the volume curve's source
+- [x] 2.1 Convert through the table read from the image; tests on length, rate and table levels for several bytes
+- [x] 2.2 Capture one Hatari WAV of a serve and compare envelope and duration; record the volume curve's source (`scripts/sound_capture.py`, `tests/fixtures/sound_capture.provenance.md`)
 
 ## 3. One voice with priority
 
@@ -25,7 +25,7 @@ Implements: audio / "One voice with priority"
 Depends on: 2
 Validation: `mise run app-check`
 
-- [ ] 3.1 Single playing slot with priority and end time; test replace, drop and expiry
+- [x] 3.1 Single playing slot with priority and end time; test replace, drop and expiry
 
 ## 4. Sounds from the simulation
 

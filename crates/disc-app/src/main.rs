@@ -52,7 +52,7 @@ mod tiles;
 
 use std::mem;
 
-use disc_core::{DirBits, Event, GameState, Input, Opponent};
+use disc_core::{DirBits, GameState, Input, Opponent, PlayerId};
 use macroquad::prelude::*;
 
 use audio::{Cue, Sfx};
@@ -216,6 +216,7 @@ impl MatchState {
     /// `#[cfg(test)]`, which never touches macroquad's audio context) keeps
     /// working unchanged -- see [`Sfx::default`]'s doc: silent, not missing.
     fn with_sfx(mut self, sfx: Sfx) -> Self {
+        sfx.silence();
         self.sfx = sfx;
         self
     }
@@ -295,7 +296,7 @@ impl MatchState {
             self.p2_serve_cooldown = SERVE_COOLDOWN_TICKS;
             // Bypasses `disc-core`'s own event list (this calls `disc::serve`
             // directly, per this method's own doc) -- cue it here instead.
-            self.sfx.play(Cue::Serve);
+            self.sfx.play(Cue::Throw);
         }
     }
 
@@ -319,6 +320,7 @@ impl MatchState {
 
     /// Advance exactly one 50 Hz tick.
     fn step_tick(&mut self) {
+        self.sfx.tick();
         match self.m.phase {
             Phase::Playing => {
                 self.prev = self.cur.clone();
@@ -327,14 +329,16 @@ impl MatchState {
                 let events = self.cur.tick([p1, Input::default()]);
                 self.wall_hits
                     .observe(&self.prev.tiles_far, &self.cur.tiles_far, 1);
-                self.cue_core_events(&events);
-                self.cue_state_edges();
+                let cues = events.iter().filter_map(audio::event_cue);
+                for cue in cues.chain(audio::state_cues(&self.prev.players, &self.cur.players)) {
+                    self.sfx.play(cue);
+                }
                 let p2 = self.p2_stick();
                 self.serve_workaround(p2, self.p2_wants_to_throw(p2));
-                let was_game_over = matches!(self.m.phase, Phase::GameOver { .. });
                 self.m.observe(&mut self.cur.players);
-                if !was_game_over && matches!(self.m.phase, Phase::GameOver { .. }) {
-                    self.sfx.play(Cue::Win);
+                if let Phase::RoundOver { winner, .. } | Phase::GameOver { winner } = self.m.phase {
+                    let who = [PlayerId::One, PlayerId::Two][winner];
+                    self.sfx.play(Cue::Victory(who));
                 }
             }
             Phase::RoundOver { .. } => {
@@ -350,52 +354,9 @@ impl MatchState {
                     self.p2_serve_cooldown = 0;
                     self.wall_hits = WallHits::default();
                     self.m.start_round();
-                    self.sfx.play(Cue::Round);
                 }
             }
             Phase::GameOver { .. } => {}
-        }
-    }
-
-    /// Cue the four `disc-core` [`Event`]s this crate has a sample for. See
-    /// [`Cue`]'s own doc for exactly why each mapping was picked.
-    fn cue_core_events(&self, events: &[Event]) {
-        for event in events {
-            match event {
-                Event::TileDamaged { .. } => self.sfx.play(Cue::Impact),
-                Event::TileDestroyed { .. } => self.sfx.play(Cue::TileDestroyed),
-                Event::DiscReflected { .. } => self.sfx.play(Cue::Block),
-                // In practice never emitted live -- `GameState::update`'s own
-                // auto-serve gate can't open outside a replayed trace (see
-                // `serve_workaround`'s doc) -- but cued here too so a future
-                // core fix that makes it fire is not silently unheard.
-                Event::DiscServed { .. } => self.sfx.play(Cue::Serve),
-                _ => {}
-            }
-        }
-    }
-
-    /// Cue the app-level state transitions `disc-core` does not surface as
-    /// events -- death, fall, and a defended catch -- by comparing this
-    /// tick's `state_index` against the one `self.prev` (this tick's
-    /// pre-tick snapshot, see [`Self::step_tick`]) captured just before.
-    fn cue_state_edges(&self) {
-        use disc_core::player::{
-            STATE_CATCH19, STATE_DEAD, STATE_INTERCEPT, STATE_STRUCK_DOWN, STATE_STRUCK_UP,
-        };
-        for (prev, cur) in self.prev.players.iter().zip(&self.cur.players) {
-            let entered = |states: &[u8]| {
-                states.contains(&cur.state_index) && !states.contains(&prev.state_index)
-            };
-            if entered(&[STATE_DEAD]) {
-                self.sfx.play(Cue::Death);
-            }
-            if entered(&[STATE_STRUCK_DOWN, STATE_STRUCK_UP]) {
-                self.sfx.play(Cue::Fall);
-            }
-            if entered(&[STATE_INTERCEPT, STATE_CATCH19]) {
-                self.sfx.play(Cue::DefendedHit);
-            }
         }
     }
 }
