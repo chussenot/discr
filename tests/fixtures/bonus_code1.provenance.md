@@ -140,3 +140,19 @@ consistent with it.
 
 Gated: 6 ticks computed (stops at the bonus gate's draw, row 7), 20 with
 `--resync rng` (row 21, unexplained; `main-loop-pacing` design, Findings).
+
+## Current state (2026-12-27)
+
+`mise.toml` numbers: `BONUS_CODE1_MIN_AGREE` and `_FULL_MIN_AGREE` are 46 (not
+in `core-check`; a fed replay stops at row 47, the tile placed, on
+`tiles[5].hp`; the 27 and 17 above are history). Computed
+(`--computed-opponent`, with or without `--resync rng`): 100 ticks, gated in
+`core-check`; it stops at row 101 on `bonus.held[1].frames`. This replaces the
+"6 ticks computed, 20 resynced" of the section above (bd discr-1e1.1.1.13: the
+walk had stored a floor cell of its own).
+
+**Seed not available (bd discr-1e1.8).** The seed named above (`seeds/match_challenge.seed`,
+sha256 `bcfdb425...`) is not on disk any more, and `seeds/MANIFEST.md` cannot
+rebuild it (a new capture does not give the same bytes). The committed
+recording is used as it is; the command above does not reproduce it byte for
+byte.

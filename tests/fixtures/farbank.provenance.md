@@ -64,7 +64,7 @@ far-bank copy get consumed first) -- just evidence that "surviving to
 pickup" is not the far bank's fixed behaviour, only what one earlier,
 slower capture happened to show.
 
-## Gate: 34 ticks, both modes
+## Gate: 34 ticks, both modes (history; see "Current state")
 
 ```
 $ cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/farbank.ndjson --skip-waived
@@ -161,3 +161,16 @@ attempt's outcome directly instead of inferring it from `dir_kind`.
   `tracecheck`.
 * `crates/disc-core/src/disc.rs` -- the far-wall damage branch itself
   (shared with discr-ovl.8's commit; see `reports/part12-farbank.md`).
+
+## Current state (2026-12-27)
+
+`FARBANK_MIN_AGREE` is 281, not 34: since the claim is simulated (bonus-system
+3) the replay passed row 35, and since fast throw (bonus-system 5) it matches
+281 ticks and stops at row 282 on `tiles[8].hp`, the next bonus tile placed,
+which a fed replay cannot roll.
+
+**Seed not available (bd discr-1e1.8).** The seed named above (`seeds/match_challenge.seed`,
+sha256 `c3d45548...`) is not on disk any more, and `seeds/MANIFEST.md` cannot
+rebuild it (a new capture does not give the same bytes). The committed
+recording is used as it is; the command above does not reproduce it byte for
+byte.

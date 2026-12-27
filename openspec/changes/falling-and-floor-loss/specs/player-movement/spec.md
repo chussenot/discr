@@ -76,3 +76,14 @@ Evidence: measured - $fcdc-$100c0, $b6be-$ba98; fixtures drop_jump_*, drop_bug_*
 #### Scenario: Player 2 reads the wrong words
 - **WHEN** player 2 moves up and left from the far row onto a hole
 - **THEN** whether it jumps depends on player 1's hit-point records, not on the cell it lands on
+
+### Requirement: Knocked over the back edge
+A player in the upward knock-down on the back row (player 1 row 25 or more,
+player 2 row 50 or less) SHALL, at its next animation cell, move one row further
+and start falling.
+
+Evidence: measured - $10592/$105a4, $be90/$bea0; sound_events.ndjson runs rand6 ($105c2), patch_two15 ($bebe, patched RAM); oracle only
+
+#### Scenario: Pushed past the last row
+- **WHEN** the recorded upward knock-down on the back row is replayed
+- **THEN** the player moves one row over and enters the fall on the recorded frame

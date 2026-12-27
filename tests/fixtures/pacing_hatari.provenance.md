@@ -18,3 +18,9 @@ idle CHALLENGE round on **Hatari** v2.6.1, EmuTOS 1.4, plain ST, 1 MB.
   `$6ab4` at each hit. They take no emulated time.
 * The settle wait is timed by the host, so another run may start a few frames
   off and record different numbers.
+
+## Seed status (2026-12-27)
+
+The savestate and the captured seed named above are not in `seeds/`, and
+`seeds/MANIFEST.md` has no recipe for them (bd discr-1e1.8). No replay uses
+this fixture's seed: it has no player columns.

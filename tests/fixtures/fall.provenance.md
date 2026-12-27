@@ -86,5 +86,6 @@ Rows of the trace.
 
 `--skip-waived --min-agree`: 321 and 310, every row. It is enforced by
 `cargo test` (`disc-tools`, `the_fall_fixtures_reproduce_to_the_last_row`).
-Without `--skip-waived` both stop at 25 ticks, where player 2's smash leaves
-state 17 and `disc-core` does not.
+Without `--skip-waived` both also match every row (`FALL_P1_FULL_MIN_AGREE`,
+`FALL_P2_FULL_MIN_AGREE`); they stopped at 25 ticks, at player 2's smash,
+until player 2's animation was computed (live-opponent-animation group 3).

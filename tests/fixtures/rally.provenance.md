@@ -23,7 +23,7 @@ The opponent's plan at row 0, read from the seed: at `$6dac` the steps
 `$e30a (60,54)` and `$e2b2`, the cursor `$6dfc` = `$6dac`, the watched disc
 `$6e00` = `$6e3e` (slot 0). The latch (`$e244`, priority 12) is in the trace.
 
-## What is gated, and where it stops
+## What is gated (history first)
 
 | run | ticks | stops at |
 | --- | --- | --- |
@@ -32,6 +32,10 @@ The opponent's plan at row 0, read from the seed: at `$6dac` the steps
 
 Bonuses are not modelled, so no replay gets past row 37 for now; the other rows
 are there for when they are.
+
+**Superseded.** Bonuses are simulated since bonus-system 2 and 3:
+`RALLY_COMPUTED_MIN_AGREE` and `RALLY_DRAWS_MIN_AGREE` are 239, the whole
+recording, generator compared. The table above is history.
 
 ## The same run without the tile flags (not committed)
 

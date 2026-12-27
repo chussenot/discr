@@ -126,8 +126,13 @@ Notes on individual rows:
   are not modelled (see the waivers below), so a trace comparison stops here
   the first time the ST changes state -- golden frame 11, `0 -> 20`,
   **discr-75o**.
-* `players[0].grid_cell` -- `8 + column(world_x) + (4 if world_y > 14)`,
-  column from the 145-byte table at `$7bfe`; observed 9..16.
+* `players[n].grid_cell` -- `8 + column(world_x) + (4 if world_y > 14)` for
+  player 1, `(4 if world_y <= $3a)` for player 2, column from the 145-byte
+  table at `$7bfe`; observed 9..16. **Written by the floor check alone**
+  (`$10f32` for player 1, `$c788` for player 2), once per main-loop iteration,
+  after the passes. The movement handlers read the value the last check left;
+  they do not store it (code: `player.rs` `floor_check`;
+  `tests/fixtures/window_holds37.ndjson`).
 * `discs[n].dir_kind` -- the **sign** is the travel direction, flipped by
   `neg.w ($000a,a5)` at `$a606`, not by a comparison; the **magnitude** is the
   kind of disc. Observed `+1`, `-1`, `-3`. This is not a boolean live flag.
@@ -215,6 +220,32 @@ one pass later, so it is state. No trace records it: a replay that rebuilds a
 player each frame must keep it. It is zero at the start of a match.
 `crates/disc-core/tests/shield.rs` covers it through the discs it turns.
 
+## State with no trace column
+
+Other `GameState` fields that no row above compares. They are state (or, for
+`effects`, pictures only), so a replay that rebuilds the state has to carry
+them.
+
+| field | ST address | what it is |
+| --- | --- | --- |
+| `collapse`, `collapse_far` | `$779e`.., `$775e`.. | the four collapse slots of each bank (`tile::Collapse`) |
+| `loop_frames` | `-$6ab6` | frames the running loop iteration has lasted; sets the next one's pass count |
+| `rng` | `$6c5d` | compared as `rng_6c5d` under `--computed-opponent` only |
+| `opponent` | `$6da0`-`$6e00`, `$6d2b` bit 7 | player 2's policy, `None` when the caller drives player 2 |
+| `bonus.tile`, `bonus.grown` | `$6e16`, `$6e20` | removal draws of the tile; how far the object has appeared |
+| `bonus.held[0]` | `$6d1c`-`$6d20` | player 1's held power; no column (`disc_core::powers`, `bonus_probes.ndjson`) |
+| `bonus.no_placement` | -- | not the original's: a replay that cannot know `$6c5d` places nothing |
+| `players[n].threw_left` | `$6ca8`, `$6d28` | the last side; walking and throwing write it |
+| `players[n].diag_step` | `$6cd4`, `$6d54` | see above |
+| `players[n].pending_state`, `anim_base`, `anim_hold`, `anim_cell`, `anim_shown` | `$6caa`, `$6cda`, `$6ce2`, `$6ce4` | the animation engine; only `anim_cursor` is compared |
+| `effects` | `disc+$1a`, `$6e18`, the wall-mark and flash slots | `disc_core::effects`: disc trails and size depth, wall marks, near-wall flashes, the barrier's draw cursor, and each player's draw hook and counter (`$6cce`/`$6cd2`, `$6d4e`/`$6d52`; `bodies`). Nothing in the simulation reads it and `tracecheck` has no column; `tests/fixtures/{effect_frames,effect_runs,body_runs}.ndjson` check it (oracle only) |
+| `in_setup_frame` | -- | the next tick is the first iteration, run in set-up's own frame: it counts no VBL (`new_match` sets it) |
+| `updates` | -- | retired (see its doc comment) |
+
+`disc_core::career::Career` (the series and progression state, `$6c84`-`$6c9e`,
+the ratings) is not part of `GameState`; `tests/fixtures/modes.ndjson` and
+`series.ndjson` check it.
+
 ## Match record
 
 `GameState::new_match` sets these (`disc_core::match_setup`). The clock and
@@ -230,6 +261,7 @@ probes (`tests/fixtures/match_{setup,end}.ndjson`,
 | `match_record.in_match` | `bool` | `$6c4a` (the trace keeps it set through the 20-VBL wipe) |
 | `match_record.paused` | `bool` | `$6c57`, an input (`GameState::set_paused`) |
 | `match_record.abandoning` | `bool` | `$6c56` = 1, an input (`GameState::abandon`) |
+| `match_record.clock_held` | `bool` | the pause cleared `$6c80` (`$9738`) and owes it back (`$9742`) |
 | `match_record.result` | `Option<Outcome>` | `$949a` reads `$6cad`; escape sets `$6c5a` |
 
 ## Waived and excluded
@@ -252,8 +284,11 @@ probes (`tests/fixtures/match_{setup,end}.ndjson`,
 | -- (tile trailing long) | -- | `tile+$04` | excluded:always-zero |
 | -- (sound, palette, screen base) | -- | `$6c5b`, `$6c5c`, `$6aac`, `$6ab0` | excluded:io |
 
-16 waived or excluded rows: 11 waived against a filed unknown, 5 excluded by
-scope. **Three waived rows came off in discr-rxx.1 (Part 12)**:
+15 waived or excluded rows: 10 waived against a filed unknown, 5 excluded by
+scope (`tracecheck`'s header prints the same: 42 compared, 10 waived, 5
+excluded). Some waiver texts below are older than the code: the bonus effects
+are modelled since (`disc_core::powers`) and so are most player states; the
+rows stay because the tool counts them. **Three waived rows came off in discr-rxx.1 (Part 12)**:
 `players[n].anim_cursor`/`hit_box`/`x_delta`, the generic `discr-75o` rows
 that used to cover both players uniformly. Both players' copies are compared now
 (above); player 2's sit in the `players[1].*` waiver that only
@@ -272,7 +307,7 @@ one row moved from `excluded:rendering` to `waived:discr-75o`, because
 rendering detail. What changed is not how many unknowns there are but where
 they sit: six of them used to stand between the disc model and the fixture,
 and now one does.
-`reports/part10-report.md` has the before-and-after gate numbers. With the 29
+`reports/part10-report.md` has the before-and-after gate numbers. With the 42
 compared rows above, that is the whole table, and
 `tracecheck`'s header prints these three numbers so a drift between tool and
 file is visible on every run.
@@ -382,7 +417,8 @@ Why each waiver or exclusion:
   multiplier and not a difficulty rank -- `$824c` clears it on a VBL countdown.
   It is the active bonus code, 1..5, with its payload and duration in the table
   at `$9aa2`. Placing, claiming, holding and running out are modelled
-  (`disc_core::bonus`); what the five powers do is not yet.
+  (`disc_core::bonus`); what the five powers do
+  is modelled too (`disc_core::powers`).
 * **The far wall's grid is COMPARED as of Part 12, discr-ovl.3.** `$9f5e` is
   `$a24c` with `$7596` substituted for `$7616` (and `$6d1c` for `$6d9a`), so
   the second bank is the same code, not a second mechanism: `disc-core`

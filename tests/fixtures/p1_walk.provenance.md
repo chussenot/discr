@@ -110,3 +110,15 @@ anticipation cascade (`$112f4`) and, more to the point, by discovering that the
 disc's owner byte moves in this trace and had to be fed. This fixture is now
 clean, and it is the trace that proved three separate wrong models the two
 older fixtures agreed with.
+
+## Current state (2026-12-27)
+
+`P1_WALK_MIN_AGREE` is 274, the whole recording; the lower numbers above are
+history. Own pacing (`tracecheck --own-pacing`, not gated on this file) stops
+after 191 ticks.
+
+**Seed not available (bd discr-1e1.8).** The seed named above (`seeds/diff.seed`,
+sha256 `4dee3489...`) is not on disk any more, and `seeds/MANIFEST.md` cannot
+rebuild it (a new capture does not give the same bytes). The committed
+recording is used as it is; the command above does not reproduce it byte for
+byte.

@@ -15,39 +15,65 @@ Read `reports/` before the code: `exploration-report.md` (what the game does),
 the field-by-field contract between `disc-core` and a trace, and
 `KNOWN_ISSUES.md` is the standing list of things that bite.
 
-## The two gates
+## Status (2026-12-27)
 
-    mise run oracle-check    # oracle vs Hatari, differential
-    mise run core-check      # fmt + clippy + tests + four tracecheck runs
-    cargo run --release      # a bare tracecheck over the golden fixture
+### How it is checked
 
-Both are green today, and **all four of `core-check`'s runs are clean**:
+    mise run core-check      # fmt + clippy -D warnings + tests + 79 tracecheck runs over 65 recordings
+    mise run app-check       # clippy + tests of disc-app, the front end
+    mise run oracle-check    # disc-oracle vs Hatari, differential (needs Hatari and the seeds)
 
-| run | result |
-|---|---|
-| `golden --skip-waived` | 99 of 99 ticks, no divergence |
-| `tile_damage --skip-waived` | 214 of 214 |
-| `golden`, nothing waived at all | 99 of 99, both players |
-| `tile_damage`, nothing waived | 214 of 214, both players |
-| `p1_walk`, nothing waived | 274 of 274 — clean since Part 11j |
+`core-check` compares `disc-core` with recordings of the original, field by
+field (`docs/state-schema.md`). Each run gates a measured number of agreeing
+ticks (`--min-agree`, the `*_MIN_AGREE` values in `mise.toml`): a number may
+grow, never shrink. Most runs reproduce their whole recording, among them a
+whole idle match with the opponent and the random generator computed (928
+ticks, `match_idle.ndjson`). Four stop early, at a known place:
 
-They still gate on a **measured prefix** via `--min-agree` rather than on zero
-divergence, because that is what catches a regression: a clean run can only get
-shorter, and the number says by how much. `reports/part10-report.md` has the
-history of every one of those numbers; `reports/core-report.md` is the older
-account and says at the top what Part 10 superseded.
+| run | ticks | why it stops |
+|---|---|---|
+| `match_idle`, own pacing | 282 | the original's loop runs out of CPU time; no cost model |
+| `handover` | 269 | a bonus tile is placed; a fed replay cannot roll it |
+| `farbank` | 281 | the same |
+| `bonus_code1`, computed | 100 | player 2's held-power frame count at row 101; its seed is lost |
 
-Clean does not mean finished. `disc-core` reproduces everything these two traces
-do — 313 ticks of it — and four ST fields are still fed each tick: the disc's
-owner byte and three per-player constants, plus `updates`, the main-loop
-pass count Part 11f added (the game update lives in the main loop at `$96ba`,
-not the VBL, so a sampled frame contains 0, 1 or 2 passes); the run's own
-header names them.
-`docs/state-schema.md` has the seventeen waived rows and the beads that own them.
+Most recordings come from `disc-oracle`, the original code run headless, not
+from Hatari. Which ones were also compared with Hatari is stated in each
+`tests/fixtures/*.provenance.md`.
 
-`oracle-check` is prefix-gated for a different and permanent reason: the oracle
-and Hatari agree byte-for-byte for a bounded window, and
-`reports/oracle-report.md` says why.
+A replay still feeds a few values that nothing computes: the joystick bytes, the
+recorded loop timing, `player+$12`, `+$6e`, `+$70` and the disc's owner byte
+(`tracecheck` prints the list).
+
+### What is implemented
+
+* **Simulation** (`disc-core`, integer only): match setup, both players' move
+  sets (walking, depth moves, throws, catches, shields, jumps, stumbles, falls),
+  disc flight, tiles and collapses, the computer opponent, the random generator,
+  bonuses, held powers and the mid-court barrier, score, clock, pause, abandon,
+  the end of a match, and the progression of the game types (training,
+  challenge, tournament, championship, two players).
+* **Assets** (`disc-assets`): the disk directory, Ice! depacking and the program
+  segments, checked by hash (`crates/disc-assets/tests`).
+* **Front end** (`disc-app`): the court, tiles, fighters, discs, wall marks,
+  bonus icons, barrier and status display drawn from the game's own data,
+  compared with recorded frames of the original (`tests/fixtures/*frames*`); the
+  original's samples, started where the simulation reports a sound; the opening
+  (logo, then title) decoded from the disk image's animations, silent.
+
+### What is not
+
+* The original's credit cards, menu, selection and result screens (the menus
+  are text), and the opening music (measured, not played; an owner decision). See
+  `openspec/changes/match-hud-and-screens` and `original-audio`.
+* Training's target mark is not drawn (bead `discr-1e1.3.2.11`).
+* Nobody has looked at the running window or listened to it (the build machine
+  has no display or sound device; `discr-1e1.3.1.7`).
+* Frame-exact slowdown under load, and gamepads.
+
+`KNOWN_ISSUES.md` lists what is open. `reports/` holds the older accounts
+(`exploration-report.md`, `oracle-report.md`, `core-report.md`,
+`part10-report.md`) and `reports/plan-2026-12.md` the current plan.
 
 ## What you need installed
 
@@ -127,14 +153,14 @@ uses is read at startup from the tracked disk image, `assets/disch/DSC`, through
 `crates/disc-assets`. `DISCR_DSC=<path>` names another copy. If the image is
 missing or does not parse, the game prints the path it tried and exits. The
 picture is the ST's 320x200 with its backdrop and palette, enlarged by a whole
-factor. Floors and the far wall are the original's; discs and the players'
-positions are still placeholders.
+factor.
 
 A match is the simulation's from setup to result, and what follows it is the
 original's progression. The menus offer the original's choices as text: one
 player, one of eight characters, then training (three stages), a challenge
 against any of the fifteen opponents, a tournament of four or the championship
-of fifteen. Clock, scores and result are plain text.
+of fifteen. The clock and scores are the original's status display; the result
+is plain text.
 `disc-app --dump-frame <file.ppm> [ticks]` writes one frame to a file without
 opening a window.
 `mise run app-check` lints and tests it.

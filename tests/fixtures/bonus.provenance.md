@@ -173,3 +173,15 @@ Without `--skip-waived`: **22 ticks** -- player 2's AI enters one of the 28
 states at `$c6ec` this crate has no handler for (`discr-b6x`), same
 pre-existing limitation `golden.ndjson`/`tile_damage.ndjson` waive around.
 Not new, not caused by anything in this fixture.
+
+## Current state (2026-12-27)
+
+The gap described above is closed: with the claim simulated (bonus-system 3),
+`BONUS_MIN_AGREE` and `BONUS_FULL_MIN_AGREE` are 151, the whole recording,
+with and without `--skip-waived`.
+
+**Seed not available (bd discr-1e1.8).** The seed named above (`tmp/bonus_diff.seed`,
+sha256 `723ffb52...`) is not on disk any more, and `seeds/MANIFEST.md` cannot
+rebuild it (a new capture does not give the same bytes). The committed
+recording is used as it is; the command above does not reproduce it byte for
+byte.

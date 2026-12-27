@@ -219,10 +219,9 @@ MATCH_SCORE_FULL_MIN_AGREE = "232"
 #
 # 1100 frames, scripted (a rally, not idle -- code 1 needs ~130 gate-fires
 # for reasonable odds, which this project's own challenge rounds do not
-# stay live long enough to give while idle). Informational numbers only,
-# NOT wired into core-check's fixed ten-invocation gate list -- this
-# fixture's job is crates/disc-core/src/ai.rs's rng_verify test and
-# tile.rs's tile_bonus_code1 test, both of which DO gate `cargo test`.
+# stay live long enough to give while idle). It also serves
+# crates/disc-core/src/ai.rs's rng_verify test and tile.rs's
+# tile_bonus_code1 test, and is gated below at the numbers that follow.
 #
 # With player 2 fed the roll cannot be made (no draws of the opponent's from
 # $6c5d), so both runs stop at the tile placed on frame 47.
@@ -330,7 +329,7 @@ depends = ["oracle"]
 run = "./scripts/oracle_check.sh"
 
 [tasks.core-check]
-description = "The phase gate: fmt + clippy + tests + eleven tracecheck runs over seven fixtures"
+description = "The phase gate: fmt + clippy + tests + every tracecheck run listed below, each at its measured --min-agree"
 run = [
   "cargo fmt --check",
   "cargo clippy --all-targets -- -D warnings",

@@ -83,3 +83,11 @@ emitter's argument list in Part 10g but missing from its format string, so
 neither reached the JSON until now -- which is why they read as 0 and 0 and
 `disc-core` could not tell "no discs out" from "at the cap". Fixed, and
 `x_delta` (`player+$1a`) added alongside.
+
+## Seed status (2026-12-27)
+
+**Seed not available (bd discr-1e1.8).** The seed named above (`seeds/diff.seed`,
+sha256 `4dee3489...`) is not on disk any more, and `seeds/MANIFEST.md` cannot
+rebuild it (a new capture does not give the same bytes). The committed
+recording is used as it is; the command above does not reproduce it byte for
+byte.

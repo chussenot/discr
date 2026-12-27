@@ -1707,6 +1707,12 @@ caught.** Not a `world_z` phase, not an anomaly, and nothing to do with the
 `$4f` bound. `disc-core` models all four writers and `discs[n].active` is a
 compared row.
 
+**Once per loop iteration, not once per pass** (round-rules 4): `$012582`
+runs in the render pass, so an iteration with two passes counts a retired slot
+down once. The simulation counted per pass until the pause and escape recording
+(`match_keys.ndjson`) showed it; `handover` then went from 222 to 269 agreeing
+ticks.
+
 The countdown living in `$012582` -- the render routine, which draws a live disc
 and counts down a retired one -- is why nine phases of reading `$a4ea` never
 found it.
@@ -2152,6 +2158,11 @@ have produced the same number and hidden the reason.
 
 ## Player 2's walk probe is not the obvious expression (Part 11c)
 
+*Superseded:* each player's probe reads that player's own bank. The failed
+attempt below changed the bank without the own-cell shortcut (`$f630` /
+`$b010`); see the end of Part 11d. Test:
+`walk_probe_reads_each_player_own_bank_and_threshold` (`player.rs`).
+
 Player 1's walk probes 24 units ahead and reads `$7616` --
 `$f60e sub.w #$0018,d0` then `$f63e tst.w ($00,a1,d0.w)` with `a1 = $7616`. It is
 verified over three fixtures.
@@ -2194,9 +2205,19 @@ $f658  subq.w #3,$6ca2             ; unconditional once the direction matches
 $f65c  ... a SECOND lookup, on the new x
 ```
 
-So the probe sets `d2` and the step happens anyway. What reads `d2` is further
-down the handler and is not decoded -- plausibly the fall-through-a-hole path,
-given the second lookup at `$f65c` runs on the *new* position.
+So the probe sets `d2` and the step happens anyway.
+
+**What consumes `d2`: the cursor store** (`$f78e` and `$f9a4` for player 1,
+`$b170` and `$b386` for player 2). With `d2` set the handler returns without
+storing the advanced animation cursor, after the hold was reloaded, so the walk
+keeps showing its current cell. It is not a gate on the step, and the second
+lookup at `$f65c`, on the new position, is the gap jump / stumble test (see
+"Gap jumps and stumbles"). Measured: `p1_walk.ndjson` frames 131-135 (x 122 to
+134, cursor stays `$4350`) and `bonus.ndjson` frames 141-145, both once
+x + 24 > 152; the whole cause of player 2's recorded drift
+(`live-opponent-animation` design, findings of group 1). **ST bug**, kept: a
+hold that expires on a walk's last cell reloads the count from past the
+terminator (0), which wraps to `$ffff`.
 
 **Both committed fixtures agreed with the wrong model for eleven parts**, because
 in neither does a walking player ever probe a destroyed cell. `p1_walk` frame 100
@@ -2216,7 +2237,9 @@ gate took that fixture from 143 ticks to 191.
 The far-row test's **polarity is inverted** between the two, and both add 4 at
 the depths the fixtures use -- 18 and 54 -- so the difference is invisible in the
 data and would only bite a player at an unusual depth. `crate::player::walk_probe`
-is that function, exposed and unit-tested; nothing calls it.
+is that function; the walk calls it for the cursor store above. (This used to
+say nothing calls it.) Cell 16 is a real entry (see "The far bank collapses in
+its own pool").
 
 Two things that went wrong on the way here, both worth keeping:
 
@@ -3053,13 +3076,13 @@ inside one idle run.
 **The trigger and the code roll**, `$9d0c`-`$9d88`:
 
 ```
-$9d0c  cmp.b  #1,$6ca0        ; a special/test path when $6ca0==1, unexercised
-                              ; by anything committed here
+$9d0c  cmp.b  #1,$6ca0        ; training: go to $9d8a, the target mark (see
+                              ; "Training" at the end of this file)
 $9d16  subq.w #1,$6e3c        ; $6e3c: reloaded to $14=20 every time it fires --
 $9d1e  move.w #$14,$6e3c      ; a bonus is only ever ROLLED once every 20 ticks
 $9d24  move.b $6c5d,D0 / add.b $6ab5,D0 / move.b D0,$6c5d   ; PRNG advance
 $9d30  and.b  #$7f,D0         ; D0 &= 0x7f
-$9d34  blt.w  $9ab6           ; D0<4    (4/128)  -> no bonus
+$9d34  blt.w  $9ab6           ; D0<4    (4/128)  -> the BARRIER (see note)
 $9d42  move.w #2,$6e3a        ; 4<=D0<8 (4/128)  -> code 2
 $9d52  move.w #1,$6e3a        ; 8<=D0<$a(2/128)  -> code 1
 $9d62  move.w #4,$6e3a        ; $a<=D0<$c(2/128) -> code 4 (shield)
@@ -3068,7 +3091,10 @@ $9d7e  move.w #3,$6e3a        ; D0==$e  (1/128)  -> code 3
 $9d88  rts                    ; D0 15..127 (113/128) -> no bonus
 ```
 
-Every successful roll branches to `$9aea`, which picks WHERE:
+**Retraction.** `D0 < 4` was first read as "no bonus"; `$9ab6` spawns the
+mid-court barrier ("Bonus roll and the mid-court barrier" below).
+
+Every successful tile roll branches to `$9aea`, which picks WHERE:
 
 ```
 $9aea  clr.l $6e32 / st.b $6e16          ; bonus-icon render state armed
@@ -3278,10 +3304,9 @@ against that fixture's own recorded columns, not a passing tracecheck run
 past frame 339 -- documented in `round.rs`'s own module docs rather than
 claimed as tracecheck-verified.
 
-Not modelled: the `$6ca0.b != 1` training gate on both transfers (see below --
-`$6ca0` turned out to be the game-mode byte), so this crate over-transfers in
-training; no fixture on hand is a training-mode capture with a live wall
-crossing to measure it against.
+*Superseded:* the `$6ca0.b != 1` training gate on both transfers is modelled
+(`disc.rs`, `$a5e2` / `$a624`; round-rules) and training is compared over whole
+stages (`training_stage*.ndjson`). When this was written it was not.
 
 ### Where `$aa50` sits: the round-start init chain
 
@@ -3316,6 +3341,9 @@ already models from the trace side); `$96ba`-`$96cc` is the already-known
 main update (`$a4ea` disc loop, `$10eac` player dispatch); `$97d0 cmpi.b
 #1,$6c56; bne.w $9698` loops back for another frame unless `$6c56 == 1`
 (unidentified, not chased).
+
+*Read since as:* `$6c83` counts finished end sequences (the loser's, then the
+winner's), not deaths; a match is one bout ("Match setup, clock and end").
 
 `$6c83` is a GLOBAL counter -- not per player -- bumped +1 by each player's
 own state-23 terminal handler: `$10abe` for player 1 (this file's own state-23
@@ -3540,6 +3568,10 @@ comparisons) is untouched.
 
 ### Player 2 stays fed, and why that is a state-machine gap, not a format one
 
+*Superseded (live-opponent-animation group 3):* player 2's animation is
+computed and compared, and the snapshot wrapper below is gone ("Player 2's
+animation is computed, not fed"). The text is the history.
+
 Player 2's copies of all three fields stay fed. Two independent facts, not
 one waiver of convenience:
 
@@ -3581,6 +3613,9 @@ Full format spec, per-fixture numbers and the feed-retirement patch:
 `reports/part12-anim.md`.
 
 ## Player 2's own animation tables, and why its feed stays (Part 12, discr-rxx.2)
+
+*Superseded:* the feed is gone ("Player 2's animation is computed, not fed").
+The missing mechanic was the walk's `d2` cursor hold (Part 11d).
 
 The direct sequel: catalogue every sequence player 2's own state handlers
 enter, reconstruct its three fields the same way, and retire its feed too --
@@ -3795,8 +3830,8 @@ Full account: `reports/part15-ai.md`. In short:
   `$9eca` restores).
 * Floor hp for cell `c` is bank index `1 + c`.
 * The wall transfer flips the disc's owner byte: `$a5ea` sets it, `$a62c`
-  clears it. Both are skipped in training (`$6ca0 == 1`), which is still not
-  modelled.
+  clears it. Both are skipped in training (`$6ca0 == 1`; modelled since
+  round-rules).
 
 **Retracted from Part 12 (AI):** the y arrival window `[ty-2, ty+2]` (it is
 `[ty-2, ty]`); row 17's threshold of 90 (it is 100); the claim that the region
@@ -3850,8 +3885,11 @@ the AI runs, and draws, during the entrance.
 The skip is itself skipped under bonus code 3, which does damage a 7
 (`tests/fixtures/match_tiles.ndjson`).
 
-**Not modelled.** In training `$9a52` also gives both sides bonus code 4 with
-a count of 5000 (code-read), the code `$11178` tests before taking energy off.
+**Modelled.** In training `$9a52` gives both sides bonus code 4 with a count
+of 5000 (measured: `training_stage*.ndjson`), the code `$11178` tests before
+taking energy off. `$81dc` counts it down only while the clock runs and not
+after time-up, so hits score but take no energy; a claimed mark gives no code,
+so it keeps the protection, and a fall still ends a stage. See "Training".
 
 ## The far bank collapses in its own pool (falling-and-floor-loss 2)
 
@@ -3893,8 +3931,8 @@ fire branch is taken on "fire (+availability)": with the counters equal and
 DOWN clear, `$fb90` clears the fire bit and movement continues.
 
 A destination cell with no floor steps the player back into 24, or sends them to
-29 or 30 (`$fcdc`-`$fe2e`, `$ffa0`-`$100f8`). Read, not measured, not
-implemented.
+29 or 30 (`$fcdc`-`$fe2e`, `$ffa0`-`$100f8`). Since measured and implemented:
+"Movement in depth: what stops it" below.
 
 ## Falling and the end sequences (falling-and-floor-loss 3)
 
@@ -3970,7 +4008,8 @@ walk:
   first cell gets 8 cells of 3 (72 units), any other 6 (54).
 
 A step past X 8 or 152 clamps and enters the same stumble (`$f6ee`, `$f902`);
-`$aae8` there is drawing and is not modelled.
+`$aae8` there makes the side wall's impact mark, a picture only, kept in
+`GameState::effects` (`disc_core::effects`).
 
 When the stumble's sequence runs out, the direction bit still set (`btst`) and
 X not 8 / 152 move the player 2 units over the edge into state 31, with its own
@@ -3996,10 +4035,12 @@ In a two-player match (`$6da0 = 0`) player 2 reads `$6c59`, not `$6da1`.
   every third VBL (`$6c52`) each gun moves one level towards the table at
   `($6c4e)`, or towards 0. Recorded in `tests/fixtures/palette_fade.ndjson`.
   Nothing cycles the palette during play.
-* **Not reproduced.** Depacking `DECOR00.DAT` with `disc-assets` differs from
-  what the original loads in 14572 bytes, the colours excepted. This corrects
-  the reading that `$156fc` after the token loop (`$3b4`) is the final file
-  (`reports/part13-codec.md`): the loader does more to that one.
+* **Retracted (discr-1e1.3.1.9):** that the loader does more to
+  `DECOR00.DAT` (14572 bytes differed). Its container asks for the depacker's
+  own bit-plane pass (`$344`); both depackers took the preceding literal flag
+  for that bit. After a match fills the output the game still reads an empty
+  literal run's flag before leaving at `$3b4`
+  (`offline-asset-pipeline` design, findings of group 1).
 
 
 ## The states only the opponent reaches (live-opponent-animation 2)
@@ -4035,8 +4076,10 @@ strike (`match_p2.ndjson` frame 474).
 Intercept and state 19 poses that do not commit end in state 0 through the
 shared tail's end (`$ac78`).
 
-Not seen in any recording: states 24, 25, 28, 29, 30. Seen only by the random
-search and not implemented for player 2: 13, 14, 21, 22.
+Not seen in the `match_p2*` recordings: states 24, 25, 28, 29, 30; 13, 14, 21
+and 22 only by random search. Since then 13, 14, 21, 22, 24, 25, 29 and 30 are
+implemented for both players from their own recordings ("Gap jumps and
+stumbles", "Movement in depth"); 28 is still unread.
 
 ## The screens outside a match (match-hud-and-screens 3)
 
@@ -4165,6 +4208,14 @@ Versus, result and victory wait for fire (either joystick), with no time limit.
 * Two players: the result screen comes once a player leads by two wins: 2-0,
   or after 1-1 at 3-1.
 
+`$11782` is reached 20 VBLs after `$97ea` (the wipe, `$97ee`-`$980e`) with
+`$6c5d` unchanged: frames 906 and 926 of the idle match, `$6c5d` = `$3e` at
+both, `$6ab4` `$1fa9` then `$1fbd` (oracle `--probe`; game-modes design,
+findings of group 3). So a draw made there uses the generator the match left
+and the exit's frame counter plus 20. `$11744`'s draw cannot hang: it rereads
+`$6ab5` each turn and the VBL advances it (code-read; this retracts "never
+ends if `$6ab5` is 0").
+
 **Points** (the record's `+8`; ranks below). Measured, all by time-up: a win in
 CHALLENGE over a stronger opponent added 1/8 of the opponent's points
 (1024 -> +128, twice); tournament wins added 8, 16, 32, 45 and then a bonus of
@@ -4274,3 +4325,305 @@ letters from index 10).
   (opponent 15 first), the training opponent `LORI` at `$67f2` (`$116ca`).
 * Retracted (match-hud-and-screens design, first table): right meter at x 240,
   player 1's bonus at x 64. They are at 248 and 72.
+
+## Player 1's throws, catches and shields (player-one-offense 2-6)
+
+Oracle only; not compared with Hatari. Fixtures `p1_throw`, `p1_run`,
+`p1_catch`, `shield_stance`, `shield_deflect` (the two shield ones from poked
+seeds); tests `crates/disc-core/tests/{p1_throw,shield}.rs`. Details:
+`openspec/changes/player-one-offense/design.md`.
+
+**Standing throw** (states 15 / 16, `$f34e` / `$f3b2`). Steps 4 units, releases
+on the fifth cell (16 frames after entry) and reads the stick at the release,
+not at the press. The disc starts one row beyond the thrower (player 2's one
+row nearer), kind +1, damage 1, `vel_x` 1 with the stick sideways, `vel_y` -5
+with up. The single sideways step belongs to kind +1 for player 1 and -1 for
+player 2. With no direction the last throw's side picks the probe. Releases:
+state 15 at cursor `$2bee` (x - 9), 16 at `$2bc6` (x + 3). `$a894` takes a free
+slot, owner `$ff`, `$6d0a` + 1.
+
+**Running throw** (states 3 / 4, `$2d16` / `$2cdc`): fire in a walk with room
+38 units ahead. One unit of slide a pass, a lunge of 10 on the fifth cell that
+also ends the slide, release on the eighth cell (cursor `$2d40`, x - 11;
+`$2d06`, x + 4) with the stick as it then is; `vel_x` 2 each way, `vel_y` -5
+with up. With no room it is a standing throw: 15 after a left walk, 16 after a
+right one. `$f306` is also reached from states 5 and 6 (code-read).
+
+**Catches** (`$1100c`-`$1102c`), own disc only: state 18 `[x - 26, x]`, 19
+`[x, x + 26]`, 27 `[x - 16, x + 16]`; the slot retires and the count drops on
+the same row. A miss in 18 or 19 loads `$2c1a` or `$2c46` and state 17. A disc
+on the right selects state 19 (hook `$a7cc`, `$2c2a`, `$1145c`; player 2:
+`$cc98`, `$a88a`, `$463e`). An own disc that hits player 1 knocks them down and
+takes no energy (`$1116e`). (A group 2 note that a returning disc takes
+player 1's energy in `disc-core` was retracted: it never did; the catch was
+what was missing.)
+
+**Shield stances** (states 8 / 9 / 10, `$f4d4`; fire + down). Both players run
+the same machine with the same frame blocks. Player 1's side stances and turns
+to them need floor 13 units to that side and X inside (28, 132); player 2's
+need nothing. A held stance compares the whole joystick byte; any other value,
+fire alone included, drops it through state 17. A disc passing outside the box
+starts a swing within 10 in depth, high from disc height 80. **ST bug**, kept:
+the box words `+$24`..`+$28` are written by the stance's handler, which runs
+after the disc loop, so the first pass in a stance tests the previous box (or
+zeroes): `Player::shield_box`.
+
+**Deflection** (`$11030`-`$110a8`; player 2 `$c87e`). Box
+`[X + low - 8, X + high + 4]`, no height test; up, left and right add 0, -2, +2
+to `vel_x`. A disc outside it strikes the body as usual. Own discs turn too;
+only the other player's changes owner and moves the four ledgers. The defender
+goes back 2 rows, stopping at row 2 (player 1) or `$45`. In training player 1
+does not take the disc (`$110b0`), and in the third stage (`$6c9e` = 2) the
+return scores player 1 a point (`$110ce`-`$110d6`). `disc::reflect` was not
+this mechanism and is gone.
+
+## The opponents' hit boxes are copied from player 1's (live-opponent-animation)
+
+`$cd54` and `$ce3c` are two copies of one loop inside `$ccba`, player 2's match
+setup (`$9672`, once per match). Opponents 1-15 reach `$cd54`; 16-18 branch at
+`$ccd2` to `$ce3c`. Each copies `+$0C..+$13` (the hit box) of 219 frame blocks,
+`$161e`.. over `$3032`.. (step `$16`; player 2's block is player 1's plus
+`$1a14`).
+
+Measured (oracle, `--call 0xccba` on `match_challenge.seed` with those bytes
+zeroed, `$6c60` 15-18): every block comes back with player 1's box. No write in
+the 1388 frames of `match_p2.script`. `disc-core` assumes the copy happened, as
+the original does for every opponent: all 253 cells of its 46 player 2
+sequences carry the box in the seed's RAM. The boxes in
+`disc_assets::resident_image()` are the file's, so a consumer of boxes from it
+must apply the copy (`offline-asset-pipeline` design, findings of group 2).
+
+## Clock, pause, abandon and the end (round-rules 3 and 4)
+
+Oracle only; `match_timeup_{p1,p2,tie,training}.ndjson`, `match_keys.ndjson`,
+`match_hits.ndjson` (`crates/disc-core/src/round.rs`).
+
+* **Order in a frame.** The clock runs in the VBL handler. The pause and the end
+  test (`$9732`-`$97e2`) close a loop iteration, after a VBL wait, so they see
+  that frame's clock and precede the next iteration's passes. `disc-core` runs
+  them at the head of an iteration, and on the first frame after a pass that
+  earned an exit (an exit starts no iteration).
+* **Pause** holds the loop at the end of an iteration: the VBL handler of the
+  frame the key is seen in still counts, and after release the clock counts
+  from the next frame.
+* **Time-up frame.** `$81f8` skips `$8230` on the frame time-up is reported, so
+  timed powers lose one frame there.
+* **Winner.** `$949a` names player 1 if `$6cad` is set, else player 2 (both
+  flagged: player 1).
+* **Retired disc slots** count down once per loop iteration (see `$012582`
+  above).
+* **Energy exactly 0** does not mark a fighter down (`$111c4 bpl`). A down
+  fighter enters state 23 from the idle handler (`$f11c` / `$f1a0`), which sets
+  the other's won flag.
+* **A racket return** scores for player 1 in training's third stage
+  (`$110d6`).
+* **Not modelled:** the 20-VBL wipe before `$6c4a` clears, escape's clear of
+  the mode byte. (The time-up cue, listed here by round-rules 4, is reported
+  since original-audio 4.)
+
+## Bonus roll and the mid-court barrier (bonus-system 1, 6)
+
+**Retraction.** Part 12 read `$9d34 blt.w $9ab6` as "D0<4 (4/128) -> no bonus":
+`$9ab6` spawns the barrier. Of 128 values 4 give the barrier, 4 fast throw, 2
+double damage, 2 shield, 2 long reach, 1 tile breaker and 113 nothing.
+
+* **Roll.** `$6c5d += $6ab5; & $7f`; a tile or barrier adds `$6ab5` again, and
+  that byte `& 7` is the cell, or `& $70` the barrier's x. The countdown `$6e3c`
+  reloads to 20 and runs only while neither object is out or being removed.
+* **Lifetime**, in gate calls with the rolling one as call 1: life `$6e38`
+  reaches 0 at call 251, the marks clear at 252, `$6e16` / `$6e17` become 2 at
+  259; two removal draws take them to 0. No early re-mint: every later roll came
+  after the previous one was withdrawn (`$9cdc`), 24 runs of 6000 frames. The
+  107-frame gap of `reports/part12-z8m.md` is unexplained (its trace was not
+  kept).
+* **Barrier** (`$9ab6`-`$9ae8`): `$6e17` = `$ff`, x `$6e36`, life 250 gate
+  calls, appearing dither `$6e20` = `$ee6`, pictures `$6e18` = `$4f94`.
+* **Deflection** (`$9b3e`, after each disc's hit tests, `$a65a`): a disc
+  crossing depth 40 at height 70 or more, from 8 left to 16 right of x, ends one
+  deeper than it came, at depth speed 1 back the way it came; `$6e38` = 0. It
+  still turns discs while it retracts. It also starts a sound (`$6c5b`,
+  priority 1; sites `$9baa` / `$9c1c`, once read as "bonus mark hit").
+* **Drawing** (`$12438`): 8 pictures of 32 x 38 (4 planes and a mask) from
+  `BONUS01.DAT`, listed at `$4f94`, projected at depth 40. The bonus **icon** is
+  not in that file; it is in `DALLES01.DAT` (`docs/loriciel-formats.md`).
+
+Evidence: `bonus_probes.ndjson` (`barrier_test`, `lifetime`),
+`barrier_window.ndjson`, `barrier_match.ndjson` (oracle);
+`bonus_hatari.ndjson` (Hatari). `disc_core::Bonus::deflect`.
+
+## Claiming a tile, and what the powers do (bonus-system 2-5)
+
+Oracle only unless said; `bonus_probes.ndjson`, `double_damage.ndjson`,
+`power_{breaker,shield,reach}.ndjson` (`disc_core::{bonus, powers}`).
+
+* (uses, frames) per code 1..5 (`$9aa2`): (5,0), (0,500), (3,0), (0,1000),
+  (0,1000). Held code / uses / frames: player 2 `$6d9a` / `e` / `c`, player 1
+  `$6d1c` / `$6d20` / `$6d1e` (`$a2b0`, `$9fc6`). The frame countdown runs in
+  the VBL only while `$6c80` (`$8230`-`$824c`).
+* Only the struck wall's mark clears at once; the other goes on the next gate
+  call. **ST bugs**, kept: a claim before the object has appeared leaves the
+  other wall's mark, and claiming it later gives code 0; two claims of one
+  object in one pass would give the second code 0 (probed, not seen in play).
+* Uses are spent by a damaged destructible tile and by every body strike,
+  shielded ones included. A shield is a damage of 0: point, knock and the
+  thrower's use are as without one. Code 3 damages an indestructible tile
+  (hp 7). Fast throw replaces the thrower's depth speed in the release both
+  players share, so the sideways step doubles (`$c0e8`).
+* Power damage, breaker, shield, reach and speed sites: `$9f90`-`$a05a`,
+  `$a282`-`$a344`, `$c9b4`, `$11178`, `$cb56`, `$11316`, `$c094`.
+* Tile breaker, shield and long reach are recorded in play, held by player 2,
+  and confirmed on Hatari (`powers.provenance.md`, `powers_hatari.provenance.md`).
+  Player 1 holding one of them is covered by probes only.
+
+## Drawing floors, walls, players and discs (faithful-arena-rendering 3-5)
+
+Oracle only (`tile_frames`, `tile_restore`, `players`, `effect_frames`; poked
+seeds except the `ref_*` frames). Only the oracle's screen memory has been
+compared with Hatari (`frames.provenance.md`). Code: `disc-app/src/{tiles,
+project,players,discs,effects,compose}.rs`.
+
+**Tiles.** `$121d0` draws the far wall (32x16, opaque) and both floors (colour
+0 transparent) into the restore buffer at a round's start; at that time
+`$121fe` draws a tile with bit 7 set as 7. Effects then draw on the screen:
+`$a1d4` (wall breaking `$76de`, far floor dissolve `$775e`), `$a0f2` (hit flash
+`$769e`), `$a4bc` (near floor dissolve `$779e`). Wall picture by hit points:
+1 circle, 2 equals, 3 triangle, 4 square, 5 pentagon, 6 hexagon, 7 lemniscate.
+A surviving hit flashes for 4 iterations; a destroyed wall tile runs 5 pictures
+of 8 iterations (40), while its floor tile dissolves through 48 masks, one an
+iteration. (Retracted: "both disappear together", and the app's earlier shape
+heuristic.) The near wall has no tiles.
+
+**Projection** (`$a668`-`$a6ae`, repeated in each draw hook). `$7abe` and
+`$7b5e` are empty on disk and filled at start with 80 and 40 times the depth
+(`$11592`). Screen y is signed by the leftover high byte for heights below 60.
+A player's height is always 99 (`$11482`, `$ccbe`).
+
+**Players.** Frame block `+$14` is the width, not mirroring, and the two hooks
+read it differently: player 1 (`$12da6`): 0 = 32px, positive 48px, negative
+16px; player 2 (`$140e4`): 0 = 16px, else 32px. (Retracted: width tied to
+`+$15`.) Each hook draws a shadow first (`$13f34`, `$14868`): colour bits 0 and
+1 ORed in where the floor mask `$6ae80` is set. A data bit under the mask is
+ORed into the background; two frames of player 2 have such bits (`$5984e`,
+`$595ba`): **ST bug**, kept. Player 1's picture stays in `$6ce4` while a new
+sequence has copied none. The silhouette and the sinking faller are in
+"Struck and falling players" below.
+
+**Order after the simulation:** marks with a layer (`$ab42`), bonus icon
+(`$9c36`), then discs, players and barrier by depth (`$9d9c`: farthest first;
+at one depth barrier, player 2, player 1, discs 7..0), marks at layer 0
+(`$ab64`), near-wall flashes (`$a484`).
+
+**Discs and marks.** A disc is drawn as older trail, newer trail, shadow, disc.
+Both trails take the size of the disc's last depth (`disc+$1a`); a serve leaves
+`+$1a`, so its first frame has the slot's previous size (**ST bug**, kept). A
+wall mark is drawn 15 iterations (5 pictures, 3 each) and holds its slot 17; it
+is made by a disc (side, far, near wall) and by a player pushed into a side
+wall. A far hit that claims a bonus tile marks layer 0 (**ST bug**, kept). A
+near wall with a tile flashes instead: 80x40, 4 iterations, slot free after 6.
+The barrier's picture steps once per draw (`$6e18`). All of this is in
+`GameState::effects` (`disc_core::effects`), which nothing in the simulation
+reads; it matches the original iteration by iteration over four runs
+(`effect_runs.ndjson`). A mark ends at its first picture that is off the screen
+(`$12c00`, `$12ac8`); the core has no screen and keeps the slot
+(discr-1e1.3.2.13). Not drawn: a mark or disc whose projected line is off
+screen.
+
+## Modes and progression (game-modes-and-progression 1, 2, 3, 6)
+
+`modes.ndjson`, `modes_training.ndjson`, `series.ndjson` (oracle);
+`disc_core::career`. Menus: `screens_*.ndjson` (Hatari).
+
+* Tournament is four matches, drawn without repeats; championship opponents
+  1..15 until a loss; training runs 16, 17, 18 whatever the results. Strength
+  follows `$11542` for both sides; arenas repeat every four opponents.
+* `$6d14` is player one's points of the match: `$9938` is `addq.w #1,$6d14`
+  before the two-digit score; setup clears it (`$1150e`); `$11782` adds it to
+  the rating after each training stage.
+* A loss costs rating **only in challenge**. Tournament and championship leave
+  at `$11846` / `$118e0` when `$6cad` is clear, so their penalty branches
+  (`$11886`, `$11920`) are unreachable.
+* Champion is rating `$4010` (16400), above the range: matches skip it and the
+  tournament bonus does not apply. Training caps at `$3fff` and so takes the
+  title away (**ST bug**).
+* Two players: a random opponent is drawn (`$11716`; `$6c96` set by the menus,
+  `$90a6`) for arena and clock. Player 2's strength is the second character's
+  record at `$6d96`, speed negated (measured); that `$9022` puts the record
+  there is code-read. This retracts "two players use opponent 1": that probe ran
+  mode 0 with `$6c96` clear.
+* The series goes on until one side leads by two wins; the sides are exchanged
+  after every match (`$6c97`). Afterwards the records are back in starting order
+  and the result shows `$6d18`'s character only if they have more wins
+  (`$11a24`, `$9496`): a series abandoned level shows the second player (**ST
+  bug**). The result screen itself was not compared with Hatari here
+  (discr-1e1.5.1.15).
+* Menu rules (`$8c10`-`$92b4`): ESC leaves the game type menu only; the player
+  stands before the first opponent not rated above them (`$8d60`).
+
+## Training (game-modes-and-progression 5)
+
+`training_stage{1,2,3}.ndjson` (oracle, whole stages, replayed),
+`training_hatari.ndjson` (Hatari).
+
+* Both sides get code 4 with 5000 at setup (`$9a52`): hits score, no energy is
+  lost; a fall still ends a stage.
+* The stage is the opponent number less 16 (`$6c9e`, `$6c60`).
+* **Marks** (`$9c52`, `$9d8a`): a mark has no countdown (`$9d0c`); training goes
+  to `$9d8a` whenever nothing is showing and writes code 10. Stage index 0 only
+  draws a position (one of the eight cells, flagged on both walls);
+  other stages place nothing and draw no random number. With no input a new mark
+  follows every 260 frames.
+* A claimed mark gives no code. Player 2 claiming one (no stage lets them) would
+  read a "power" from past the code table (**ST bug**).
+* **Racket point** (`$110d6`): third stage, a racket return of the opponent's
+  disc scores player one.
+* Training's time-up: player 1 wins whatever the scores. A third-stage session
+  with other input replays in full only since the back-edge fall (`$105a4`,
+  "Sounds from the simulation") was added (`training_traces.provenance.md`;
+  that session is not committed).
+* The mark is not drawn yet (discr-1e1.3.2.11).
+
+## Struck and falling players; two-player colours (faithful-arena-rendering 5)
+
+Oracle only, from poked states (`body_runs`, `body_frames`,
+`exchanged_frames`), except the two-player palette, which also matches Hatari
+(`screens_two_palette.ndjson`).
+
+* Which routine draws a player is the long at `$6cce` / `$6d4e`, with a counter
+  at `$6cd2` / `$6d52`. A player struck in states 1-4 or `$15` / `$16` gets
+  `$130da` / `$141f6` with a counter of 4: five draws of the shadow and the
+  picture's mask in colour 4.
+* A faller has no shadow and drops 2 lines a draw. `$1334a` / `$14324` hide it
+  behind the floor; `$138e4` / `$1455c` draw over it. Player 2's counter stops
+  once its picture is 26 lines under the projected point. **ST bug**, kept:
+  player 1's sinking draws add to player 2's counter too.
+* **Retracted:** "dissolving". The routines `$139ac` and `$1462a`, which read
+  the dissolve table `$ee6`, are installed by no instruction.
+* Two players: player 2's discs and trails are painted by other routines
+  (`$6c97`), and `$115d4` with `$6c96` set copies the table at `$11644`
+  (`$11664` when exchanged) over `$156fc`; colour 15 of the table becomes
+  `$6c54` and `$1571a` gets `$200`.
+
+Code: `disc_core::effects` (hook and counter), `disc-app/src/{effects,
+backdrop,discs}.rs`.
+
+## Set-up's own frame, and what set-up leaves (discr-1e1.5.1.13)
+
+* The first loop iteration (`$969e`-`$96cc`) runs straight after set-up, with no
+  VBL handler in between: that pass counts neither `$6ab4` nor the clock and
+  shields (`GameState::new_match`; `match_entrance.ndjson`). Idle training
+  stages then last as long as on Hatari (`training_hatari.ndjson`).
+* A whole challenge match set up by `new_match` keeps the original's `$6c5d` to
+  `$11782` when the recorded joystick and timing are replayed
+  (`match_whole.ndjson`, oracle only).
+* Set-up does not reset player 2's last side `$6d28` (oracle), nor `$6ca8`
+  (code-read): it carries over from the match before. The recreation does not
+  carry it (discr-1e1.5.1.16).
+
+## Opening music (original-audio 5.1)
+
+Hatari only; nothing was listened to (`tests/fixtures/music.provenance.md`).
+`LAUNCHER.HA` plays four sampled voices mixed in software from `DISC.ALL`
+(Timer A sample output, Timer B `$1ac0` sequencer), from about 2 s before the
+title until fire or Space; `PROGRAM.HA` has no player. Addresses and data layout:
+`openspec/changes/original-audio/design.md`, findings of group 5. The
+recreation does not play it (owner decision, discr-1e1.6.1.5).

@@ -167,7 +167,6 @@ delta and hit box on all 4,431 frames (`crates/disc-core/src/player/replay.rs`).
 * `disc-core` assumes the copy has happened, for every opponent, which is what
   the original does: all 253 cells of its 46 player 2 sequences carry the box
   of the block in the seed's RAM. Nothing to change in the simulation.
-* Still to do: the section in `docs/disc-notes.md`.
 
 ## Findings (core2: knocked off the back, bd discr-1e1.1.1.8)
 

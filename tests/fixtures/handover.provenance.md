@@ -96,3 +96,17 @@ Player 2's animation is no longer fed. Both gates, bare and `--skip-waived`,
 now match 222 ticks and stop on `discs[0].active`; the figures 21 above are
 historical. The seed sha256 quoted above is older than the seed now on disk;
 the recording is used as it is and was not regenerated.
+
+## Current state (2026-12-27)
+
+`HANDOVER_MIN_AGREE` and `HANDOVER_SKIP_MIN_AGREE` are 269: since retired disc
+slots count down once per loop iteration (round-rules 4) both runs match 269
+ticks and stop at row 270 on `tiles[4].hp` (the ST sets bit 7, a bonus tile
+being placed, which a fed replay cannot roll). The counts 21, 22 and 222 above
+are history.
+
+**Seed (bd discr-1e1.8).** The seed with sha256 `0b23f4d6...` quoted above is
+not on disk any more (the file of that name is now `e0132ceb...`), and
+`seeds/MANIFEST.md` cannot rebuild the old one: a new capture does not give the
+same bytes. The command above therefore does not reproduce this fixture; the
+recording is used as it is.

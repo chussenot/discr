@@ -4,6 +4,77 @@ Everything here was found empirically while building the pipeline; each entry
 is something that did **not** behave the way the task brief or the Hatari docs
 suggested, plus what the code does about it.
 
+## Open in the game and its checks (2026-12-27)
+
+Bead ids are in `bd`; this list is a snapshot.
+
+### Fidelity
+
+* **Own pacing** agrees with the original for 282 ticks of the idle match, then
+  needs a cycle-budget model: the original takes two frames when an iteration's
+  drawing and sound interrupts exceed one (`reports/main-loop-pacing.md` §5,
+  `tests/fixtures/pacing_cost.ndjson`). The game plays one pass per frame.
+  Owner decision, `reports/plan-2026-12.md`.
+* **The oracle's pacing parts from Hatari's** within 40-120 VBLs
+  (discr-1e1.1.2.6). Long oracle recordings follow the rule, not Hatari's
+  schedule.
+* In every recorded set-up the first loop iteration lasts two video frames;
+  plain `tick()` does not model it, so own-paced draws differ from the start
+  (discr-1e1.1.2.10).
+* Set-up does not reset player 2's last side (`$6d28`; code-read also `$6ca8`);
+  `new_match` and `Career` start it fresh (discr-1e1.5.1.16).
+* Player 1's left walk holds cell `$2a90` for 10 frames in one replayed match
+  where the simulation advances after 4: unexplained (discr-1e1.2.1.14).
+* `bonus_code1`: an unexplained aim at row 21 was not reproduced elsewhere; its
+  seed is lost (discr-1e1.1.2.7).
+* A replay can be wrong when a joystick report lands during the dispatcher
+  (discr-1e1.4.2.11).
+* **Pause key:** the original pauses on `P` only; the app uses `Tab`, because
+  the second key map needs `P` (discr-1e1.4.2.12, owner decision).
+* The versus screen waits for fire on the original (`$92b6`, code-read); the app
+  moves on by a timer (discr-1e1.4.1.12).
+* The opponent AI: the `$7718` read at disc x = 9 is not modelled
+  (discr-rxx.8).
+
+### Not verified
+
+* **Nothing has been listened to, and the running window has not been looked
+  at** (discr-1e1.3.1.7). Sound and pictures are checked by hashes, logs and
+  frame comparisons only.
+* Barrier: `barrier_match.ndjson` and its drawing are oracle-only
+  (discr-1e1.2.4.12).
+* Player 1 holding tile breaker, shield or long reach is covered by probes only
+  (discr-1e1.2.4.13).
+* Two-player series result and knock-out or lost-match endings not compared
+  with Hatari (discr-1e1.5.1.15, discr-1e1.4.1.11).
+* Four sound sites are code-read only: `$bf5e`, `$c01a`, `$c42a`, `$10bea`.
+* Raw DMA load at `$42506` in `PROGRAM.HA` (discr-zg4); the NSQ player's
+  two-screen swap (discr-0pr).
+
+### Not drawn or not done
+
+* A wall mark that leaves the screen keeps its slot in `disc-core`
+  (discr-1e1.3.2.13); the far-tile hit flash in two-player play is not compared
+  (discr-1e1.3.2.14).
+* Training's target mark (discr-1e1.3.2.11); the match-opening dissolve
+  (discr-1e1.4.1.7); the 20-frame wipe (discr-1e1.4.1.8); screen fades between
+  front-end screens (discr-1e1.4.1.10).
+* The original's menu and result screens (discr-1e1.4.1.5, .6, .9).
+* **Opening music:** measured on Hatari, not played; what to do is an owner
+  decision (discr-1e1.6.1.5, `original-audio` design, findings of group 5).
+* The hit flash on an indestructible wall tile (discr-1e1.3.2.7).
+
+### Tooling
+
+* **Hatari 2.6.1 segfaults** when a breakpoint's command file adds enough
+  breakpoints to grow its table (discr-1e1.1.1.12.1).
+  `scripts/hatari_replay.py` keeps one breakpoint armed at a time.
+* `match_entrance.ndjson` no longer regenerates byte for byte
+  (discr-1e1.2.3.7).
+* Several fixtures come from seeds that no longer exist and cannot be rebuilt
+  (`golden`, `tile_damage`, `p1_walk`, `handover`, `bonus`, `farbank`,
+  `bonus_code1`; see each provenance file).
+
 ## Corrections to the starting assumptions
 
 **`ramdiff.py` lives in `scripts/`, not the repo root**, and its CLI is
@@ -162,6 +233,11 @@ which is how an early CHALLENGE savestate ended up two seconds from the end of
 a round. Navigation now checks for a dark screen and waits instead of firing.
 
 ## Not established
+
+**Resolved.** Both players' throws are modelled and measured
+(`openspec/changes/player-one-offense`, `live-opponent-animation`;
+`tests/fixtures/p1_throw.ndjson`, `p1_run.ndjson`, `match_p2.ndjson`). The
+paragraph below is the history of the question.
 
 **No throw handler was identified**, because no scenario ever gets the player
 into possession of the disc: TRAINING never serves it, and in CHALLENGE the
@@ -353,7 +429,7 @@ afterwards depend on CPU time. Measured: **2 of 34,516** calls on the oracle
 invented: after 256 failed draws `ai.rs` `throw_blind` adds 1 to its own copy
 of the stride, for that call only. A replay with a computed opponent can
 diverge at such a call, and the frame the original loses there is not
-reproduced (discr-1e1.1.2.5).
+reproduced (discr-1e1.1.2.5). Still approximated (`ai.rs` `throw_blind`).
 
 ---
 
