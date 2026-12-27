@@ -70,6 +70,24 @@ Fixtures `tests/fixtures/match_{idle,setup,clock,end,entrance}.*`; script
   group 4. The finished count is `GameState::finished`.
 - The front end still builds its own starting state (task group 5).
 
+## Findings (task group 3)
+
+Fixtures `tests/fixtures/match_{hits,score}.*`. Oracle only.
+
+- **Score**: one routine per side (`$9938`, `$9956`), ported as
+  `MatchRecord::award_point`; `bonus-system` calls it for a claim (`$a2a8`,
+  `$9fb6`). A body hit scores even under a shield.
+- **A third source of points** in training: a racket return with `$6c9e` = 2
+  scores for player 1 (`$110d6`, code-read). The racket path is not modelled;
+  the requirement's "one point per hit and per tile" does not cover it
+  (`game-modes-and-progression`).
+- **Energy exactly 0** does not mark a fighter down (`$111c4 bpl`, probed).
+  Only below 0 does. `disc-core` already did this; its comments did not.
+- **A down fighter loses** through the path the fall already had: the idle
+  handler enters state 23 (`$f11c`/`$f1a0`), which sets the other's won flag.
+- **The idle full match** cannot be replayed past frame 157, where player 2
+  claims a bonus tile; 2 of its 6 points are claims.
+
 ## Goals / Non-Goals
 
 **Goals:** a match that starts and ends as the original's, decided in `disc-core`.

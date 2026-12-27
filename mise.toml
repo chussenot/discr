@@ -186,6 +186,12 @@ FALL_P1_MIN_AGREE = "321"
 FALL_P2 = "tests/fixtures/fall_p2.ndjson"
 FALL_P2_MIN_AGREE = "310"
 
+# A match with the bonus flags patched out (tests/fixtures/match_score.
+# provenance.md), so that the score column is compared through a body hit and
+# two destroyed tiles (round-rules 3). The whole recording.
+MATCH_SCORE = "tests/fixtures/match_score.ndjson"
+MATCH_SCORE_MIN_AGREE = "232"
+
 # The seventh fixture, minted in Part 12 (tests/fixtures/bonus_code1.
 # provenance.md): the first with the shared $6c5d PRNG stream columns
 # (rng_6c5d, latch_id/latch_prio, gate_6e3c/mint_6e3a/code_6d9e/code_6d9c --
@@ -274,6 +280,7 @@ run = [
   "cargo run -q -p disc-tools --bin tracecheck -- $FARHIT --skip-waived --min-agree $FARHIT_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $FALL_P1 --skip-waived --min-agree $FALL_P1_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $FALL_P2 --skip-waived --min-agree $FALL_P2_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_SCORE --skip-waived --min-agree $MATCH_SCORE_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_fall_left_p1.ndjson --min-agree 99",
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_fall_left_p2.ndjson --min-agree 99",
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_fall_right_p1.ndjson --min-agree 99",

@@ -53,7 +53,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::Parser;
-use disc_core::{DISC_SLOTS, DirBits, DiscSlot, GameState, Input, Player, TILE_CELLS, Tile};
+use disc_core::{DISC_SLOTS, DirBits, DiscSlot, GameState, Input, Mode, Player, TILE_CELLS, Tile};
 use serde::Deserialize;
 
 /// `docs/state-schema.md`, "Compared fields": 25 rows marked `compared`.
@@ -61,8 +61,9 @@ use serde::Deserialize;
 /// 18 through Part 10, +2 in Part 12 (discr-ovl.3, the far bank's
 /// `tiles_far[n].tile_type`/`.hp`), +2 in Part 12 (discr-st8,
 /// `players[0].discs_out`/`.disc_cap`), +3 in Part 12 (discr-rxx.1,
-/// `players[0].anim_cursor`/`.x_delta`/`.hit_box`).
-const SCHEMA_COMPARED: usize = 29;
+/// `players[0].anim_cursor`/`.x_delta`/`.hit_box`), +4 (falling group 3, the
+/// end flags and `finished`), +1 (round-rules 3, `match_record.score`).
+const SCHEMA_COMPARED: usize = 30;
 /// `docs/state-schema.md`, "Waived and excluded": 11 rows marked `waived:`.
 ///
 /// 17 through Part 10, -2 in Part 12 (discr-ovl.3: the far bank's rows moved
@@ -115,6 +116,9 @@ fn not_in_trace(f: &Frame) -> Vec<&'static str> {
     }
     if f.finished.is_none() {
         v.push("finished ($6c83)");
+    }
+    if f.score.is_none() {
+        v.push("match_record.score ($6d12, $6d92)");
     }
     v
 }
@@ -273,6 +277,13 @@ struct Frame {
     /// ST `$6c83`, the finished end sequences. Absent likewise.
     #[serde(default)]
     finished: Option<u8>,
+    /// ST `$6d12`, `$6d92`, the two score words. Absent likewise.
+    #[serde(default)]
+    score: Option<[u16; 2]>,
+    /// ST `$6ca0`, the game mode, which gates the wall transfer. Absent
+    /// likewise, and then the replay is a challenge match.
+    #[serde(default)]
+    mode_6ca0: Option<u8>,
 }
 
 /// Deserialize [`Frame::grid`]: 16 or 17 pairs. Any other width is a malformed
@@ -522,6 +533,12 @@ impl Frame {
             }
         }
         st.finished = self.finished.unwrap_or(0);
+        st.match_record.score = self.score.unwrap_or_default();
+        st.match_record.mode = match self.mode_6ca0 {
+            Some(0) => Mode::TwoPlayers,
+            Some(1) => Mode::Training,
+            _ => Mode::Challenge,
+        };
         for (d, t) in st.discs.iter_mut().zip(&self.disc) {
             *d = DiscSlot {
                 // Part 10: `disc+$10` bit 7 is the ST's own liveness bit
@@ -839,6 +856,11 @@ fn checks(expected: &Frame, got: &GameState) -> Vec<Check> {
     if let Some(finished) = expected.finished {
         push("finished".into(), finished.into(), got.finished.into());
     }
+    if let Some(score) = expected.score {
+        for (n, (e, g)) in score.iter().zip(got.match_record.score).enumerate() {
+            push(format!("match_record.score[{n}]"), (*e).into(), g.into());
+        }
+    }
 
     for (n, (e, g)) in expected.disc.iter().zip(&got.discs).enumerate() {
         push(format!("discs[{n}].world_x"), e.wx.into(), g.world_x.into());
@@ -999,6 +1021,11 @@ fn feed_disc_inputs(state: &mut GameState, want: &GameState) {
 fn resync(state: &mut GameState, want: &GameState, skip: &impl Fn(&str) -> bool) {
     if skip("frame") {
         state.frame = want.frame;
+    }
+    for n in 0..state.match_record.score.len() {
+        if skip(&format!("match_record.score[{n}]")) {
+            state.match_record.score[n] = want.match_record.score[n];
+        }
     }
     for n in 0..state.players.len() {
         let (s, w) = (&mut state.players[n], &want.players[n]);

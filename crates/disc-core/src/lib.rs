@@ -232,6 +232,7 @@ impl GameState {
                 &mut self.collapse,
                 &mut self.tiles_far,
                 &mut self.collapse_far,
+                &mut self.match_record,
                 events,
             );
         }

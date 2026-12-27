@@ -63,8 +63,8 @@
 
 use crate::{
     DirBits, DiscSlot, Event, FACING_LEFT, FACING_RIGHT, FAR_ROW_Y, GRID_CELL_BASE,
-    GRID_CELL_FAR_ROW, Input, Player, PlayerId, SteerHook, TILE_CELLS, TILE_TYPE_DESTROYED, Tile,
-    WALK_STEP, WALK_X_MAX, WALK_X_MIN,
+    GRID_CELL_FAR_ROW, Input, MatchRecord, Player, PlayerId, SteerHook, TILE_CELLS,
+    TILE_TYPE_DESTROYED, Tile, WALK_STEP, WALK_X_MAX, WALK_X_MIN,
 };
 
 mod opponent;
@@ -2559,7 +2559,8 @@ fn struck_up(player: &mut Player, who: PlayerId) {
 /// $11030  state 7..10 -> the racket path instead
 /// $110fc  x candidate inside [px - 8 + b0, px - 8 + b0 + 8 + b1]?
 /// $11118  y candidate inside [99 + b2, 99 + b2 + b3]?
-/// $11178  energy -= the disc's +$16, clamped at 0; at 0, $6cac is set
+/// $11174  one point to the other side
+/// $11178  energy -= the disc's +$16; below 0 it is clamped and $6cac is set
 /// $111ce  neg.w ($0a,a5) ; d2 += it ; clr.l ($12,a5)
 /// $111da  and then a state, chosen by the state it interrupted
 /// ```
@@ -2569,6 +2570,8 @@ fn struck_up(player: &mut Player, who: PlayerId) {
 /// `$11188` applies it twice when the code is 1). No trace carries a non-zero
 /// bonus code. `// UNKNOWN: see bd discr-z8m`.
 #[must_use]
+// The disc loop's four coordinates, the floor and the score it can add to.
+#[allow(clippy::too_many_arguments)]
 pub fn hit_test(
     player: &mut Player,
     disc: &mut DiscSlot,
@@ -2577,6 +2580,7 @@ pub fn hit_test(
     z_before: i16,
     z_cand: i16,
     own_bank: &[Tile; TILE_CELLS],
+    record: &mut MatchRecord,
 ) -> i16 {
     // $10fd8: a player already down is not hit again.
     if player.down {
@@ -2622,6 +2626,8 @@ pub fn hit_test(
     // $1116e-$111c6: only one owner value takes damage -- raw owner 0 docks
     // player 1, per discr-ovl.8's settled polarity that is PlayerId::Two.
     if disc.aim == PlayerId::Two {
+        // $11174: player 2 scores, shield or not.
+        record.award_point(PlayerId::Two);
         player.energy -= disc.damage;
         if player.energy < 0 {
             player.energy = 0;
@@ -2769,6 +2775,7 @@ pub fn p2_hit_test(
     z_before: i16,
     z_cand: i16,
     own_bank: &[Tile; TILE_CELLS],
+    record: &mut MatchRecord,
 ) -> i16 {
     // $c826: a player already out does not catch.
     if player.down {
@@ -2829,7 +2836,7 @@ pub fn p2_hit_test(
                 player.state_index = STATE_AFTER_CATCH;
                 enter_anim(player, anim);
             }
-            return strike(player, disc, x_cand, z_cand, own_bank);
+            return strike(player, disc, x_cand, z_cand, own_bank, record);
         }
         return z_cand;
     }
@@ -2839,7 +2846,7 @@ pub fn p2_hit_test(
     if let Some(z) = opponent::deflect(player, disc, x_cand, z_cand) {
         return z;
     }
-    strike(player, disc, x_cand, z_cand, own_bank)
+    strike(player, disc, x_cand, z_cand, own_bank, record)
 }
 
 /// Player 2's strike, `$c934`-`$ca10`: the mirror of [`hit_test`]'s body box.
@@ -2866,6 +2873,7 @@ fn strike(
     x_cand: i16,
     z_cand: i16,
     own_bank: &[Tile; TILE_CELLS],
+    record: &mut MatchRecord,
 ) -> i16 {
     // $c934-$c964: the body box, from the current animation cell.
     let [b0, b1, b2, b3] = player.hit_box;
@@ -2889,6 +2897,8 @@ fn strike(
     // $c9a6-$ca02, the inverted owner gate: raw owner non-zero docks player 2,
     // which is PlayerId::One under discr-ovl.8's settled polarity.
     if disc.aim != PlayerId::Two {
+        // $c9ac: player 1 scores, shield or not.
+        record.award_point(PlayerId::One);
         player.energy -= disc.damage;
         if player.energy < 0 {
             player.energy = 0;

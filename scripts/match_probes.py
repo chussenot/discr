@@ -2,7 +2,7 @@
 """Ground truth for how a match is set up, timed and ended (round-rules 1).
 
 Everything here is the original 68000 code run by disc-oracle; nothing comes
-from disc-core.  Five files are written to --out:
+from disc-core.  Seven files are written to --out:
 
 match_setup.ndjson  the setup chain run once per (mode, opponent, strength
                     value of player 1), plus one "entrance" record per opponent
@@ -10,6 +10,10 @@ match_clock.ndjson  the clock in the VBL handler ($81dc) on chosen states
 match_end.ndjson    the end block ($9746-$97e2) on chosen states, and whole
                     runs of the match loop from patched copies of the seed
 match_tiles.ndjson  the two wall routines on one cell (round-rules 2.4)
+match_hits.ndjson   the body hit of each side on chosen energies (round-rules
+                    3.2) and the owner transfer at each wall in each mode
+match_score.ndjson  an oracle trace of a match with bonus tiles patched out, in
+                    which player 2 scores by a hit and by destroyed tiles
 match_entrance.ndjson  an oracle trace from match setup to player control,
                     with player 1 holding right from frame 40
 
@@ -329,6 +333,26 @@ def run_records(a, ram, meta):
                    "script": script, "frames": len(t), "events": events(t)}
 
 
+# ---- score ---------------------------------------------------------------
+SCORE_RNG = 60                  # $6c5d: gives a hit and two tiles early
+SCORE_FRAMES = 233
+
+
+def score_trace(a, ram, meta, path):
+    """A match from the seed with the two writes that flag a tile as a bonus
+    ($9b2c, $9b36) replaced by NOPs, so that every point is a hit or a
+    destroyed tile, and the random byte set."""
+    m = Ram(ram)
+    for at in (0x9B2C, 0x9B36):
+        assert m.w(at) == 0x0070            # ori.w
+        m.put(at, b"\x4e\x71" * 3)
+    m.pb(0x6C5D, SCORE_RNG)
+    with tempfile.TemporaryDirectory() as tmp:
+        t = run(a, bytes(m.m), meta, SCORE_FRAMES, tmp, trace=path)
+    assert t[-1]["score"] == [0, 3], t[-1]["score"]
+    print(path, os.path.getsize(path))
+
+
 # ---- tiles ---------------------------------------------------------------
 def tile_records(a, ram):
     """The wall routines $a24c (near bank) and $9f5e (far bank) on one cell."""
@@ -364,6 +388,76 @@ def tile_records(a, ram):
                    "score": [m.w(0x6D12), m.w(0x6D92)]}
 
 
+# ---- hits and walls ------------------------------------------------------
+def hit_records(a, ram):
+    """Each side's body hit from the point past the box test ($1116e, $c9a6),
+    and the wall code of the disc loop ($a5b4) for a disc that transfers."""
+    disc = TRAMP + 0x40
+    lea_disc = b"\x2a\x7c" + struct.pack(">I", disc)          # movea.l #disc,a5
+    windows = [STATE, (TRAMP, TRAMP + 0x90), (0xA640, 0xA642)]
+    sides = (("p1", 0x1116E, 0x6CA0, 0x76, 0x6D1C),
+             ("p2", 0xC9A6, 0x6D20, 0x74, 0x6D9A))
+
+    def hit_patch(c, base, off, shield_at, code):
+        def f(m):
+            energy, owner, shield = c
+            m.put(TRAMP, code)
+            m.put(disc, bytes(0x42))
+            m.pb(disc + 0x11, owner)
+            m.pw(disc + 0x0A, 1)
+            m.pw(disc + 0x16, 3)
+            for x in (0x6D9A, 0x6D1C, 0x6D9E, 0x6D20):
+                m.pw(x, 0)
+            m.pw(shield_at, shield)
+            m.pb(0x6CA0, 2)
+            m.pw(base + off, energy)
+            for x in (0x6CAC, 0x6CAD, 0x6D2C, 0x6D2D, 0x6CAE, 0x6D2E):
+                m.pb(x, 0)
+            m.pw(0x6D12, 0x0009)                # a ones digit about to carry
+            m.pw(0x6D92, 0x0009)
+        return f
+
+    for side, entry, base, off, shield_at in sides:
+        code = lea_disc + jsr(entry) + RTS
+        cases = [(e, own, sh) for e in (0, 1, 3, 4, 5) for own in (0, 0xFF)
+                 for sh in (0, 4)]
+        for (energy, owner, shield), (_, out) in zip(cases, call(
+                a, ram, TRAMP, windows[:2],
+                [hit_patch(c, base, off, shield_at, code) for c in cases])):
+            m = out[0]
+            yield {"kind": "hit", "side": side, "energy": energy, "owner": owner,
+                   "damage": 3, "shield": shield == 4,
+                   "out": {"energy": m.s(base + off), "lost": m.b(base + 0x0C) != 0,
+                           "score": [m.w(0x6D12), m.w(0x6D92)]}}
+
+    def wall_patch(c, code):
+        def f(m):
+            mode, z, owner = c
+            m.put(TRAMP, code)
+            m.put(disc, bytes(0x42))
+            m.pb(disc + 0x10, 0xFF)
+            m.pb(disc + 0x11, owner)
+            m.pw(disc + 0x0A, 1 if z > 0 else -3)
+            for x, v in ((0x6D0A, 2), (0x6D0C, 3), (0x6D8A, 2), (0x6D8C, 3)):
+                m.pw(x, v)
+            m.pb(0x6CA0, mode)
+            m.put(0xA640, RTS)
+        return f
+
+    # The far wall transfers an owner-0 disc, the near wall an owner-$ff one.
+    for wall, z, owner in (("far", 0x50, 0), ("near", -1, 0xFF)):
+        code = lea_disc + b"\x34\x3c" + struct.pack(">h", z) + jsr(0xA5B4) + RTS
+        cases = [(mode, z, owner) for mode in (0, 1, 2, 3)]
+        for (mode, _, _), (_, out) in zip(cases, call(
+                a, ram, TRAMP, windows, [wall_patch(c, code) for c in cases])):
+            m = out[1]
+            st = out[0]
+            yield {"kind": "wall", "wall": wall, "mode": mode, "owner": owner,
+                   "out": {"owner": m.b(disc + 0x11), "dir_kind": m.s(disc + 0x0A),
+                           "discs_out": [st.w(0x6D0A), st.w(0x6D8A)],
+                           "disc_cap": [st.w(0x6D0C), st.w(0x6D8C)]}}
+
+
 def write(path, records):
     with open(path, "w") as f:
         for r in records:
@@ -385,6 +479,8 @@ def main():
     write(out("match_clock.ndjson"), clock_records(a, ram))
     write(out("match_end.ndjson"), list(end_records(a, ram)) + list(run_records(a, ram, meta)))
     write(out("match_tiles.ndjson"), tile_records(a, ram))
+    write(out("match_hits.ndjson"), hit_records(a, ram))
+    score_trace(a, ram, meta, out("match_score.ndjson"))
     with tempfile.TemporaryDirectory() as tmp:
         t = out("match_entrance.ndjson")
         run(a, from_setup(ram, meta, 15), meta, 131, tmp, script="j 40 08 00\n",

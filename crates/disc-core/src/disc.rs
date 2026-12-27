@@ -70,8 +70,8 @@
 use core::cmp::Ordering;
 
 use crate::{
-    COLUMN_TABLE_LEN, COLUMN_WIDTH, DirBits, DiscSlot, Event, Input, Player, PlayerId, SteerHook,
-    TILE_CELLS, Tile, VEL_CLAMP, tile,
+    COLUMN_TABLE_LEN, COLUMN_WIDTH, DirBits, DiscSlot, Event, Input, MatchRecord, Mode, Player,
+    PlayerId, SteerHook, TILE_CELLS, Tile, VEL_CLAMP, tile,
 };
 
 /// Subtracted from the aimed player's world X to get the disc's X aim point.
@@ -459,8 +459,7 @@ pub fn disc_cell(world_x: i16, world_y: i16) -> usize {
 ///   walls' owner tests are opposites of each other, not independently
 ///   chosen. In the ST both transfer arms are additionally gated on
 ///   `$6ca0.b != 1` (the game-mode byte: training gates the transfer off,
-///   `reports/part12-round.md`) -- not modelled; no committed trace crosses
-///   a wall bound in training with the transfer-owner value. The far wall's
+///   [`MatchRecord::mode`], `tests/fixtures/match_hits.ndjson`). The far wall's
 ///   damage arm and its collapse are recorded in `tests/fixtures/farhit.ndjson`
 ///   (a poked seed, see its provenance).
 ///
@@ -484,6 +483,7 @@ pub fn step(
     collapse: &mut [Option<tile::Collapse>; tile::COLLAPSE_SLOTS],
     tiles_far: &mut [Tile; TILE_CELLS],
     collapse_far: &mut [Option<tile::Collapse>; tile::COLLAPSE_SLOTS],
+    record: &mut MatchRecord,
     _events: &mut Vec<Event>,
 ) {
     // $a4f0 tst.b ($10,a5) beq / $a534 tst.b bpl: a slot the ST is not
@@ -564,18 +564,23 @@ pub fn step(
                 // ($a13a-$a164): tests/fixtures/farhit.ndjson.
                 disc.dir_kind = FAR_WALL_DIR_KIND;
                 let cell = disc_cell(disc.world_x, disc.world_y);
-                impact(disc, cell, tiles_far, collapse_far, _events);
+                // $a0b4: a destroyed far tile is player 1's point.
+                if impact(disc, cell, tiles_far, collapse_far, _events) {
+                    record.award_point(PlayerId::One);
+                }
             } else {
                 // $a5e2-$a5fa: owner arriving at 0 (real player 2's disc)
                 // transfers possession instead: the four counters move from
                 // player 2's ledger to player 1's
                 // (crate::round::transfer_at_far_wall, discr-st8;
                 // p1_walk.ndjson frame 220 exercises this live). The neg.w
-                // from $a5c0 stands. The ST gates the transfer on $6ca0.b !=
-                // 1 (training) -- not modelled, see the module docs.
-                // $a5ea: st ($11,a5) -- the disc is player 1's from here on.
-                disc.aim = PlayerId::One;
-                crate::round::transfer_at_far_wall(players);
+                // from $a5c0 stands. $a5e2 cmpi.b #$1,$6ca0: in training
+                // neither the owner nor the ledgers move.
+                if record.mode != Mode::Training {
+                    // $a5ea: st ($11,a5) -- the disc is player 1's now.
+                    disc.aim = PlayerId::One;
+                    crate::round::transfer_at_far_wall(players);
+                }
                 disc.dir_kind = disc.dir_kind.wrapping_neg();
             }
         }
@@ -590,18 +595,22 @@ pub fn step(
                 // dir_kind -3 -> +1 and cell 6 destroyed on the same frame.
                 disc.dir_kind = SERVE_DIR_KIND;
                 let cell = disc_cell(disc.world_x, disc.world_y);
-                impact(disc, cell, tiles, collapse, _events);
+                // $a382: a destroyed near tile is player 2's point.
+                if impact(disc, cell, tiles, collapse, _events) {
+                    record.award_point(PlayerId::Two);
+                }
             } else {
                 // $a624-$a63c: the other owner value transfers possession
                 // instead, the exact mirror of the far wall's transfer:
                 // owner := 0, possession moves from player 1's own ledger
                 // back to player 2's (discr-st8, reports/part12-round.md).
-                // The neg.w from $a602 stands. Also gated on $6ca0.b != 1 in
-                // the ST (training) -- not modelled, see the far wall's
-                // comment above and the module docs.
-                // $a62c: clr.b ($11,a5) -- and player 2's again.
-                disc.aim = PlayerId::Two;
-                crate::round::transfer_at_near_wall(players);
+                // The neg.w from $a602 stands. $a624: skipped in training,
+                // as at the far wall.
+                if record.mode != Mode::Training {
+                    // $a62c: clr.b ($11,a5) -- and player 2's again.
+                    disc.aim = PlayerId::Two;
+                    crate::round::transfer_at_near_wall(players);
+                }
                 disc.dir_kind = disc.dir_kind.wrapping_neg();
             }
         }
@@ -624,6 +633,7 @@ pub fn step(
         z_before,
         disc.world_z,
         tiles,
+        record,
     );
 
     // $a656: player 2's hit test $c826. Only its anticipation tail is modelled
@@ -638,6 +648,7 @@ pub fn step(
         z_before,
         disc.world_z,
         tiles_far,
+        record,
     );
     // $c8fe-$c90a: player 2's shield took player 1's disc, so the possession
     // counters move as they do at the near wall.
@@ -750,7 +761,7 @@ pub fn reflect(disc: &mut DiscSlot, slot: usize, events: &mut Vec<Event>) {
 /// `sub.w ($0016,a5),d6`, inside the disc loop.
 ///
 /// A destroyed cell is skipped entirely -- the guard is on this side of the
-/// call, not inside [`tile::damage`]:
+/// call, not inside [`tile::damage`]. Returns whether the cell was destroyed:
 ///
 /// ```text
 /// $a2ec  tst.w ($00,a0,d5.w)   ; the cell's TYPE word (+$00)
@@ -773,12 +784,12 @@ pub fn impact(
     tiles: &mut [Tile; TILE_CELLS],
     collapse: &mut [Option<tile::Collapse>; tile::COLLAPSE_SLOTS],
     events: &mut Vec<Event>,
-) {
+) -> bool {
     // $a2ec/$a2f0: type == 0 skips the whole damage path.
     if !tiles[cell].walkable() {
-        return;
+        return false;
     }
-    tile::damage(tiles, cell, disc.damage, collapse, events);
+    tile::damage(tiles, cell, disc.damage, collapse, events)
 }
 
 #[cfg(test)]
@@ -842,6 +853,7 @@ mod tests {
                 &mut [None, None, None, None],
                 &mut [Tile::default(); TILE_CELLS],
                 &mut [None, None, None, None],
+                &mut MatchRecord::default(),
                 &mut events,
             );
             assert_eq!(disc.world_z, prev_z + 1, "z advances by dir_kind (+1)");
@@ -886,6 +898,7 @@ mod tests {
                 &mut [None, None, None, None],
                 &mut [Tile::default(); TILE_CELLS],
                 &mut [None, None, None, None],
+                &mut MatchRecord::default(),
                 &mut events,
             );
             assert_eq!(disc, frozen, "an inactive record is not touched at all");
@@ -924,6 +937,7 @@ mod tests {
                 &mut [None, None, None, None],
                 &mut [Tile::default(); TILE_CELLS],
                 &mut [None, None, None, None],
+                &mut MatchRecord::default(),
                 &mut events,
             );
             assert_eq!((disc.world_z, disc.dir_kind), (expected_z, RETURN_DIR_KIND));
@@ -940,6 +954,7 @@ mod tests {
             &mut [None, None, None, None],
             &mut [Tile::default(); TILE_CELLS],
             &mut [None, None, None, None],
+            &mut MatchRecord::default(),
             &mut events,
         );
         assert_eq!((disc.world_z, disc.dir_kind), (Z_NEAR, SERVE_DIR_KIND));
@@ -974,6 +989,7 @@ mod tests {
                 &mut [None, None, None, None],
                 &mut [Tile::default(); TILE_CELLS],
                 &mut [None, None, None, None],
+                &mut MatchRecord::default(),
                 &mut events,
             );
             assert_eq!((disc.world_x, disc.vel_x), (expected_x, -2), "{disc:?}");
@@ -988,6 +1004,7 @@ mod tests {
             &mut [None, None, None, None],
             &mut [Tile::default(); TILE_CELLS],
             &mut [None, None, None, None],
+            &mut MatchRecord::default(),
             &mut events,
         );
         assert_eq!((disc.world_x, disc.vel_x), (0, 2));
@@ -1049,6 +1066,7 @@ mod tests {
             &mut [None, None, None, None],
             &mut [Tile::default(); TILE_CELLS],
             &mut [None, None, None, None],
+            &mut MatchRecord::default(),
             &mut events,
         );
         assert_eq!((disc.world_z, disc.dir_kind), (Z_NEAR, SERVE_DIR_KIND));
@@ -1098,6 +1116,7 @@ mod tests {
             &mut near_slots,
             &mut tiles_far,
             &mut far_slots,
+            &mut MatchRecord::default(),
             &mut events,
         );
         assert_eq!((disc.world_z, disc.dir_kind), (Z_FAR, FAR_WALL_DIR_KIND));
@@ -1157,6 +1176,7 @@ mod tests {
                 &mut [None, None, None, None],
                 &mut [Tile::default(); TILE_CELLS],
                 &mut [None, None, None, None],
+                &mut MatchRecord::default(),
                 &mut events,
             );
             assert_eq!((disc.world_x, disc.vel_x), (2 * n, 2), "{disc:?}");
@@ -1174,6 +1194,7 @@ mod tests {
                 &mut [None, None, None, None],
                 &mut [Tile::default(); TILE_CELLS],
                 &mut [None, None, None, None],
+                &mut MatchRecord::default(),
                 &mut events,
             );
             assert_eq!(disc.world_y, expected_y, "{disc:?}");
@@ -1204,6 +1225,7 @@ mod tests {
             &mut [None, None, None, None],
             &mut [Tile::default(); TILE_CELLS],
             &mut [None, None, None, None],
+            &mut MatchRecord::default(),
             &mut events,
         );
         assert_eq!((disc.world_x, disc.vel_x), (45, 1));
@@ -1233,6 +1255,7 @@ mod tests {
             &mut [None, None, None, None],
             &mut [Tile::default(); TILE_CELLS],
             &mut [None, None, None, None],
+            &mut MatchRecord::default(),
             &mut events,
         );
         assert_eq!((disc.world_x, disc.vel_x), (0, 2), "clamped, then negated");
@@ -1247,6 +1270,7 @@ mod tests {
             &mut [None, None, None, None],
             &mut [Tile::default(); TILE_CELLS],
             &mut [None, None, None, None],
+            &mut MatchRecord::default(),
             &mut events,
         );
         assert_eq!((disc.world_x, disc.vel_x), (2, 2), "and away it goes");
@@ -1276,6 +1300,7 @@ mod tests {
                 &mut [None, None, None, None],
                 &mut [Tile::default(); TILE_CELLS],
                 &mut [None, None, None, None],
+                &mut MatchRecord::default(),
                 &mut events,
             );
         }
@@ -1302,6 +1327,7 @@ mod tests {
             &mut [None, None, None, None],
             &mut [Tile::default(); TILE_CELLS],
             &mut [None, None, None, None],
+            &mut MatchRecord::default(),
             &mut Vec::new(),
         );
         assert_eq!(disc, before);
@@ -1362,6 +1388,7 @@ mod tests {
                 &mut [None, None, None, None],
                 &mut [Tile::default(); TILE_CELLS],
                 &mut [None, None, None, None],
+                &mut MatchRecord::default(),
                 &mut events,
             );
             assert_eq!((disc.world_y, disc.vel_y), (81, 0), "{disc:?}");

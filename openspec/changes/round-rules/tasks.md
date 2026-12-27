@@ -26,8 +26,8 @@ Implements: match-flow / "One point per body hit and per destroyed tile"; "Losin
 Depends on: 2
 Validation: `mise run core-check`
 
-- [ ] 3.1 Count points at the body-hit and tile-destroyed sites; add score to compared columns.
-- [ ] 3.2 A down or fallen fighter loses; training gate on the wall transfer; unit tests from probes.
+- [x] 3.1 Count points at the body-hit and tile-destroyed sites; add score to compared columns.
+- [x] 3.2 A down or fallen fighter loses; training gate on the wall transfer; unit tests from probes.
 
 ## 4. Clock, end and result
 

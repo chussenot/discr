@@ -65,10 +65,11 @@ tag or index.
 | `players[n].down` | `bool` | `player+$0c` (`$6cac` / `$6d2c`) | compared |
 | `players[n].round_over` | `bool` | `player+$0d` (`$6cad` / `$6d2d`) | compared |
 | `finished` | `u8` | `$6c83` | compared |
+| `match_record.score` | `[u16; 2]` | `$6d12`, `$6d92` | compared |
 
-29 compared fields. The last four come from the `end_flags` and `finished`
-columns (both players, never resynced); a trace recorded before those columns
-is compared on 25.
+30 compared fields. The last five come from the `end_flags`, `finished` and
+`score` columns (both players, never resynced); a trace recorded before those
+columns is compared on 25.
 
 Notes on individual rows:
 
@@ -131,8 +132,9 @@ Notes on individual rows:
   compare it. Retracted: discr-ovl.5's "the 17th pair is past the bank, never a
   tile" (`docs/disc-notes.md`, "There are TWO 16-cell tile banks").
 * `players[n].energy` -- **added in Part 10d.** `player+$76`, the word the
-  strike at `$11178` subtracts the striking disc's `+$16` from, clamped to 0 at
-  `$111c6`, at which point `$111ca` sets `$6cac` and the player is out. Player 1
+  strike at `$11178` subtracts the striking disc's `+$16` from. Below 0 it is
+  clamped to 0 at `$111c6` and `$111ca` sets `$6cac`: the player is out. Exactly
+  0 does not set it (`$111c4 bpl`; `match_hits.ndjson`). Player 1
   reads 5, 2 and 0 across the golden fixture and `disc-core` produces all three.
   Two bonus branches are not modelled: code 4 skips the subtraction entirely
   (`$1117c`, a shield) and code 1 applies it twice (`$11188`).
@@ -189,7 +191,8 @@ Notes on individual rows:
 
 `GameState::new_match` sets these (`disc_core::match_setup`). They are checked
 against the setup probes (`tests/fixtures/match_setup.ndjson`), not compared
-in a replay: nothing updates them yet (`round-rules` groups 3 and 4).
+in a replay: nothing updates them yet (`round-rules` group 4). The score is in
+the compared table above (`MatchRecord::award_point`).
 
 | field path | Rust type | ST address |
 | --- | --- | --- |
@@ -197,7 +200,6 @@ in a replay: nothing updates them yet (`round-rules` groups 3 and 4).
 | `match_record.opponent` | `u8` | `$6c60` |
 | `match_record.clock` | `[u8; 4]` | `$6c7c`-`$6c7f` |
 | `match_record.clock_sub` / `clock_running` / `time_up` | `u8` / `bool` / `bool` | `$6c81` / `$6c80` / `$6c82` |
-| `match_record.score` | `[u16; 2]` | `$6d12`, `$6d92` |
 
 ## Waived and excluded
 
@@ -411,9 +413,9 @@ the row above is passing for the wrong reason.
 ## Match record columns (oracle trace only)
 
 Added by `round-rules` 1.1. `end_flags` and `finished` are compared
-(falling-and-floor-loss 3, the table above). `disc-core` has no match record
-for the rest yet, so tracecheck reads none of them; `round-rules` 2-4 move them
-into the tables above as the fields appear. Traces recorded earlier do not have
+(falling-and-floor-loss 3, the table above), as is `score` (`round-rules` 3);
+`mode_6ca0` is read to seed the replay. Tracecheck reads none of the rest;
+`round-rules` 4 moves them into the tables above as the fields are driven. Traces recorded earlier do not have
 them.
 
 | column | ST address | meaning |

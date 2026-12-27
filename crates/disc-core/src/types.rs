@@ -267,9 +267,10 @@ pub struct Player {
     /// ST `player+$76` (`$6d16` / `$6d96`): the energy a strike subtracts from.
     ///
     /// `$11178`-`$111c6`: `d5 = $6d16`, minus the striking disc's `+$16` unless
-    /// the bonus code is 4, stored back, and clamped to 0 -- at which point
-    /// `$111ca st $6cac` marks the player down. Player 1 reads 5 at the start of
-    /// the golden fixture, 2 after the first strike and 0 after the second.
+    /// the bonus code is 4, stored back. Only a result below 0 is clamped to 0
+    /// and marks the player down (`$111c4 bpl`, `$111ca st $6cac`): a strike
+    /// that leaves exactly 0 does not (`tests/fixtures/match_hits.ndjson`).
+    /// Player 1 reads 5, then 2, then 0 and down in `match_idle.ndjson`.
     pub energy: i16,
     /// ST `player+$0d` (`$6cad` / `$6d2d`): set on the OTHER player when this
     /// one runs out of energy. ST `$f1b4`: `st $6d2d`, three instructions after
@@ -323,7 +324,8 @@ pub struct Player {
     /// analysed image writes it and it never moves in any trace.
     /// `// UNKNOWN (its writer): see bd discr-b6x`.
     pub reach: i16,
-    /// ST `player+$0c` (`$6cac`): set by `$111ca` when the energy reaches 0.
+    /// ST `player+$0c` (`$6cac`): set by `$111ca` when a strike takes the
+    /// energy below 0, and by the falling handler.
     ///
     /// Gates the whole hit test (`$10fd8 tst.b $6cac; bne`) and the idle path
     /// (`$f11c`). No trace column: this crate produces it and nothing checks

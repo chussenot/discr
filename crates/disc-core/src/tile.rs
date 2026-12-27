@@ -174,6 +174,8 @@ pub const INDESTRUCTIBLE_HP: i16 = 7;
 /// it is a per-disc value, not a constant (every tier-1 hit observed in
 /// `docs/disc-notes.md` took 3 only because that disc carried 3).
 ///
+/// Returns whether this hit destroyed the cell (the caller owes a point).
+///
 /// Pushes [`Event::TileDamaged`] for a surviving cell, or
 /// [`Event::TileDestroyed`] for a killing hit. `$a360` also queues sample 3
 /// (`move.b #$03,$6c5c`) on destruction; sound is out of scope for
@@ -193,14 +195,14 @@ pub fn damage(
     damage: i16,
     collapse: &mut [Option<Collapse>; COLLAPSE_SLOTS],
     events: &mut Vec<Event>,
-) {
+) -> bool {
     let tile = &mut tiles[cell];
 
     // $9f98 (far) / $a28a (near): cmp.w #7; beq -- an indestructible tile. The
     // compare is on the whole hp word and only bonus code 3 skips it
     // (tests/fixtures/match_tiles.ndjson); bonuses are not in the state yet.
     if tile.hp == INDESTRUCTIBLE_HP {
-        return;
+        return false;
     }
 
     // $a31c sub.w ($0016,a5),d6 / $a34a clr.w d6 -- clamped at 0, never negative.
@@ -229,6 +231,7 @@ pub fn damage(
     } else {
         events.push(Event::TileDamaged { cell, hp: tile.hp });
     }
+    tile.hp == 0
 }
 
 /// `$a314 cmp.w #1,$6d9a`: while bonus code 1 is the active effect, a struck

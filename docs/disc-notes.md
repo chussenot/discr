@@ -1357,7 +1357,7 @@ $1100c  tst.b ($11,a5)                   ; owner: states $12/$13/$1b branch away
 $11030  state 7..10 -> the RACKET path at $11044
 $110fc  d0 inside [px - 8 + $6cbc, that + 8 + $6cbe] ?
 $11118  d1 inside [$6ca4 + $6cc0, that + $6cc2] ?
-$11178  $6d16 -= ($16,a5), clamped at 0; at 0, st $6cac
+$11178  $6d16 -= ($16,a5); below 0: clamped to 0, st $6cac
 $111ce  neg.w ($0a,a5) ; d2 += it ; clr.l ($12,a5)
 $111da  and then a state, chosen by the one it interrupted
 ```
@@ -1385,7 +1385,9 @@ than the +3 the `neg.w` at `$111ce` produced two instructions earlier.
 ### `player+$76` is energy, and `player+$0c` is "out"
 
 `$11178`-`$111c6` reads `$6d16`, subtracts the striking disc's `+$16`, stores it
-back and clamps at 0, and `$111ca st $6cac` marks the player out. Player 1's
+back; `$111c4 bpl` skips the rest unless the result went below 0, where it is
+clamped to 0 and `$111ca st $6cac` marks the player out. (Retracted: "at 0, the
+player is out". A strike leaving exactly 0 does not, `match_hits.ndjson`.) Player 1's
 energy across the golden fixture is **5, then 2 after the first strike, then 0
 after the second** -- damage 3 each time, from the thrower's `player+$70`.
 
@@ -3927,6 +3929,23 @@ again; that run was not re-examined.
 
 The trace columns do not include `$6cce`, so which hook ran is from the code,
 not from a recording.
+
+## Score, and what training turns off (round-rules 3)
+
+`$9938` adds a point to player 1, `$9956` to player 2. The word at
+`player+$72` is two decimal digits (tens byte, ones byte); `$9938` also counts
+in binary at `$6d14`. Callers, from a scan of the RAM image:
+
+| site | scores | when |
+|---|---|---|
+| `$11174` / `$c9ac` | the other side | a disc connects with the body, before the shield test |
+| `$a382` / `$a0b4` | P2 / P1 | a near / far tile is destroyed |
+| `$a2a8` / `$9fb6` | P2 / P1 | a flagged (bonus) tile is claimed |
+| `$110d6` | P1 | training only, a racket return with `$6c9e` = 2 |
+
+The owner byte and the four disc ledgers move at a wall (`$a5ea`, `$a62c`)
+only when `$6ca0` is not 1: in training the disc turns round and stays its
+thrower's (`match_hits.ndjson`).
 
 ## Gap jumps and stumbles (falling-and-floor-loss 4)
 

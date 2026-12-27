@@ -47,15 +47,6 @@
 //!
 //! # Not modelled here
 //!
-//! * **The `$6ca0.b != 1` gate** on both wall transfers (`reports/
-//!   part12-owner.md` flagged it undecoded; this part names it: `$6ca0` is
-//!   the game-MODE byte -- 1 selects training, read at `$9746`/`$97a8` in the
-//!   round loop's own win-check, and `$116c4` sets it for player 2's
-//!   hardcoded throw stats (`docs/disc-notes.md`'s discr-qqt section), both
-//!   independently. So the wall transfer is gated OFF in training mode -- no
-//!   fixture on hand is a training-mode capture with a live wall crossing, so
-//!   this crate does not gate on it and would over-transfer in training.
-//!   `// UNKNOWN: see bd discr-st8`.
 //! * **Round init, round-over and win/loss** -- match setup is now in
 //!   [`crate::match_setup`], measured. The rest was decoded from the static image
 //!   only (Ghidra plus a raw byte-pattern scan of `discram.bin` with
@@ -116,12 +107,31 @@
 //!   scenarios/round_watch.yaml` is set up for exactly this, not yet run
 //!   through a full round to completion in this pass.
 
-use crate::Player;
+use crate::{MatchRecord, Player, PlayerId};
+
+impl MatchRecord {
+    /// One point for `who`. ST `$9938` (player 1) and `$9956` (player 2), the
+    /// one routine every score goes through: a body hit (`$c9ac`, `$11174`), a
+    /// destroyed tile (`$a0b4`, `$a382`) and, once bonuses are modelled, a
+    /// claimed one (`$9fb6`, `$a2a8`).
+    ///
+    /// The word is two decimal digits, a tens byte and a ones byte: ones 9
+    /// carries. The tens byte is not bounded. `$9938` also counts player 1's
+    /// points in binary at `$6d14`, which nothing here reads.
+    pub fn award_point(&mut self, who: PlayerId) {
+        let [tens, ones] = self.score[who.index()].to_be_bytes();
+        let (tens, ones) = match ones.wrapping_add(1) {
+            10 => (tens.wrapping_add(1), 0),
+            ones => (tens, ones),
+        };
+        self.score[who.index()] = u16::from_be_bytes([tens, ones]);
+    }
+}
 
 /// Far wall transfer: the thrower's own disc reaches the far bound uncaught
 /// and possession passes to the other player. ST `$a5ea`-`$a5fa`
-/// (`disc::Z_FAR`), gated in the original on `$6ca0.b != 1` -- not modelled
-/// here, see the module docs.
+/// (`disc::Z_FAR`). The original skips it in training (`$a5e2`); the caller,
+/// [`crate::disc::step`], holds that gate.
 ///
 /// `players[1]` (P2) is the only one who ever serves in this game mode, so
 /// the far wall (crossed outbound) is always P2's own disc transferring to
