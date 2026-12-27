@@ -4,9 +4,17 @@
 //! player 2's state, position, cell and animation. Disc counts and energy are
 //! taken from the recording: player 1's shield, which moves them, is not
 //! modelled.
+//!
+//! Player 2's releases are compared too: the simulation puts a disc in play on
+//! exactly the frames the recorded player 2 leaves a throw state for state 17,
+//! and the disc is the recorded one. One field is exempt: while player 2 holds
+//! bonus code 2 the original serves kind -5 in place of the thrower's own
+//! (`$c094 cmp.w #2,$6d9a`). The recordings have no `$6d9a` column, so the
+//! replay holds no power: a recorded kind of -5 is counted and the simulated
+//! disc is expected to keep the thrower's kind.
 
 use super::{NO_CELL, anim_cell_for_cursor};
-use crate::{DirBits, DiscSlot, GameState, Input, Player, PlayerId, SteerHook, Tile};
+use crate::{DirBits, DiscSlot, Event, GameState, Input, Player, PlayerId, SteerHook, Tile};
 
 #[derive(serde::Deserialize)]
 struct Row {
@@ -99,14 +107,30 @@ fn seen(p: &Player) -> [(&'static str, i64); 8] {
     ]
 }
 
-/// Runs a whole recording; returns the states player 2 was seen in, or the
-/// first frame and field that differ.
-fn replay(text: &str) -> Result<Vec<u8>, String> {
+/// What a release puts in a disc record, the steering hook apart.
+fn released(d: &DiscSlot) -> (i16, i16, i16, i16, i16, i16, u8, PlayerId, i16) {
+    (
+        d.world_x, d.world_y, d.world_z, d.vel_x, d.vel_y, d.dir_kind, d.active, d.aim, d.damage,
+    )
+}
+
+/// The states player 2 was seen in, and the frame and throw state of each of
+/// its releases.
+#[derive(Default)]
+struct Seen {
+    states: Vec<u8>,
+    releases: Vec<(u32, u8)>,
+    /// Releases the recording made with the code-2 kind.
+    powered: usize,
+}
+
+/// Runs a whole recording, or returns the first frame and field that differ.
+fn replay(text: &str) -> Result<Seen, String> {
     let rows: Vec<Row> = text
         .lines()
         .map(|l| serde_json::from_str(l).expect("row"))
         .collect();
-    let mut states = Vec::new();
+    let mut out = Seen::default();
     let mut p2 = player(&rows[0].p[1]);
     let (anim, cell) = anim_cell_for_cursor(p2.anim_cursor).expect("frame 0 cursor");
     (p2.anim_base, p2.anim_cell, p2.anim_shown) = (anim.start, cell, NO_CELL);
@@ -155,8 +179,44 @@ fn replay(text: &str) -> Result<Vec<u8>, String> {
                 [one, two]
             })
             .collect();
-        st.tick_frame(&passes, row.o);
+        let events = st.tick_frame(&passes, row.o);
         p2 = st.players[1];
+
+        // ST $c068/$c0fe and $b3ee/$b4a0: the recorded release is the frame
+        // the thrower goes from a throw state to 17.
+        let was = prev.p[1][3] as u8;
+        let recorded = matches!(was, 3 | 4 | 15 | 16) && row.p[1][3] == 0x11;
+        let served: Vec<usize> = events
+            .iter()
+            .filter_map(|e| match *e {
+                Event::DiscServed { slot } if st.discs[slot].aim == PlayerId::Two => Some(slot),
+                _ => None,
+            })
+            .collect();
+        if served.len() != usize::from(recorded) {
+            return Err(format!(
+                "frame {} release: recorded {recorded}, served {served:?} (state {was})",
+                row.f
+            ));
+        }
+        if let Some(&slot) = served.first() {
+            let mut theirs = row
+                .d
+                .iter()
+                .find(|d| d[0] as usize == slot)
+                .map(|d| disc(d));
+            if let Some(d) = theirs.as_mut().filter(|d| d.dir_kind == -5) {
+                d.dir_kind = truth.throw_dir_kind;
+                out.powered += 1;
+            }
+            if theirs.map(|d| released(&d)) != Some(released(&st.discs[slot])) {
+                return Err(format!(
+                    "frame {} disc {slot}: expected {theirs:?}, got {:?}",
+                    row.f, st.discs[slot]
+                ));
+            }
+            out.releases.push((row.f, was));
+        }
 
         let want = player(&row.p[1]);
         for ((field, got), (_, expected)) in seen(&p2).into_iter().zip(seen(&want)) {
@@ -167,17 +227,17 @@ fn replay(text: &str) -> Result<Vec<u8>, String> {
                 ));
             }
         }
-        if !states.contains(&p2.state_index) {
-            states.push(p2.state_index);
+        if !out.states.contains(&p2.state_index) {
+            out.states.push(p2.state_index);
         }
     }
-    states.sort_unstable();
-    Ok(states)
+    out.states.sort_unstable();
+    Ok(out)
 }
 
-/// The states of every run in a file of concatenated recordings.
-fn replay_runs(text: &str) -> Result<Vec<u8>, String> {
-    let mut states = Vec::new();
+/// [`replay`] of every run in a file of concatenated recordings.
+fn replay_runs(text: &str) -> Result<Seen, String> {
+    let mut out = Seen::default();
     for run in text
         .split_inclusive('\n')
         .fold(Vec::new(), |mut runs, line| {
@@ -190,11 +250,19 @@ fn replay_runs(text: &str) -> Result<Vec<u8>, String> {
             runs
         })
     {
-        states.extend(replay(&run)?);
+        let seen = replay(&run)?;
+        out.states.extend(seen.states);
+        out.releases.extend(seen.releases);
+        out.powered += seen.powered;
     }
-    states.sort_unstable();
-    states.dedup();
-    Ok(states)
+    out.states.sort_unstable();
+    out.states.dedup();
+    Ok(out)
+}
+
+/// How many releases each of states 3, 4, 15 and 16 made.
+fn per_throw(seen: &Seen) -> [usize; 4] {
+    [3, 4, 15, 16].map(|s| seen.releases.iter().filter(|r| r.1 == s).count())
 }
 
 #[test]
@@ -203,14 +271,23 @@ fn player_two_matches_the_recorded_match() {
     let states = vec![
         0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 15, 16, 17, 18, 19, 20, 26, 27,
     ];
-    assert_eq!(replay_runs(text), Ok(states));
+    let seen = replay_runs(text).unwrap();
+    assert_eq!(seen.states, states);
+    // The running throws: three to the left, one to the right.
+    let running: Vec<_> = seen.releases.iter().filter(|r| r.1 < 15).collect();
+    assert_eq!(running, [&(19, 3), &(328, 3), &(917, 3), &(1018, 4)]);
+    assert_eq!(per_throw(&seen), [3, 1, 2, 5]);
+    assert_eq!(seen.powered, 4);
 }
 
 #[test]
 fn player_two_matches_the_recorded_knockout() {
     let text = include_str!("../../../../tests/fixtures/match_p2_ko.ndjson");
     let states = vec![0, 1, 2, 3, 5, 6, 7, 8, 12, 15, 16, 17, 18, 19, 20, 23, 27];
-    assert_eq!(replay_runs(text), Ok(states));
+    let seen = replay_runs(text).unwrap();
+    assert_eq!(seen.states, states);
+    assert_eq!(per_throw(&seen), [1, 0, 5, 2]);
+    assert_eq!(seen.powered, 5);
 }
 
 #[test]
@@ -219,5 +296,6 @@ fn player_two_matches_the_recorded_exits() {
     let states = vec![
         0, 1, 2, 3, 5, 6, 8, 10, 11, 12, 15, 16, 17, 18, 19, 20, 26, 27,
     ];
-    assert_eq!(replay_runs(text), Ok(states));
+    let seen = replay_runs(text).unwrap();
+    assert_eq!(seen.states, states);
 }

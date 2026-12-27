@@ -210,7 +210,10 @@ pub type ThrowState = (u8, i16, [(u32, i16); 2]);
 ///
 /// 3 and 4 are the running throws, which leave with twice the sideways step;
 /// 15 and 16 are the standing throws. Player 1's four are measured
-/// (`tests/fixtures/p1_throw.ndjson`, `p1_run.ndjson`). The `move.w #$51,d0` that starts every parameter build
+/// (`tests/fixtures/p1_throw.ndjson`, `p1_run.ndjson`), and so are player 2's
+/// gates and offsets (`tests/fixtures/match_p2*.ndjson`, `player/replay.rs`;
+/// state 4 releases once there). The `move.w #$51,d0` that starts every
+/// parameter build
 /// appears exactly eight times in the image, four per player.
 pub const THROW_STATES: [ThrowState; 4] = [
     (3, 2, [(0x2d40, -0x0b), (0x4754, -0x0b)]),
@@ -752,7 +755,8 @@ pub fn step(
 ///
 /// The `$6d9a == 2` bonus (`$6d1c` for player 1) serves kind 5 instead of the
 /// thrower's own: the caller puts it in [`Player::throw_dir_kind`]
-/// ([`crate::powers::throw_speed`]).
+/// ([`crate::powers::throw_speed`]). The `match_p2` recordings carry nine such
+/// releases by player 2 (`player/replay.rs`).
 ///
 /// The free-slot search is `$a9a2 tst.b ($10,a1); bne next` -- `+$10 == 0`,
 /// which is *not* the same test as [`DiscSlot::active`] (bit 7). A retired disc

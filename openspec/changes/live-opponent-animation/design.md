@@ -131,3 +131,40 @@ delta and hit box on all 4,431 frames (`crates/disc-core/src/player/replay.rs`).
 * For group 4: the core's release can now fire live, but the front end's
   `serve_workaround` still fires first, on the throw's first tick.
 
+
+## Findings (group 4, discr-1e1.1.1.4)
+
+* All four of player 2's releases are confirmed by the `match_p2*.ndjson`
+  recordings, cell and X offset: the running throws are state 3 at `$4754`
+  (`x - 11`) and state 4 at `$471a` (`x + 4`, one release, `match_p2` frame
+  1018). `disc::THROW_STATES` already held both (player-one-offense group 2),
+  so nothing was added. `player/replay.rs` now requires a release, and the
+  recorded disc, on exactly the frames the recording has one.
+* Nine of those releases carry kind -5, not the thrower's -3: player 2 holds
+  bonus code 2 (`$c094 cmp.w #2,$6d9a`). The simulation applies it from the
+  held power (`powers::throw_speed`, `bonus-system` task 5.1); the recordings
+  have no `$6d9a` column, so the replay expects the thrower's own kind there.
+* `serve_workaround` is gone. With it, about one start value in 64 reached game
+  over within 6,000 ticks of an idle challenge match; without it all of 0..64
+  do, and the headless test asks for all of them again (bd discr-1e1.2.3.6,
+  whose other half, gating `match_idle`, is untouched).
+* The open question about other release sites stays open: the recordings show
+  no release outside states 3, 4, 15 and 16.
+
+## Findings: the hit-box copy (discr-1e1.1.1.5)
+
+* `$cd54` and `$ce3c` are two copies of one loop inside `$ccba`, player 2's
+  match setup, which `$9672` calls once per match. Opponents 1-15 reach
+  `$cd54`; 16-18 branch at `$ccd2` and reach `$ce3c`. Each copies `+$0C..+$13`
+  of 219 frame blocks, `$161e`.. over `$3032`.. (step `$16`, player 2's block
+  is player 1's plus `$1a14`).
+* Oracle, `--call 0xccba` on `seeds/match_challenge.seed` (sha256
+  `e0132ceb...`) with those eight bytes zeroed in all 219 blocks and `$6c60`
+  set to 15, 16, 17 and 18 (`--call-window 0x6c60 0x6c62 --call-window 0x3032
+  0x4304`): every block comes back with player 1's box, the window equal to the
+  seed's. No seed from before setup exists, so this stands in for it.
+* `--watch 0x3032 0x4304` over the 1388 frames of `match_p2.script`: no write.
+* `disc-core` assumes the copy has happened, for every opponent, which is what
+  the original does: all 253 cells of its 46 player 2 sequences carry the box
+  of the block in the seed's RAM. Nothing to change in the simulation.
+* Still to do: the section in `docs/disc-notes.md`.

@@ -34,6 +34,6 @@ Implements: combat / "Opponent throw releases from its animation"
 Depends on: 3
 Validation: `mise run core-check`; `mise run app-check`; play one match
 
-- [ ] 4.1 Check running-throw releases against the recording from 2.1; add only confirmed entries
-- [ ] 4.2 Add a core test: AI-driven ticks from a seeded state produce a serve with no fed field
-- [ ] 4.3 Delete `serve_workaround` and its tests from the front end; take the serve cue from the event
+- [x] 4.1 Check running-throw releases against the recording from 2.1; add only confirmed entries
+- [x] 4.2 Add a core test: AI-driven ticks from a seeded state produce a serve with no fed field
+- [x] 4.3 Delete `serve_workaround` and its tests from the front end; take the serve cue from the event

@@ -4,9 +4,9 @@
 //! menu/round bookkeeping and drawing; movement, clamping, disc steering
 //! and tile damage all live in `disc-core` (see `docs/state-schema.md`). If
 //! something needed here is not exposed by `disc-core`, that is a contract
-//! gap to be filed, not something to reimplement locally. Two exceptions,
-//! both clearly labelled at their own definitions because `disc-core` itself
-//! documents them as gaps it does not model:
+//! gap to be filed, not something to reimplement locally. One exception,
+//! because `disc-core` itself documents it as a gap it does not model, and one
+//! note:
 //!
 //! * [`round`] -- round/match bookkeeping. `disc-core::round`'s own module
 //!   docs say round init, round-over and win/loss are "not modelled here";
@@ -15,9 +15,6 @@
 //!   is not there.
 //! * Player 2 is driven by the original opponent AI, which the simulation runs
 //!   itself ([`GameState::opponent`]). The app adds no behaviour of its own.
-//! * [`MatchState::serve_workaround`] -- a stand-in serve from when nothing
-//!   advanced player 2's `anim_cursor` live. `disc-core` does now, and group 4
-//!   of `live-opponent-animation` deletes the stand-in; see its own doc.
 //!
 //! # Assets
 //!
@@ -168,9 +165,6 @@ struct MatchState {
     pad: Pad,
     m: Match,
     paused: bool,
-    /// Ticks left before [`Self::serve_workaround`] will act again. See that
-    /// method's docs.
-    p2_serve_cooldown: u16,
     /// The original `.SPL` samples, silent by default -- see [`Self::with_sfx`].
     sfx: Sfx,
     /// The original floors and walls, unloaded by default -- see
@@ -182,11 +176,6 @@ struct MatchState {
     /// see [`Self::with_sprites`].
     sprites: SpriteAtlas,
 }
-
-/// Ticks between [`MatchState::serve_workaround`] attempts: a pacing choice
-/// so a continuously-eligible AI does not fill all four disc slots in four
-/// ticks. Not a decoded value -- roughly 4/5 of a second at 50 Hz.
-const SERVE_COOLDOWN_TICKS: u16 = 40;
 
 /// ST `$6c60`: which of the 15 roster opponents' rule tables player 2 plays
 /// by. 15 is the table the committed traces were captured against.
@@ -204,7 +193,6 @@ impl MatchState {
             pad: Pad::default(),
             m: Match::new(mode),
             paused: false,
-            p2_serve_cooldown: 0,
             sfx: Sfx::default(),
             gfx: TileArt::default(),
             wall_hits: WallHits::default(),
@@ -240,85 +228,6 @@ impl MatchState {
         self
     }
 
-    /// Stand in for the opponent's throw release.
-    ///
-    /// Written when nothing advanced player 2's `anim_cursor` outside a trace
-    /// replay, so `GameState::update`'s gate on `disc::THROW_STATES` could not
-    /// open. `disc-core` now computes the cursor; this still fires first, on
-    /// the throw's first tick, and is to be deleted (`live-opponent-animation`
-    /// group 4).
-    ///
-    /// This calls the exact same public `disc::serve` `GameState::update`
-    /// calls, with the same standing-throw constants from
-    /// `disc::THROW_STATES` (states 15/16, chosen by facing -- not the
-    /// running smashes at 3/4, which wind up over several held frames this
-    /// workaround does not attempt to reconstruct), and repeats the same two
-    /// lines of bookkeeping `GameState::update` does on a successful serve
-    /// (`state_index` to [`disc_core::disc::STATE_AFTER_THROW`],
-    /// `discs_out` incremented). It calls `disc-core`'s own decoded function
-    /// with `disc-core`'s own decoded constants; the only thing "worked
-    /// around" is WHEN it fires, not what it does.
-    ///
-    /// Deliberately independent of the `Input` fed to `GameState::tick`:
-    /// `movement` supplies only the sideways step / pop-up `disc::serve`
-    /// itself reads off `Input::dir`, and `want_serve` is
-    /// [`Self::p2_wants_to_throw`]: the AI's own fire press, seen once core
-    /// has put player 2 in a standing-throw state.
-    fn serve_workaround(&mut self, movement: Input, want_serve: bool) {
-        if self.p2_serve_cooldown > 0 {
-            self.p2_serve_cooldown -= 1;
-            return;
-        }
-        let p2 = self.cur.players[1];
-        if !want_serve || p2.discs_out >= p2.disc_cap {
-            return;
-        }
-        // disc::THROW_STATES[2] is state 15, [3] is state 16 -- see that
-        // constant's own table.
-        let (_, step, sides) = if p2.facing == disc_core::FACING_LEFT {
-            disc_core::disc::THROW_STATES[2]
-        } else {
-            disc_core::disc::THROW_STATES[3]
-        };
-        let (_, x_offset) = sides[disc_core::PlayerId::Two.index()];
-        let mut scratch = Vec::new();
-        let served = disc_core::disc::serve(
-            &mut self.cur.discs,
-            disc_core::PlayerId::Two,
-            &p2,
-            movement,
-            x_offset,
-            step,
-            &mut scratch,
-        );
-        if served.is_some() {
-            self.cur.players[1].state_index = disc_core::disc::STATE_AFTER_THROW;
-            self.cur.players[1].discs_out += 1;
-            self.p2_serve_cooldown = SERVE_COOLDOWN_TICKS;
-            // Bypasses `disc-core`'s own event list (this calls `disc::serve`
-            // directly, per this method's own doc) -- cue it here instead.
-            self.sfx.play(Cue::Throw);
-        }
-    }
-
-    /// The joystick the opponent held in the last pass (`$6da1`), as far as
-    /// [`Self::serve_workaround`] reads it.
-    fn p2_stick(&self) -> Input {
-        let stick = self.cur.opponent.map_or(0, |o| o.stick);
-        Input {
-            dir: DirBits(stick & 0x0f),
-            fire_edge: false,
-            fire_held: stick & 0x80 != 0,
-        }
-    }
-
-    /// The opponent is holding fire in one of its standing-throw states: the
-    /// point at which the ST releases a disc once the wind-up animation reaches
-    /// its release frame. [`Self::serve_workaround`] stands in for the release.
-    fn p2_wants_to_throw(&self, input: Input) -> bool {
-        input.fire_held && matches!(self.cur.players[1].state_index, 15 | 16)
-    }
-
     /// Advance exactly one 50 Hz tick.
     fn step_tick(&mut self) {
         self.sfx.tick();
@@ -334,8 +243,6 @@ impl MatchState {
                 for cue in cues.chain(audio::state_cues(&self.prev.players, &self.cur.players)) {
                     self.sfx.play(cue);
                 }
-                let p2 = self.p2_stick();
-                self.serve_workaround(p2, self.p2_wants_to_throw(p2));
                 self.m.observe(&mut self.cur.players);
                 if let Phase::RoundOver { winner, .. } | Phase::GameOver { winner } = self.m.phase {
                     let who = [PlayerId::One, PlayerId::Two][winner];
@@ -352,7 +259,6 @@ impl MatchState {
                     fresh.opponent = Some(Opponent::new(OPPONENT));
                     self.prev = fresh.clone();
                     self.cur = fresh;
-                    self.p2_serve_cooldown = 0;
                     self.wall_hits = WallHits::default();
                     self.m.start_round();
                 }
@@ -695,42 +601,6 @@ mod tests {
         assert_eq!(clock.feed(30.0), cap, "a 30 s stall owes at most the cap");
     }
 
-    #[test]
-    fn serve_workaround_puts_a_disc_in_play_when_p2_wants_to_serve() {
-        let mut ms = MatchState::new(Mode::Training);
-        assert!(
-            ms.cur.discs.iter().all(|d| !d.simulated()),
-            "nothing served yet"
-        );
-        ms.serve_workaround(Input::default(), true);
-        assert_eq!(
-            ms.cur.discs.iter().filter(|d| d.simulated()).count(),
-            1,
-            "one disc now in play"
-        );
-        assert_eq!(ms.cur.players[1].discs_out, 1);
-    }
-
-    #[test]
-    fn serve_workaround_respects_the_cooldown_and_the_disc_cap() {
-        let mut ms = MatchState::new(Mode::Training);
-        // Wanting to serve every tick for far longer than the cooldown must
-        // not exceed the disc cap (4, `round::P2_FRESH_DISC_CAP`).
-        for _ in 0..(u32::from(SERVE_COOLDOWN_TICKS) * 6) {
-            ms.serve_workaround(Input::default(), true);
-        }
-        let in_play = ms.cur.discs.iter().filter(|d| d.simulated()).count();
-        assert!(in_play <= 4, "never exceeds the disc cap, got {in_play}");
-        assert!(in_play >= 1, "still served at least one");
-    }
-
-    #[test]
-    fn serve_workaround_does_nothing_when_not_wanted() {
-        let mut ms = MatchState::new(Mode::Training);
-        ms.serve_workaround(Input::default(), false);
-        assert!(ms.cur.discs.iter().all(|d| !d.simulated()));
-    }
-
     /// Fire and LEFT on player 1's pad launches a disc through `disc-core`'s
     /// own release. The disc is given by hand: the round starts with none.
     #[test]
@@ -821,22 +691,24 @@ mod tests {
         assert!(ms.cur.tiles.iter().all(|t| t.walkable()), "fresh floor");
     }
 
+    /// An idle player 1 loses the match from every start value of the
+    /// generator tried: the opponent's own release puts the discs in play.
     #[test]
     fn an_unattended_challenge_match_reaches_game_over() {
         let ticks_per_second = 50;
         let generous_budget = ticks_per_second * 120; // two minutes at 50 Hz
-        let reaches_game_over = |start: u32| {
+        let ticks_to_game_over = |start: u32| {
             let mut ms = MatchState::new(Mode::Challenge);
             ms.cur.frame = start;
             ms.cur.seed_rng();
-            (0..generous_budget).any(|_| {
+            (1..=generous_budget).find(|_| {
                 ms.step_tick();
                 matches!(ms.m.phase, Phase::GameOver { .. })
             })
         };
-        assert!(
-            (0..64).any(reaches_game_over),
-            "no start value of 64 reached game over within {generous_budget} ticks"
-        );
+        let stuck: Vec<u32> = (0..64)
+            .filter(|&v| ticks_to_game_over(v).is_none())
+            .collect();
+        assert_eq!(stuck, [], "no game over within {generous_budget} ticks");
     }
 }
