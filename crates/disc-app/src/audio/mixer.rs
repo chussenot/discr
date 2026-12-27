@@ -45,7 +45,15 @@ impl VolumeTable {
     /// Read the table from the program's memory image (`$8410`). `None` if the
     /// image is too short or an entry does not name registers 8, 9 and 10.
     pub fn from_memory(memory: &[u8]) -> Option<Self> {
-        let table = memory.get(TABLE_ADDRESS..TABLE_ADDRESS + 256 * 8)?;
+        Self::from_entries(memory.get(TABLE_ADDRESS..TABLE_ADDRESS + 256 * 8)?)
+    }
+
+    /// The same table from its 256 entries of 8 bytes, wherever they are: the
+    /// launcher's music has its own at `$1cfc`.
+    pub fn from_entries(table: &[u8]) -> Option<Self> {
+        if table.len() != 256 * 8 {
+            return None;
+        }
         let mut levels = [0; 256];
         for (level, entry) in levels.iter_mut().zip(table.as_chunks::<8>().0) {
             if [entry[0], entry[2], entry[4]] != [8, 9, 10] {
@@ -66,7 +74,7 @@ impl VolumeTable {
 
     /// `byte`'s level as a signed 16-bit value: the level of a zero sample is
     /// the middle, and the whole range is halved to fit.
-    fn pcm(&self, byte: u8) -> i16 {
+    pub(super) fn pcm(&self, byte: u8) -> i16 {
         let diff = i64::from(self.level(byte)) - i64::from(self.level(0));
         i16::try_from(diff / 2).unwrap_or(if diff < 0 { i16::MIN } else { i16::MAX })
     }

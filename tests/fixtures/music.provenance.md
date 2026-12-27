@@ -69,4 +69,6 @@ Six runs, each a cold boot:
 - VBL numbers move by some tens (floppy), and the second play is cut where Space
   happened to land.
 
-So a test of a port compares notes exactly and levels with a tolerance.
+So a test of a port cannot compare samples with this run's by position. It
+compares notes with these files and samples with `music_ticks.ndjson`, which
+records where each write fell (`music_ticks.provenance.md`).

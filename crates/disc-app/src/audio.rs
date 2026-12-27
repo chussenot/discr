@@ -22,6 +22,12 @@
 //! samples are those of the original's large-memory set ([`Cue::sample`]).
 //! `DIC13` is never started by the original.
 //!
+//! # Music
+//!
+//! The opening's tune is not a file of the image but a player in
+//! `LAUNCHER.HA`, ported in [`music`]. One pass is rendered at [`load`] and
+//! played round while [`Sfx::set_music`] says so; only the opening does.
+//!
 //! # No sound device
 //!
 //! macroquad starts its audio thread with the window, and that thread panics
@@ -36,13 +42,16 @@
 //! logged and its cue stays silent.
 
 mod mixer;
+mod music;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use disc_assets::{AssetError, DiskImage};
+use disc_assets::{AssetError, DiskImage, MusicData};
 use disc_core::{Cue, Event};
-use macroquad::audio::{Sound, load_sound_from_bytes, play_sound_once, stop_sound};
+use macroquad::audio::{
+    PlaySoundParams, Sound, load_sound_from_bytes, play_sound, play_sound_once, stop_sound,
+};
 
 use mixer::{OUTPUT_HZ, Slot, VolumeTable};
 
@@ -83,6 +92,8 @@ struct Voice {
     values: [usize; SAMPLE_FILES.len()],
     /// The sample last handed to the mixer.
     playing: Option<usize>,
+    /// The tune is playing.
+    music: bool,
 }
 
 impl Voice {
@@ -103,6 +114,8 @@ impl Voice {
 pub struct Sfx {
     sounds: [Option<Sound>; SAMPLE_FILES.len()],
     voice: Rc<RefCell<Voice>>,
+    /// One pass of the tune.
+    music: Option<Sound>,
 }
 
 impl Sfx {
@@ -132,6 +145,30 @@ impl Sfx {
     /// tick's cues.
     pub fn tick(&self) {
         self.voice.borrow_mut().slot.tick();
+    }
+
+    /// Start the tune from its beginning, looping, or cut it. Nothing to do
+    /// if it already does that.
+    pub fn set_music(&self, on: bool) {
+        if std::mem::replace(&mut self.voice.borrow_mut().music, on) == on {
+            return;
+        }
+        let Some(tune) = &self.music else { return };
+        if on {
+            let looped = PlaySoundParams {
+                looped: true,
+                volume: 1.0,
+            };
+            play_sound(tune, looped);
+        } else {
+            stop_sound(tune);
+        }
+    }
+
+    /// Whether the tune was last told to play.
+    #[cfg(test)]
+    pub fn music_on(&self) -> bool {
+        self.voice.borrow().music
     }
 
     /// Cut whatever plays and free the voice.
@@ -172,7 +209,39 @@ pub fn run_silent_without_a_device() {
     }));
 }
 
-/// Read the volume table and every sample from `image` and convert them. Call
+/// `--dump-music <file.wav> [seconds]`: write the tune as it is played, by
+/// default one pass, to a WAV file and print its levels. `None` if `args` does
+/// not ask for it. The file is the original's music: not to be committed.
+pub fn dump_music(
+    mut args: impl Iterator<Item = String>,
+    image: &DiskImage,
+) -> Option<Result<(), String>> {
+    args.find(|a| a == "--dump-music")?;
+    Some((|| {
+        let usage = "usage: --dump-music <file.wav> [seconds]";
+        let path = args.next().ok_or(usage)?;
+        let data = MusicData::load(image)?;
+        let samples = match args.next() {
+            Some(n) => music::seconds(&data, n.parse().map_err(|_| usage)?)?,
+            None => music::pass(&data)?,
+        };
+        let peak = samples.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0);
+        let squares: u64 = samples
+            .iter()
+            .map(|&s| u64::from(s.unsigned_abs()).pow(2))
+            .sum();
+        let rms = (squares as f64 / samples.len().max(1) as f64).sqrt();
+        std::fs::write(&path, wav16(&samples, OUTPUT_HZ)).map_err(|e| format!("{path}: {e}"))?;
+        println!(
+            "{path}: {} samples at {OUTPUT_HZ} Hz, peak {peak}, rms {rms:.1}",
+            samples.len()
+        );
+        Ok(())
+    })())
+}
+
+/// Read the volume table and every sample from `image` and convert them, and
+/// render the tune. Call
 /// once, before the first match starts.
 pub async fn load(image: &DiskImage) -> Result<Sfx, String> {
     let memory = image.resident_image().map_err(|e| e.to_string())?;
@@ -190,6 +259,11 @@ pub async fn load(image: &DiskImage) -> Result<Sfx, String> {
                 "disc-app: audio: {name} failed to decode ({err:?}); this sample will be silent"
             ),
         }
+    }
+    let tune = music::pass(&MusicData::load(image)?)?;
+    match load_sound_from_bytes(&wav16(&tune, OUTPUT_HZ)).await {
+        Ok(sound) => sfx.music = Some(sound),
+        Err(err) => eprintln!("disc-app: audio: the music failed to decode ({err:?}); silent"),
     }
     Ok(sfx)
 }

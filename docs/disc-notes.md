@@ -4626,8 +4626,8 @@ Hatari only; nothing was listened to (`tests/fixtures/music.provenance.md`).
 `LAUNCHER.HA` plays four sampled voices mixed in software from `DISC.ALL`
 (Timer A sample output, Timer B `$1ac0` sequencer), from about 2 s before the
 title until fire or Space; `PROGRAM.HA` has no player. Addresses and data layout:
-`openspec/changes/original-audio/design.md`, findings of group 5. The
-recreation does not play it (owner decision, discr-1e1.6.1.5).
+`openspec/changes/original-audio/design.md`, findings of group 5 and of task
+5.2 (the player, ported: `disc-app`'s `audio/music.rs`).
 
 ## The front screens, decoded (match-hud-and-screens 5)
 

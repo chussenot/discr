@@ -10,9 +10,12 @@
 //! at 50 Hz (`tests/fixtures/screens_opening_flips.ndjson`). They are the time
 //! the ST
 //! takes to decode them, so two runs can differ by a VBL. Its pause on the
-//! last logo frame while it reads `50.NSQ` from the floppy is not kept.
+//! last logo frame while it reads `50.NSQ` from the floppy is not kept, except
+//! for its end: the music starts there, and the title [`MUSIC_LEAD_VBLS`]
+//! later, as in the original.
 //!
-//! Silent: the original's music is not ported yet.
+//! The logo is silent. [`Show::music`] says when the tune plays: from that
+//! start until the title is left.
 
 use disc_assets::{DiskImage, nsq};
 
@@ -22,6 +25,10 @@ use crate::frame::{Frame, HEIGHT, LineColours, SCREEN_BYTES};
 const FIRST_LOGO_VBLS: u16 = 10;
 /// VBLs every other logo frame stays on screen.
 const LOGO_VBLS: u16 = 6;
+/// VBLs from the music's start to the first title frame, the last logo frame
+/// still up: 115 frames at the launcher's 60 Hz, 1.92 s
+/// (`tests/fixtures/music_events.ndjson`, `player_start` to `title`).
+const MUSIC_LEAD_VBLS: u16 = 96;
 /// VBLs each title frame stays on screen. The first and the last are long:
 /// the first is a whole new picture to decode.
 const TITLE_VBLS: [u16; 50] = [
@@ -135,9 +142,22 @@ impl Show {
             .expect("a frame of the animation")
     }
 
+    /// The last logo frame.
+    const LAST_LOGO: usize = 35;
+
+    /// Whether the tune plays: under the last logo frame once its own time is
+    /// over, and under the title.
+    pub fn music(&self) -> bool {
+        match self.part {
+            Part::Logo => self.frame == Self::LAST_LOGO && self.shown >= LOGO_VBLS,
+            Part::Title => true,
+        }
+    }
+
     fn duration(&self) -> u16 {
         match self.part {
             Part::Logo if self.frame == 0 => FIRST_LOGO_VBLS,
+            Part::Logo if self.frame == Self::LAST_LOGO => LOGO_VBLS + MUSIC_LEAD_VBLS,
             Part::Logo => LOGO_VBLS,
             Part::Title => TITLE_VBLS[self.frame],
         }
@@ -231,11 +251,54 @@ mod tests {
             }
             // The last logo frame's time is in the load it covers.
             if tag == "logo35" {
-                assert_eq!(vbls, LOGO_VBLS);
+                assert_eq!(vbls, LOGO_VBLS + MUSIC_LEAD_VBLS);
             } else {
                 let seen = measured(&tag);
                 assert!(seen.contains(&vbls), "{tag}: {vbls}, not {seen:?}");
             }
+        }
+    }
+
+    /// audio / "Music": silent through the logo, then on from 1.92 s before
+    /// the title and as long as the title stays.
+    #[test]
+    fn the_music_starts_a_lead_before_the_title() {
+        let movie = movie();
+        let events = include_str!("../../../tests/fixtures/music_events.ndjson");
+        let vbl = |name: &str| -> u32 {
+            let start = format!("{{\"event\":\"{name}\",\"vbl\":");
+            events
+                .lines()
+                .find_map(|l| l.strip_prefix(&start))
+                .unwrap_or_else(|| panic!("{name} was not recorded"))
+                .trim_end_matches('}')
+                .parse()
+                .unwrap()
+        };
+        // 60 Hz frames there, 50 Hz here.
+        let lead = ((vbl("title") - vbl("player_start")) * 50).div_ceil(60);
+        assert_eq!(lead, u32::from(MUSIC_LEAD_VBLS));
+        assert!(vbl("player_start") > vbl("logo_end"));
+
+        let mut show = Show::new();
+        let mut silent = 0;
+        while !show.music() {
+            assert_eq!(show.part, Part::Logo);
+            assert!(!show.vbl(&movie, false));
+            silent += 1;
+        }
+        assert_eq!(silent, FIRST_LOGO_VBLS + 35 * LOGO_VBLS);
+        let mut playing = 0;
+        while show.part == Part::Logo {
+            assert!(show.music());
+            assert!(!show.vbl(&movie, false));
+            playing += 1;
+        }
+        assert_eq!(playing, MUSIC_LEAD_VBLS);
+        // Round the title, it goes on.
+        for _ in 0..2000 {
+            assert!(show.music());
+            assert!(!show.vbl(&movie, false));
         }
     }
 
@@ -245,7 +308,9 @@ mod tests {
         let movie = movie();
         let mut show = Show::new();
         // Held all through the logo, which plays to its end.
-        let logo = usize::from(FIRST_LOGO_VBLS) + 35 * usize::from(LOGO_VBLS);
+        let logo = usize::from(FIRST_LOGO_VBLS)
+            + 35 * usize::from(LOGO_VBLS)
+            + usize::from(MUSIC_LEAD_VBLS);
         for _ in 0..logo {
             assert!(!show.vbl(&movie, true));
         }

@@ -62,12 +62,13 @@ recorded loop timing, `player+$12`, `+$6e`, `+$70` and the disc's owner byte
   the pause and result text and the lines under the picture are this front
   end's own; the
   original's samples, started where the simulation reports a sound; the opening
-  (logo, then title) decoded from the disk image's animations, silent.
+  (logo, then title) decoded from the disk image's animations, with the
+  original's music played from the disk image's data under the title.
 
 ### What is not
 
 * The original's credit cards, menu, selection and result screens (the menus
-  are text), and the opening music (measured, not played; an owner decision). See
+  are text). See
   `openspec/changes/match-hud-and-screens` and `original-audio`.
 * Nobody has looked at the running window or listened to it (the build machine
   has no display or sound device; `discr-1e1.3.1.7`).

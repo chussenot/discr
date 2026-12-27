@@ -17,6 +17,7 @@
 pub mod dir;
 pub mod habs;
 pub mod ice;
+pub mod music;
 pub mod nsq;
 pub mod resident;
 
@@ -26,6 +27,7 @@ use std::path::{Path, PathBuf};
 pub use dir::{DirEntry, DirError, TRUE_OFFSET_DELTA, parse_directory};
 pub use habs::{ProgramError, Segment, parse_program};
 pub use ice::IceError;
+pub use music::MusicData;
 pub use resident::{ASSET_ADDRESSES, RESIDENT_SIZE, asset_address};
 
 /// A failure to read the image or one of its files.

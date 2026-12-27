@@ -184,8 +184,67 @@ at 60 Hz (`$ff820a` = 0) and `PROGRAM.HA` at 50 Hz. The VBL counts of the logo
 and title in `screens_opening` are therefore 60 Hz frames; what a European TOS
 gives was not measured.
 
+## Findings (task 5.2: the player, ported)
+
+Owner: the original music is wanted. The player is ported
+(`crates/disc-assets/src/music.rs`, `crates/disc-app/src/audio/music.rs`).
+Evidence: code-read of `LAUNCHER.HA`; measured,
+`tests/fixtures/music_ticks.provenance.md`.
+
+**Data.** `DISC.ALL`: a word `$0012`, where the sample records start; four long
+offsets, the tracks; 20 records `{offset.l, length.w}`; then track and sample
+bytes. Samples are signed 8 bit. `LAUNCHER.HA`:
+
+| Address | What |
+|---|---|
+| `$7dd7c` | 31 volume factors, long, 16.16 |
+| `$7ddfc` | instrument pointers: `{n, n x {lowest note, sample, root note}, volume}` |
+| `$7de58` | pattern pointers: `{n.w, n x {voices.w, variable, volume, shift, track}}` |
+| `$7de76` | song: `ff tempo.w`, `fe mode`, `8n v` variable n, `01`-`7f` pattern, `80` loop |
+| `$13a0` | volume for velocity / 2 |
+| `$13e0`, `$1560` | 96 semitone steps (16.16), 15 sixteenth-semitone factors |
+| `$1cfc` | 256 x 8 bytes of register/value pairs, the shape of `$8410` |
+| `$2f2e`, `$2f30` | clip divisor 128, tempo 96 |
+
+**Volume.** `$1c4c` builds 32 tables of 256: table 0 silent, table i = sample x
+2 x factor i, rounded. A voice's table is `velocity curve + pattern volume +
+instrument volume - $3e`, held to 0..31.
+
+**Pitch.** A note is `(note + shift) * 16 + quarter * 4` sixteenths of a
+semitone; the step is that of its distance from the zone's root, 16.16:
+`(base + ((base * fraction >> 16) + 8 >> 4)) >> 4` (`$12de`).
+
+**Mixing.** Each voice adds its step before each of the two samples; the sample
+index is the integer part as a **signed** word (**ST bug**: a sample longer
+than 32767 would be read before its start). The sum of four is doubled, held to
+-128..127 and used as the output byte. The echo's delay and volume are 0.
+
+**Sequencer.** A tick: at a bar (192 ticks) with nothing pending, read the song
+to its next pattern; advance the tick; each channel's due events (a note takes
+a free voice of its mask, or its last); then stop every voice whose position is
+past `length - (100 * step >> 16)`.
+
+**Loop.** At tick 9216 the song jumps to its start, restarting both timers.
+The port's second pass equals its first byte for byte, so the front end renders
+one pass (579600 pairs, 120.75 s) and plays it round.
+
+**Proof.** 1207524 register triples, a whole pass and two bars, equal Hatari's;
+every recorded note starts at its tick on its voice. The recording supplies
+only when each write landed: the sequencer shares the processor with the mixer,
+so a tick's changes spread over some pairs (27 for the first tick, 2 to 17
+otherwise). The front end applies a tick at once; that is the one difference,
+under 2 ms except at the very start (about 4 ms). An earlier run had 10 samples
+of 1547006 that did not place (provenance file).
+
+**Timing.** Timer A 4 x 128, Timer B 200 x 161 MFP cycles, independent of the
+video rate. Hatari's Timer B runs about 2 parts in a million slow against
+Timer A; the port uses the MFP's exact ratio.
+
+**In the front end.** The original's music starts 115 frames at 60 Hz before
+the first title frame, the last logo frame still up while it loads. The
+rewrite, which loads nothing there, holds that frame 96 VBLs more so that the
+music leads the title as it did. The requirement's "logo" is the animation.
+
 ## Open Questions
 
-- Owner: port the music player, render it offline from the image, or ship
-  without? (Comparison and recommendation in bead discr-1e1.6.1.5.) Shipping
-  without means rewriting requirement "Music".
+None for this group.

@@ -5,11 +5,15 @@ One run boots from the floppy, lets the title loop through one whole play of
 the tune and the start of the next, leaves the title, walks the menus into a
 CHALLENGE match and serves.  All the way Hatari traces every write to the sound
 chip into a pipe, which this script reduces to numbers; breakpoints record
-where the music starts and stops and every note the sequencer starts.
+where the music starts and stops and every note the sequencer starts.  They
+also read the mixer's interrupt counter ($258c) wherever the sequencer changes
+a voice, which is what lets a port be compared with the sound chip writes
+sample for sample (--ticks, music_ticks.provenance.md).
 
     python3 scripts/music_hatari.py --work /some/scratch/dir
         [--events tests/fixtures/music_events.ndjson]
-        [--ym tests/fixtures/music_ym.ndjson] [--no-wav] [--run-only]
+        [--ym tests/fixtures/music_ym.ndjson] [--no-wav]
+        [--ticks tests/fixtures/music_ticks.ndjson]
 
 The WAV (audio of the original: never commit it) stays in --work; the fixture
 gets its duration and levels only.  Needs what scripts/collect.py needs.
@@ -40,7 +44,30 @@ ONCE = {"logo": "pc = $2d50 && d0 & $ffff = 0",   # first LORI.NSQ frame shown
 # The player: init, stop, start of a pattern.  Hit every time.
 EVERY = {"player_start": "pc = $1766", "player_stop": "pc = $195a",
          "pattern": "pc = $165a"}
+# `subq.w #1,$2f92.l` at $1ac8: the player is in memory.  PROGRAM.HA is loaded
+# over it and runs code at the same addresses; a breakpoint without this would
+# fire there for ever and fill the disk.
+PLAYER_LOADED = "($1ac8).l = $53790000"
+# Ticks written: one play of the song and two bars of the next.
+TICKS = 9216 + 2 * 192
+# Hatari quits by itself here, far past the end of a good run (about 16000).
+MAX_VBLS = 30000
 NOTE_PC = 0x1992            # a voice starts: D0 note, D3 channel, A2 voice
+# Where the sequencer's changes reach the mixer's records (the instruction
+# that writes; the breakpoint stops before it), and the value that says which
+# voice: (pc, expression).  "tick" is the end of the channels, just
+# before the sample ends are looked at.
+CHANGES = {"tick": (0x1bea, "($2f90).w"),     # the sample ends are looked at
+           "table": (0x1a4c, "(a2+1).b"),     # a voice starts: volume table,
+           "position": (0x1352, "(a2+1).b"),  # position,
+           "step": (0x1356, "(a2+1).b"),      # step
+           "sample": (0x135a, "(a2+1).b"),    # and sample
+           "off_table": (0x1a6a, "(a2+1).b"),  # a note ends
+           "off_step": (0x1a72, "(a2+1).b"),
+           "check": (0x1c00, "(a2+1).b"),     # a voice's position is read
+           "end_position": (0x1c0a, "(a2+1).b"),  # its sample has run out
+           "end_table": (0x1c1a, "(a2+1).b"),
+           "end_step": (0x1c22, "(a2+1).b")}
 
 
 class Trace(threading.Thread):
@@ -116,7 +143,8 @@ class Run:
                 args[args.index("-c") + 1] = cfg
                 if wav:
                     args[args.index("--sound") + 1] = str(RATE)
-                args += ["--trace", "psg_write,video_vbl", "--trace-file", fifo]
+                args += ["--trace", "psg_write,video_vbl", "--trace-file", fifo,
+                         "--run-vbls", str(MAX_VBLS)]
             return popen(args, *a, **k)
 
         self.popen, collect.subprocess.Popen = popen, traced
@@ -167,10 +195,14 @@ class Run:
                 if name == "pattern":
                     cmds += ["m b $fffa19-$fffa22", "m b $ff820a-$ff820b"]
                 self.arm(name, cond, cmds, name in ONCE)
-            self.arm("note", "pc = $%x" % NOTE_PC,
+            self.arm("note", "pc = $%x && %s" % (NOTE_PC, PLAYER_LOADED),
                      ["evaluate #720000", "evaluate VBL", "evaluate ($2f90).w",
                       "evaluate d0 & $ff", "evaluate d1 & $ffff",
                       "evaluate d3 & $ff", "evaluate (a2+1).b"], False)
+            for i, (name, (pc, what)) in enumerate(CHANGES.items()):
+                self.arm(name, "pc = $%x && %s" % (pc, PLAYER_LOADED),
+                         ["evaluate #%d" % (730000 + i), "evaluate ($258c).w",
+                          "evaluate %s" % what], False)
             # The whole tune, its second start and a few bars of it.
             self.wait_hits(marks["pattern"], 2)
             h.dump(os.path.join(self.work, "play.ram"), 0, RAM)
@@ -358,11 +390,46 @@ def write(run, events_path, ym_path):
         f.write(t.stream)       # for the person measuring; not committed
 
 
+def write_ticks(run, path):
+    """A line for every sequencer tick of the first play and two bars of the
+    second: [mixer interrupts before the sample ends are looked at, hash,
+    changes].  The hash is of the samples between the line before and this one.
+    The changes are four characters each: the kind, a letter in the order of
+    CHANGES; the voice; and in two hex digits how many interrupts before the
+    line's count it landed.  Interrupt n writes the second sample of pair n - 1
+    and the first of pair n, so pairs p to q are stream[2 * p + 1 : 2 * q + 1].
+    """
+    kinds = list(CHANGES)
+    count = last = 0
+    changes, lines = [], []
+    for m in re.finditer(r"#73(\d{4}) \(dec\).*?%s.*?%s" % (DEC, DEC),
+                         run.text, re.S):
+        kind, counter, value = kinds[int(m.group(1))], int(m.group(2)), int(m.group(3))
+        # The counter goes up by 2 an interrupt and wraps at $1000.
+        count += (counter // 2 - count) % 2048
+        if kind != "tick":
+            changes.append((kinds.index(kind), value & 0xff, count))
+            continue
+        part = run.trace.stream[3 * (2 * last + 1):3 * (2 * count + 1)]
+        if len(part) != 6 * (count - last) or len(lines) == TICKS:
+            break
+        text = "".join("%s%d%02x" % (chr(ord("a") + k), v, count - at)
+                       for k, v, at in changes)
+        lines.append(json.dumps([count, sha(part)[:8], text],
+                                separators=(",", ":")))
+        changes, last = [], count
+    if len(lines) != TICKS:
+        sys.exit("music_hatari: %d ticks, not %d" % (len(lines), TICKS))
+    with open(path, "w") as f:
+        f.write("".join(line + "\n" for line in lines))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--work", required=True)
     ap.add_argument("--events", default=os.path.join(ROOT, "tests/fixtures/music_events.ndjson"))
     ap.add_argument("--ym", default=os.path.join(ROOT, "tests/fixtures/music_ym.ndjson"))
+    ap.add_argument("--ticks", default=os.path.join(ROOT, "tests/fixtures/music_ticks.ndjson"))
     ap.add_argument("--no-wav", action="store_true")
     ap.add_argument("--disk", default=screens_hatari.asset(collect.DEF_DISK))
     ap.add_argument("--tos", default=screens_hatari.asset(collect.DEF_TOS))
@@ -370,6 +437,9 @@ def main():
     run = Run(os.path.abspath(a.work), a.disk, a.tos, not a.no_wav)
     run.go()
     write(run, a.events, a.ym)
+    write_ticks(run, a.ticks)
+    # The debugger's log is large and everything in it has been read.
+    os.unlink(run.h.logpath)
     print("music_hatari: -> %s, %s" % (a.events, a.ym))
 
 

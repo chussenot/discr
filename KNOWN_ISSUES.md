@@ -76,8 +76,9 @@ Bead ids are in `bd`; this list is a snapshot.
   fades themselves are the original's (`front_fades.ndjson`).
 * The exit wipe lasts 20 VBLs, measured under the legacy timing; ST-timing
   recordings show 26-27.
-* **Opening music:** measured on Hatari, not played yet. The owner asked for
-  the original music; the player is being ported (discr-1e1.6.1.5).
+* Opening music: the front end applies a sequencer tick at once; the original
+  spreads it over the mixer's interrupts, 0.2 to 1.8 ms later (about 4 ms at
+  the first). Nobody has listened to it (`original-audio` design, task 5.2).
 * Credits: a key held over from the title is not counted as the original
   counts it (`credits_sampling.ndjson`).
 * The frame gates' colours come from the oracle only, not from Hatari.

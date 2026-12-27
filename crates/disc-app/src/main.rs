@@ -28,7 +28,8 @@
 //! ([`screen`]).
 //!
 //! `disc-app --dump-frame <file.ppm> [ticks]` writes one such frame to a file
-//! without opening a window ([`dump`]).
+//! without opening a window ([`dump`]), and `--dump-music <file.wav>
+//! [seconds]` writes the opening's tune ([`audio::dump_music`]).
 
 #![forbid(unsafe_code)]
 
@@ -565,6 +566,14 @@ enum Screen {
     Match(Box<MatchState>),
 }
 
+/// One VBL of the opening: its picture moves on and the tune follows it. True
+/// when the title has been left, which cuts the tune.
+fn opening_vbl(show: &mut Show, movie: &Movie, skip: bool, sfx: &Sfx) -> bool {
+    let left = show.vbl(movie, skip);
+    sfx.set_music(!left && show.music());
+    left
+}
+
 /// The disk image: `DISCR_DSC`, or the copy tracked in the repository.
 fn disk_image_path() -> std::path::PathBuf {
     std::env::var_os("DISCR_DSC").map_or_else(
@@ -626,6 +635,13 @@ fn main() {
         }
         return;
     }
+    if let Some(done) = audio::dump_music(std::env::args().skip(1), &assets.image) {
+        if let Err(err) = done {
+            eprintln!("disc-app: {err}");
+            std::process::exit(2);
+        }
+        return;
+    }
     audio::run_silent_without_a_device();
     let window = Conf {
         window_title: "Disc (1990, Loriciel) -- disc-core front end".into(),
@@ -678,7 +694,7 @@ async fn run(assets: Assets) {
                 let skip = Controllers::either_fire(|k| is_key_down(k.code()));
                 for _ in 0..clock.feed(f64::from(get_frame_time())) {
                     session.vbl = session.vbl.wrapping_add(1);
-                    if show.vbl(&assets.movie, skip) {
+                    if opening_vbl(show, &assets.movie, skip, &sfx) {
                         let mut menus = Menus::new(Menu::credits(true), *session);
                         // The original's joystick bytes start empty: a fire
                         // still held from the title is no report.
@@ -877,6 +893,44 @@ mod tests {
         });
         menus.pads.poll(|k| k == key, |k| k == key);
         menus.shown_tick(&[0x0777; 16])
+    }
+
+    /// audio / "Music": the tune is cut on the VBL the title is left, and
+    /// neither the menus nor a match bring it back.
+    #[test]
+    fn music_stops_with_the_title_and_stays_off_in_menus_and_matches() {
+        let image = disc_assets::DiskImage::open(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/disch/DSC"
+        ))
+        .expect("the tracked image parses");
+        let movie = Movie::load(&image).expect("the animations");
+        let sfx = Sfx::default();
+        let mut show = Show::new();
+        assert!(!sfx.music_on());
+        let mut vbls = 0;
+        while !sfx.music_on() {
+            assert!(!opening_vbl(&mut show, &movie, true, &sfx), "in the logo");
+            vbls += 1;
+            assert!(vbls < 1000);
+        }
+        // Space held: the title goes as soon as it may, and the tune with it.
+        while !opening_vbl(&mut show, &movie, true, &sfx) {
+            assert!(sfx.music_on());
+        }
+        assert!(!sfx.music_on());
+
+        let mut menus = Menus::new(Menu::credits(true), Session::default());
+        for _ in 0..1000 {
+            menus.shown_tick(&[0x0777; 16]);
+        }
+        assert!(!sfx.music_on());
+        let mut ms = game(GameType::Challenge).with_sfx(sfx.clone());
+        ms.begin();
+        for _ in 0..1000 {
+            ms.step_tick();
+        }
+        assert!(!sfx.music_on());
     }
 
     /// The presses of `screens_opponents` for its second opponent, through the

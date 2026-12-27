@@ -106,9 +106,9 @@ Evidence: code-read - $9760-$97a2
 - **THEN** the gong sounds once only
 
 ### Requirement: Music
-The opening SHALL play the original's tune from the end of the logo until the title is left, looping. The logo, credits, menus and matches SHALL have no music. The tune is four sampled voices on the three volume registers, one 9216-tick pattern at 76.3 ticks a second.
+The opening SHALL play the original's tune, mixed from the disk image's data, starting 1.92 s before the first title frame and looping until the title is left. The logo animation, credits, menus and matches SHALL have no music.
 
-Evidence: measured - tests/fixtures/music_events.ndjson (Hatari); code-read - LAUNCHER.HA $1766-$27ec
+Evidence: measured - tests/fixtures/music_events.ndjson, music_ticks.ndjson (Hatari: every register write of a pass); code-read - LAUNCHER.HA $1766-$27ec
 
 #### Scenario: Title left
 - **WHEN** fire or Space leaves the title
