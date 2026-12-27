@@ -134,7 +134,10 @@ def programmes():
             ("patch_p1_wins", 600, "", [(0x6CAD, "ff")], []),
             ("patch_p2_wins", 600, "", [(0x6D2D, "ff")], []),
             ("patch_p1_floor", 900, joystick(1, 900), floor_patch(0x761E, range(8)), []),
-            ("patch_p2_floor", 900, "", floor_patch(0x759E, range(8)), [])]
+            # With the route masks ($1556) cleared as $a07a clears them when
+            # a cell breaks: without that the state cannot be reached.
+            ("patch_p2_floor", 900, "",
+             floor_patch(0x759E, range(8)) + [(0x1556, "00" * 8)], [])]
     # $88 = 0 is the small-memory machine: no extra samples.
     out.append(("patch_small_memory", 3000, joystick(3, 3000), [(0x88, "0000")], []))
     # $6da0 = 0 gives player two to the second joystick ($10eac) instead of

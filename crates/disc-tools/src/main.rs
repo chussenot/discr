@@ -303,6 +303,12 @@ struct Frame {
     /// player 2's byte is the second joystick, not `$6da1`.
     #[serde(default)]
     pass_joy2: Vec<u8>,
+    /// `[$6c58, $6c59]` of each pass as the player dispatcher first read
+    /// them. Only a frame in which a joystick report landed during a dispatch
+    /// has it: `pass_joy` and `pass_joy2` are sampled after the dispatcher and
+    /// then hold bytes no player read (oracle/README.md).
+    #[serde(default)]
+    pass_read: Vec<[u8; 2]>,
     /// ST `$6c97`: nonzero in a two-player match whose ports are exchanged,
     /// player 1 then reading `$6c59` (`$10ed4`).
     #[serde(default)]
@@ -569,6 +575,9 @@ impl Frame {
 
     /// The byte of joystick port `port` in pass `k`.
     fn port_byte(&self, port: usize, k: usize) -> u8 {
+        if let Some(read) = self.pass_read.get(k) {
+            return read[port];
+        }
         let (pass, sample) = match port {
             0 => (&self.pass_joy, self.joy_6c58),
             _ => (&self.pass_joy2, self.joy_6c59),

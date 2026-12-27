@@ -281,3 +281,12 @@ Fixtures `training_stage{1,2,3}.ndjson` (oracle, whole stages) and
   carried on the measurement above alone.
 - The paragraph above that says `Career` does not carry the last side is
   superseded.
+
+## Findings (oracle2: the byte the dispatcher read, bd discr-1e1.4.2.11)
+
+- The three matches of 25 that parted on a two-pass frame (input seeds 6, 11,
+  21) had a joystick report land while the dispatcher ran: the trace's
+  `pass_joy` held the new byte, the player had read the old one. The oracle now
+  adds `pass_read` to such a frame and `tracecheck` replays from it; all three
+  replay to their exit (`match_report.ndjson` gates one, seed 376). Input seed
+  22 still parts, on the retired disc's count.

@@ -52,3 +52,11 @@ on both sides (`$99b8`), disc icons (`$99d4`) and bonus pictures (`$9a36`).
 * The display is bit plane 2 alone.
 * The disc icons are drawn from `$6d0c`/`$6d8c`, the discs a player has, held
   or in flight: `$6d0a` changes without the picture changing.
+
+## Colours (`palette_sha256`)
+
+The SHA-256 of the colours of each line under the picture (big-endian words,
+masked to `$0777`), from the program's own palette writes as the oracle records
+them (`disc-oracle --palette-out`, `scripts/oracle_palette.py`,
+`oracle/README.md`), taken in the frame records, lines 0 to 39 only (the call records have none), for the video frame after the one the
+picture was finished in. Oracle only.

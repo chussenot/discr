@@ -7,7 +7,8 @@ Columns no replay reads are dropped. `match_whole.progression.json` holds `$6c5d
 and `$6ab4` as `$11782`, progression, finds them.
 
 `--input-seed N --rows N --name X` writes the first N rows of another input seed's
-match to `X.ndjson`, with no progression file (`match_walk`: 10, 230).
+match to `X.ndjson`, with no progression file (`match_walk`: 10, 230;
+`match_report`: 376, 258, a joystick report landing in the dispatcher).
 
     python3 scripts/match_whole.py --seed seeds/match_challenge.seed \
         --oracle oracle/disc-oracle --out tests/fixtures

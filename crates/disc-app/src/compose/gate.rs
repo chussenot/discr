@@ -5,13 +5,15 @@
 //!
 //! | fixture | what is compared | excluded, and why |
 //! |---|---|---|
-//! | `frames.ndjson` | 320 x 200 and the sixteen colours of every line | nothing |
-//! | `end_frames.ndjson` | the same: a match's last frames | nothing |
-//! | `effect_frames.ndjson`, `overlap_frames.ndjson` | 320 x 200 | colours: the oracle drops palette writes and these records hold none |
-//! | `body_frames.ndjson`, `exchanged_frames.ndjson` | 320 x 200 | the same |
-//! | `tile_frames.ndjson`, `players.ndjson` | 320 x 200 | the same; drawing calls patched out of these seeds draw nothing here either |
-//! | `tile_restore.ndjson` ([`crate::tiles`]) | the whole restore buffer | the same |
-//! | `hud_frames.ndjson` ([`crate::status`]) | lines 0 to 39 | lines 40 to 199: the fixture records the status display alone |
+//! | `frames.ndjson`, `end_frames.ndjson` | 320 x 200 and the sixteen colours of every line | nothing |
+//! | `effect_frames.ndjson`, `overlap_frames.ndjson` | the same | nothing |
+//! | `body_frames.ndjson`, `exchanged_frames.ndjson` | the same | nothing |
+//! | `tile_frames.ndjson`, `players.ndjson` | the same | nothing; drawing calls patched out of these seeds draw nothing here either |
+//! | `tile_restore.ndjson` ([`crate::tiles`]) | the whole restore buffer | colours: the buffer is not displayed |
+//! | `hud_frames.ndjson` ([`crate::status`]) | lines 0 to 39, pixels and colours | lines 40 to 199: the fixture records the status display alone |
+//!
+//! The colours are the program's own writes to the palette registers, as the
+//! oracle records them (`oracle/README.md`).
 //!
 //! The reference pictures are not committed. With them under `tmp/`, where
 //! the capture scripts leave them, a failure says how many pixels differ.
@@ -554,7 +556,8 @@ fn picture(dir: &str, name: &str) -> Option<Frame> {
     ))
 }
 
-/// Compose every frame of `fixture` and compare it whole. `two` marks the
+/// Compose every frame of `fixture` and compare it whole, pixels and the
+/// colours of every line. `two` marks the
 /// series match with exchanged sides. Returns how many there were.
 fn gate(fixture: &'static str, dir: &str, two: bool) -> usize {
     let s = setup();
@@ -590,6 +593,10 @@ fn gate(fixture: &'static str, dir: &str, two: bool) -> usize {
             assert_eq!(drawn, listed, "{}: draw order", r.name);
         }
         let frame = compose(&s, &state, &sprites, names);
+        // The colours of every line, from the program's own palette writes.
+        if sha256(&frame.palette_bytes()) != r.field("palette_sha256") {
+            wrong.push(format!("{}: colours", r.name));
+        }
         if sha256(&frame.pixels) != r.field("index_sha256") {
             let base = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tmp");
             std::fs::write(format!("{base}/{dir}/{}.mine", r.name), &frame.pixels).ok();

@@ -66,5 +66,10 @@ Within `$9d9c` the measured order is each record's `order`.
 
 ## Limits
 
-* Colours are not compared: the oracle drops palette writes.
+* `palette_sha256` of every frame record: the colours of the 200 lines under
+  the picture, over big-endian words masked to `$0777`, from the program's own
+  palette writes as the oracle records them (`disc-oracle --palette-out`,
+  `scripts/oracle_palette.py`): those of the video frame after the one the
+  picture was finished in. The two lower bands come from the Timer B handlers
+  run on the side (`oracle/README.md`); oracle only.
 * One backdrop (`DECOR03`), one opponent.

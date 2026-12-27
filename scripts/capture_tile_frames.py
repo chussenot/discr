@@ -16,6 +16,7 @@ import argparse, json, os, subprocess, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import capture_frames as cf  # noqa: E402
+import oracle_palette as op  # noqa: E402
 
 RESTORE_BUFFER = 0x1571C
 RTS = "4e75"
@@ -192,8 +193,9 @@ def capture(oracle, seed, tmp):
         banks = ram[0x7596:0x769E].hex()
         previous = banks
         probe = os.path.join(tmp, name + ".probe")
-        cmd = [oracle, "--seed", path, "--frames", str(max(wanted) + 2),
-               "--trace", os.devnull, "--probe-out", probe]
+        cmd = [oracle, "--seed", path, "--frames", str(max(wanted) + 3),
+               "--trace", os.devnull, "--probe-out", probe,
+               "--palette-out", probe + ".pal"]
         for lo, hi in (cf.STATE, cf.SCREENS):
             cmd += ["--probe", hex(cf.PRESENT_PC), hex(lo), hex(hi)]
         cmd += ["--probe", hex(cf.TIMER_PC), hex(cf.CLOCK[0]),
@@ -203,6 +205,7 @@ def capture(oracle, seed, tmp):
             sys.exit("capture_tile_frames: %s: oracle failed:\n%s"
                      % (name, run.stderr))
         state, seen, done = None, -1, set()
+        palettes = op.load(probe + ".pal")
         with open(probe) as f:
             for line in f:
                 r = json.loads(line)
@@ -230,6 +233,7 @@ def capture(oracle, seed, tmp):
                     "status": cf.status_of(ram, state, clock),
                     "frame": frame,
                     "index_sha256": cf.sha(cf.decode(screen)),
+                    "palette_sha256": op.sha(op.shown(palettes, frame)),
                     "state_lo": cf.STATE[0],
                     "state": state.hex(),
                 }, screen))

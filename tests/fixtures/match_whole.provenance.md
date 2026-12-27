@@ -22,3 +22,20 @@ sha256 `a590c52cfac0194b6d6a4c95c25e47a28f87e9c6889c734e72205faab5d6b3c0`.
 
 Replayed from `GameState::new_match` by `disc-tools`
 (`computed::training_stages::a_whole_match_set_up_here_leaves_the_originals_generator`).
+
+## match_report.ndjson
+
+bd discr-1e1.4.2.11: a joystick report that lands while the player dispatcher
+runs. The same command with `--input-seed 376 --rows 258 --name match_report`,
+sha256 `256c04008fc121346b5e57ae65348460ed31a04c8d931e280d82f33db3b2c3df`.
+
+* The row with `pass_read` is a two-pass frame: `pass_joy`, sampled at `$96c6`,
+  holds the byte of the report that had just landed; `pass_read` the byte the
+  dispatcher read (`oracle/README.md`). Replayed from `new_match` it follows the
+  original to its last row; without the column it leaves it on that row
+  (`computed::training_stages::a_report_landing_in_the_dispatcher_replays_from_the_byte_read`).
+* Oracle only. Also replayed to the exit, not committed (2 to 3.6 MB each):
+  input seeds 6, 11 and 21, which left the original at rows 1375, 431 and 777
+  without `pass_read`. Input seed 22 still leaves it at row 684
+  (`discs[2].active`): the retired disc's count of a long iteration, not the
+  joystick.

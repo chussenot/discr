@@ -29,6 +29,7 @@ import argparse, json, os, subprocess, sys, tempfile
 
 sys.dont_write_bytecode = True
 import capture_frames as cf
+import oracle_palette as op
 from capture_tile_frames import poked
 
 RTS = "4e75"
@@ -92,8 +93,9 @@ def signed(v):
     return v - 0x10000 if v & 0x8000 else v
 
 
-def run(oracle, seed, name, frames, script, probes, tmp):
-    """The probe lines of one oracle run."""
+def run(oracle, seed, name, frames, script, probes, tmp, palettes=None):
+    """The probe lines of one oracle run. A dict `palettes` is filled with
+    the colours of its video frames."""
     path = os.path.join(tmp, name + ".txt")
     with open(path, "w") as f:
         f.write("".join(line + "\n" for line in script))
@@ -102,9 +104,13 @@ def run(oracle, seed, name, frames, script, probes, tmp):
            str(frames + 4), "--trace", os.devnull, "--probe-out", out]
     for pc, (lo, hi) in probes:
         cmd += ["--probe", hex(pc), hex(lo), hex(hi)]
+    if palettes is not None:
+        cmd += ["--palette-out", out + ".pal"]
     done = subprocess.run(cmd, stderr=subprocess.PIPE, text=True)
     if done.returncode:
         sys.exit("capture_players: oracle failed:\n" + done.stderr)
+    if palettes is not None:
+        palettes.update(op.load(out + ".pal"))
     with open(out) as f:
         for line in f:
             r = json.loads(line)
@@ -143,19 +149,21 @@ def projections(oracle, seed, tmp):
 
 
 def frames_of(oracle, seed, name, frames, script, wanted, tmp):
-    """{n: (frame, players, tiles, indices, feet)} for the first $9700 hit at
-    or after each frame n of `wanted`. feet holds each player's (sx, sy)."""
+    """{n: (frame, players, tiles, indices, feet, ..., colours)} for the
+    first $9700 hit at or after each frame n of `wanted`. feet holds each
+    player's (sx, sy); colours is the SHA-256 of the lines it is shown with."""
     out, players, tiles, feet = {}, None, None, [None, None]
     bonus, clock, status = None, None, None
     with open(seed, "rb") as f:
         ram = f.read()
     previous = ram[BANKS[0]:BANKS[1]]
+    palettes = {}
     # The status display's values are read in one window, $6a00..$6e00.
     for r in run(oracle, seed, name, frames, script,
                  [PROBES[1], PROBES[3]] + PROBES[5:7]
                  + [(cf.PRESENT_PC, (cf.STATE[0], 0x6E00)), PROBES[8],
                     (cf.PRESENT_PC, cf.SCREENS), (cf.TIMER_PC, cf.CLOCK)],
-                 tmp):
+                 tmp, palettes):
         pc, lo, mem = r["pc"], r["lo"], r["mem"]
         if pc == cf.TIMER_PC:
             clock = mem
@@ -177,7 +185,8 @@ def frames_of(oracle, seed, name, frames, script, wanted, tmp):
                 screen = mem[buffer - lo:buffer - lo + cf.SCREEN_BYTES]
                 for n in due:
                     out[n] = (r["frame"], players, tiles, cf.decode(screen),
-                              list(feet), bonus, status, previous)
+                              list(feet), bonus, status, previous,
+                              op.sha(op.shown(palettes, r["frame"])))
             previous = tiles[BANKS[0] - TILES[0]:BANKS[1] - TILES[0]]
             feet = [None, None]
     missing = [n for n in wanted if n not in out]
@@ -215,7 +224,8 @@ def inside(rect_list):
 
 
 def frame_record(name, n, shot, script):
-    frame, players, tiles, indices, feet, bonus, status, previous = shot
+    (frame, players, tiles, indices, feet, bonus, status, previous,
+     colours) = shot
     boxes = rects(players, feet)
     return {
         "kind": "frame", "name": name, "frame": frame, "script": script,
@@ -227,11 +237,19 @@ def frame_record(name, n, shot, script):
            if previous != tiles[BANKS[0] - TILES[0]:BANKS[1] - TILES[0]]
            else {}),
         "index_sha256": cf.sha(bytes(indices)),
+        "palette_sha256": colours,
         "sha256": cf.sha(bytes(indices[i] for i in inside(boxes))),
     }
 
 
-def seed_shot(seed):
+def seed_colours(oracle, seed, tmp):
+    """The colours the seed's displayed frame is shown with: video frame 0."""
+    palettes = {}
+    list(run(oracle, seed, "seed", 1, [], [], tmp, palettes))
+    return op.sha(op.lines(palettes[0]))
+
+
+def seed_shot(seed, colours):
     """The seed's own displayed frame, ($6ab0), in the shape of frames_of's.
     No routine runs, so the players' projected points are looked up here, in
     the seed's tables, as $a668-$a6ae does it for points on the court."""
@@ -252,7 +270,7 @@ def seed_shot(seed):
             ram[0x6E00:0x6E40],
             cf.status_of(ram, ram[cf.STATE[0]:cf.STATE[1]],
                          ram[cf.CLOCK[0]:cf.CLOCK[1]]),
-            ram[BANKS[0]:BANKS[1]])
+            ram[BANKS[0]:BANKS[1]], colours)
 
 
 def capture(oracle, seed, tmp):
@@ -274,7 +292,7 @@ def capture(oracle, seed, tmp):
             records.append(frame_record(label, n, shots[n], script))
             pictures[label] = shots[n][3]
 
-    shot = seed_shot(seed)
+    shot = seed_shot(seed, seed_colours(oracle, seed, tmp))
     record = frame_record("ref_seed", 0, shot, [])
     # Nothing is patched out of this one: it shows the seed's disc.
     with open(seed, "rb") as f:

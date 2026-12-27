@@ -59,3 +59,11 @@ and floor gaps. `index_sha256` is over the whole buffer it wrote.
   backdrop. Both start on the iteration after the hit.
 * The floor tile stays at first and dissolves through 48 masks, one an
   iteration, from the same iteration on.
+
+## Colours (`palette_sha256`)
+
+The SHA-256 of the colours of each line under the picture (big-endian words,
+masked to `$0777`), from the program's own palette writes as the oracle records
+them (`disc-oracle --palette-out`, `scripts/oracle_palette.py`,
+`oracle/README.md`), taken in the run that records the frame, for the video frame after the one the
+picture was finished in. Oracle only.

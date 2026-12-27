@@ -44,3 +44,11 @@ in these runs none was.
   2's are 16 or 32px by `+$14`.
 * The player areas are backdrop, floor and wall tiles, shadow and picture;
   nothing else.
+
+## Colours (`palette_sha256`)
+
+The SHA-256 of the colours of each line under the picture (big-endian words,
+masked to `$0777`), from the program's own palette writes as the oracle records
+them (`disc-oracle --palette-out`, `scripts/oracle_palette.py`,
+`oracle/README.md`), taken in the run that records the frame (`ref_seed`: video frame 0 of a run from the seed), for the video frame after the one the
+picture was finished in. Oracle only.

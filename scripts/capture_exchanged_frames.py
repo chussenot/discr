@@ -15,7 +15,12 @@ import capture_frames as cf
 import capture_effect_frames as fx
 from capture_tile_frames import poked
 
-EXCHANGED = [(0x6C96, "ff"), (0x6C97, "ff"), (0x6DA0, "00")]
+# The last three are what a two-player match's set-up does to the palette
+# ($115d4): the table at $11664 (sides exchanged) over $156fc, its colour 15
+# to $6c54, $200 to $1571a.
+EXCHANGED = [(0x6C96, "ff"), (0x6C97, "ff"), (0x6DA0, "00"),
+             ("copy", 0x156FC, 0x11664, 32), ("copy", 0x6C54, 0x11682, 2),
+             (0x1571A, "0200")]
 
 
 def programmes():

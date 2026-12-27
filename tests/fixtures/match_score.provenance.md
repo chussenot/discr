@@ -2,7 +2,7 @@
 
 round-rules 3.1 (bd discr-1e1.2.3.3). Command: see `match_setup.provenance.md`
 (`score_trace` in the same script writes this file).
-sha256 `50571c693438b549ecf7cc27f6a439b1cd22fff1c57456f53f5306431727e0ab`. Seed: `seeds/match_challenge.seed` (gitignored), sha256
+sha256 `de38ccb4e88f6e0beffa7eafd0148f8901db5c74fc4e58d1c288d7440fe5d64c`. Seed: `seeds/match_challenge.seed` (gitignored), sha256
   `e0132ceb5b8d9273f21ce7f1cf00867c01ba3885f3a46206323cfb045633cbdf`.
 
 **Not the original as shipped.** Three bytes of state differ from the seed:
@@ -21,3 +21,11 @@ waived it stopped after 25 ticks until player 2's animation was computed, and
 after 104 until the walk entries wrote `$6d28`.
 
 **Oracle only**, not compared with Hatari.
+
+## Regenerated (bd discr-1e1.2.3.7)
+
+The script no longer wrote the committed bytes because the oracle's trace had
+grown since the recording: `grid` has 17 pairs and `banks` 33 (the 17th entry
+of a tile bank, `fix(core)` d132b97), and the columns `barrier_6e17`,
+`pos_6e36`, `life_6e38` and, in some, `pass_joy2` were added. Every value the
+older file held is unchanged, row for row.

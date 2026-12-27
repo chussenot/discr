@@ -43,12 +43,21 @@ buffer `($6aac)`.
 The main loop draws some things before the simulation (`$969e`-`$96b6`) and
 others after it (`$96d8`-`$96e8`), so a renderer needs both states.
 
+## Colours
+
+`palette_sha256` is taken from the program's own palette writes, recorded by the
+oracle (`--palette-out`, `scripts/oracle_palette.py`, `oracle/README.md`): the
+registers during the video frame after the one the picture was finished in
+(`seed`: video frame 0). It came to the same hashes as the rule below, which
+`palette_156fc` and `colour15_6c54` are the sources of.
+
 ## Palette rule
 
 Lines 0-39: colours 4-7 and 12-15 are `$0752` (VBL handler `$8198`), the rest
 from the table at `$156FC`. Lines 40-124: the table, colour 15 from `$6c54`
 (Timer B `$8320`). Lines 125-199: the table (`$8362` restores colour 15). The
-capture refuses a state with a fade running (`$6c4c`/`$6c4d`).
+capture refuses a state with a fade running (`$6c4c`/`$6c4d`), in which the
+record's two palette sources would not give the colours.
 
 ## Compared with Hatari
 

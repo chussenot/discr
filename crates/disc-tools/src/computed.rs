@@ -437,6 +437,32 @@ mod training_stages {
         }
     }
 
+    /// A joystick report that lands while the player dispatcher runs: the
+    /// trace's `pass_joy` is the byte after it, `pass_read` the byte the
+    /// player read. The replay follows the original with the second, and
+    /// leaves it on that row with the first.
+    #[test]
+    fn a_report_landing_in_the_dispatcher_replays_from_the_byte_read() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/match_report.ndjson"
+        );
+        let text = std::fs::read_to_string(path).expect("fixture");
+        let rows: Vec<&str> = text.lines().collect();
+        replay_from_set_up(&rows);
+
+        let spoiled: Vec<String> = rows
+            .iter()
+            .map(|l| {
+                let mut row: serde_json::Value = serde_json::from_str(l).expect("json");
+                row.as_object_mut().expect("a row").remove("pass_read");
+                row.to_string()
+            })
+            .collect();
+        let spoiled: Vec<&str> = spoiled.iter().map(String::as_str).collect();
+        assert!(std::panic::catch_unwind(|| replay_from_set_up(&spoiled)).is_err());
+    }
+
     /// Another match's first 230 rows: player 1 walks left toward a tile that
     /// collapses on the way, and the walk probe of the iteration that clears it
     /// already holds the animation (row 201).

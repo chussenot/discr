@@ -55,11 +55,12 @@ IMPACT for rebounds and strikes (the recreation plays the large-memory set).
 The other 56 records lay after a divergence of the state itself. Those were
 taken up in bd discr-1e1.1.1.13 and discr-1e1.2.1.13: `holds37` and
 `patch_p1_wins` now replay to their last row (`window_holds37`,
-`window_p1_wins`). `patch_p2_floor` still parts at row 1, and its patch is why:
-it zeroes player two's floor words and leaves the route masks at `$1556`,
-which the game clears as it breaks a cell (`$a07a`), a state play cannot
-reach. With the masks zeroed as well the run agrees to row 41, where one pass
-spans a VBL. `rand9`, `hold_right` and `leftright` part on a retired disc's
+`window_p1_wins`). `patch_p2_floor` parted at row 1 while its patch left the
+route masks at `$1556` set, which the game clears as it breaks a cell
+(`$a07a`): a state play cannot reach. Since bd discr-1e1.6.1.10 the patch
+clears the masks too; the run agrees to row 41, where one pass spans a VBL
+(3 of 3 sound starts up to there). The 960 records counted above are from
+before that change. `rand9`, `hold_right` and `leftright` part on a retired disc's
 count in an iteration of two frames (`reports/main-loop-pacing.md` section 6).
 
 Four sites are still not reached by any run: `$bf5e`, `$c01a`, `$c42a`,

@@ -29,6 +29,7 @@ import argparse, json, os, subprocess, sys, tempfile
 
 sys.dont_write_bytecode = True
 import capture_frames as cf
+import oracle_palette as op
 from capture_players import PROGRAMMES
 from capture_tile_frames import poked
 
@@ -75,8 +76,8 @@ def word(mem, lo, at):
 
 
 def play(oracle, seed, name, frames, script, tmp):
-    """Yield (frame, sources, clock as drawn, names, lines 0-39) at each
-    $9700 hit of one run. The run may end in a disk access, once the match is
+    """Yield (frame, sources, clock as drawn, names, lines 0-39, colours of
+    those lines) at each $9700 hit of one run. The run may end in a disk access, once the match is
     over; the hits before it stand."""
     with open(seed, "rb") as f:
         ram = f.read()
@@ -85,7 +86,8 @@ def play(oracle, seed, name, frames, script, tmp):
         f.write("".join(line + "\n" for line in script))
     out = os.path.join(tmp, name + ".probe")
     cmd = [oracle, "--seed", seed, "--script", path, "--frames", str(frames),
-           "--trace", os.devnull, "--probe-out", out]
+           "--trace", os.devnull, "--probe-out", out,
+           "--palette-out", out + ".pal"]
     probes = [(TIMER_PC, CLOCK), (cf.PRESENT_PC, SOURCES),
               (cf.PRESENT_PC, (0x6AAC, 0x6AB0))]
     probes += [(cf.PRESENT_PC, (at, at + AREA)) for at in BUFFERS]
@@ -93,6 +95,7 @@ def play(oracle, seed, name, frames, script, tmp):
         cmd += ["--probe", hex(pc), hex(lo), hex(hi)]
     subprocess.run(cmd, stderr=subprocess.DEVNULL)
     clock = sources = front = None
+    palettes = op.load(out + ".pal")
     with open(out) as f:
         for line in f:
             r = json.loads(line)
@@ -103,8 +106,12 @@ def play(oracle, seed, name, frames, script, tmp):
                 sources = mem
             elif lo == 0x6AAC:
                 front = int.from_bytes(mem, "big")
-            elif lo == front and clock is not None:
-                yield r["frame"], sources, clock, names(ram, sources), mem
+            elif (lo == front and clock is not None
+                  # The run's last pictures are never shown.
+                  and r["frame"] + 1 in palettes):
+                colours = op.shown(palettes, r["frame"])[:LINES]
+                yield (r["frame"], sources, clock, names(ram, sources), mem,
+                       op.sha(colours))
     os.unlink(out)
 
 
@@ -132,14 +139,15 @@ def values(sources, clock, who):
 
 
 def frame_record(name, shot, script, pokes):
-    frame, sources, clock, who, area = shot
+    frame, sources, clock, who, area, colours = shot
     return {"kind": "frame", "name": name, "frame": frame, "script": script,
             "pokes": ["%x=%s" % p for p in pokes],
-            **values(sources, clock, who), "sha256": lines_sha(area)}
+            **values(sources, clock, who), "sha256": lines_sha(area),
+            "palette_sha256": colours}
 
 
 def state_key(shot):
-    _, sources, _, _, _ = shot
+    sources = shot[1]
     return tuple(word(sources, SOURCES[0], at)
                  for key in ("score", "energy", "discs", "bonus")
                  for at in WORDS[key])

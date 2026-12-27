@@ -92,7 +92,7 @@ fn every_routine_draws_what_the_original_s_does() {
     }
 }
 
-/// The finished picture, over the backdrop, in states the original played
+/// The finished picture, over the backdrop, pixels and colours, in states the original played
 /// into: discs changing hands, strikes, a knock out, points, the clock
 /// carrying, bonuses picked up and poked.
 #[test]
@@ -106,6 +106,13 @@ fn the_display_area_equals_the_original_s_in_every_recorded_state() {
         assert_eq!(
             sha256(&frame.pixels[..AREA]),
             r.field("sha256"),
+            "{}",
+            r.name
+        );
+        // The colours the oracle recorded for those lines: sixteen words each.
+        assert_eq!(
+            sha256(&frame.palette_bytes()[..40 * 16 * 2]),
+            r.field("palette_sha256"),
             "{}",
             r.name
         );

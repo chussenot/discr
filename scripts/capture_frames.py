@@ -7,9 +7,10 @@ Runs disc-oracle from a seed and probes two points of the main loop:
   $9700  before the buffer swap: the buffer at ($6aac) holds a finished frame
 
 For each frame of FRAMES it decodes that buffer to 320x200 colour indices,
-rebuilds the sixteen colours of every line from RAM (the oracle discards
-palette writes; see palette_lines), and writes one record: state plus the
-SHA-256 of the indices and of the palette. No pixel is written to the
+takes the sixteen colours of every line from the program's own palette writes
+(disc-oracle --palette-out, oracle_palette.py) and writes one record: state
+plus the SHA-256 of the indices and of the colours. palette_lines is what
+those writes come to in a settled match, for check_frames_hatari.py. No pixel is written to the
 committed fixture. The pictures go to --dump (under tmp/, gitignored), which
 disc-app's tests read to count differing pixels.
 
@@ -17,6 +18,9 @@ disc-app's tests read to count differing pixels.
     python3 scripts/capture_frames.py --check    # compare, write nothing
 """
 import argparse, hashlib, json, os, subprocess, sys, tempfile
+
+sys.dont_write_bytecode = True
+import oracle_palette as op
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -111,15 +115,16 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def probes(oracle, seed, name, last_frame, tmp):
-    """Yield (pc, frame, lo, bytes) from one oracle run."""
+def probes(oracle, seed, name, last_frame, tmp, palettes):
+    """Yield (pc, frame, lo, bytes) from one oracle run; `palettes` is filled
+    with the colours of its video frames."""
     script = os.path.join(tmp, name + ".txt")
     with open(script, "w") as f:
         f.write("".join(line + "\n" for line in SCRIPTS[name]))
     out = os.path.join(tmp, name + ".probe")
     cmd = [oracle, "--seed", seed, "--script", script,
            "--frames", str(last_frame + 4), "--trace", os.devnull,
-           "--probe-out", out]
+           "--probe-out", out, "--palette-out", out + ".pal"]
     for pc, (lo, hi) in ((DRAW_PC, STATE), (PRESENT_PC, STATE),
                          (PRESENT_PC, PALETTE), (PRESENT_PC, RESTORE),
                          (PRESENT_PC, SCREENS)):
@@ -127,6 +132,7 @@ def probes(oracle, seed, name, last_frame, tmp):
     run = subprocess.run(cmd, stderr=subprocess.PIPE, text=True)
     if run.returncode:
         sys.exit("capture_frames: oracle failed:\n" + run.stderr)
+    palettes.update(op.load(out + ".pal"))
     with open(out) as f:
         for line in f:
             r = json.loads(line)
@@ -142,9 +148,10 @@ def capture(oracle, seed, tmp):
     done = {}
     for programme in SCRIPTS:
         wanted = [(n, at) for n, p, at in FRAMES if p == programme]
-        draw, present, hit = None, {}, None
+        draw, present, palettes = None, {}, {}
         for pc, frame, lo, mem in probes(oracle, seed, programme,
-                                         max(at for _, at in wanted), tmp):
+                                         max(at for _, at in wanted), tmp,
+                                         palettes):
             if pc == DRAW_PC:
                 draw = mem
                 continue
@@ -155,22 +162,27 @@ def capture(oracle, seed, tmp):
             for n in names:
                 done[n] = record(n, programme, frame, seed_sha, draw,
                                  present[STATE[0]], present[PALETTE[0]], mem,
-                                 present[RESTORE[0]])
+                                 present[RESTORE[0]],
+                                 op.shown(palettes, frame))
         missing = [n for n, _ in wanted if n not in done]
         if missing:
             sys.exit("capture_frames: no frame reached for %s" % missing)
 
     # The seed itself: the displayed buffer, ($6ab0), holds a finished frame,
-    # so a reader of the seed needs no oracle to get this one.
+    # so a reader of the seed needs no oracle to get this one. It is on screen
+    # in video frame 0.
+    palettes = {}
+    list(probes(oracle, seed, "idle", 1, tmp, palettes))
     rec, screen = record("seed", None, 0, seed_sha, None,
                          ram[STATE[0]:STATE[1]], ram[PALETTE[0]:PALETTE[1]],
                          ram[SCREENS[0]:SCREENS[1]],
-                         ram[RESTORE[0]:RESTORE[1]], pointer=0x6AB0)
+                         ram[RESTORE[0]:RESTORE[1]], op.lines(palettes[0]),
+                         pointer=0x6AB0)
     return [(rec, screen)] + [done[n] for n, _, _ in FRAMES]
 
 
 def record(name, programme, frame, seed_sha, draw, state, table, screens,
-           restore, pointer=0x6AAC):
+           restore, lines, pointer=0x6AAC):
     at = lambda a: a - STATE[0]
     flags = state[at(0x6C4A):at(0x6C4D) + 1]
     fade_to = int.from_bytes(state[at(0x6C4E):at(0x6C52)], "big")
@@ -194,7 +206,7 @@ def record(name, programme, frame, seed_sha, draw, state, table, screens,
         "palette_156fc": "".join("%04x" % c for c in colours),
         "colour15_6c54": court_15,
         "index_sha256": sha(decode(screen)),
-        "palette_sha256": sha(palette_bytes(palette_lines(colours, court_15))),
+        "palette_sha256": op.sha(lines),
         "restore_sha256": sha(decode(restore)),
         "state_lo": STATE[0],
         "state": state.hex(),

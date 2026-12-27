@@ -39,8 +39,9 @@ that "passes" is still auditable because every forgiven access is on stderr.
 Timer A **is** emulated (MFP source 13, vector `$4d`): it plays samples, and
 its exit path writes below `$8000`, which an earlier version of this file
 got wrong. A measured run enters its handler about 99 times a frame while a
-sample plays (`scripts/sound_log.py`). Timer B is **not** emulated: it writes
-one palette register and cannot touch state below `$8000`. If the differ ever
+sample plays (`scripts/sound_log.py`). Timer B is **not** emulated in the
+timeline: its handlers write palette registers and nothing the game reads
+below `$8000` (see "Colours" below). If the differ ever
 disagrees, that assumption is the first suspect.
 
 ## The sampling-point contract
@@ -63,6 +64,14 @@ pre-execution.
 Joystick bits: `$01` up, `$02` down, `$04` left, `$08` right, `$80` fire.
 
 [Musashi]: https://github.com/kstenerud/Musashi
+
+## The joystick bytes of a pass
+
+`pass_joy` (`$6c58`), `pass_joy2` (`$6c59`) and `pass_ai` are read at `$96c6`,
+after the player dispatcher. A joystick report is an interrupt and can land
+while the dispatcher runs, after a player read the byte. A frame in which that
+happened has one more key, `pass_read`: `[$6c58, $6c59]` of each pass as the
+dispatcher first read them. A replay takes it instead.
 
 ## Object columns
 
@@ -124,3 +133,25 @@ A record of IN is the windows' bytes back to back. Interrupts stay masked and
 the routine returns to a sentinel at `$ffff0`. A record of OUT is the same
 windows after the call, then a status byte: 1 means it did not return within
 2,000,000 cycles. `scripts/ai_calls.py` drives both flags.
+
+## Colours (`--palette-out`)
+
+The palette registers are write-only, so they are recorded only when asked:
+
+    --palette-out FILE   one line per complete video frame:
+                         {"frame":N,"colours":[16],"changes":[[line,reg,value]]}
+
+`colours` is what display line 0 shows; `changes` are the later writes with the
+display line each happened on. The VBL handler's writes (the top band, the
+fades) are in `colours`. The two lower bands of a match are written by Timer B
+handlers, which the oracle does not deliver as interrupts: with this flag it
+runs the handler at ($120) on the side at lines 40 and 125, puts the RAM back,
+and counts no cycle for it, so a trace is the same with and without the flag.
+Before the first write the registers hold the table at ($6c4e) of the seed (an
+assumption: the seed records no palette). `scripts/oracle_palette.py` reads the
+file.
+
+With the flag the registers can also be read, which the fades do. Without it
+such a read is unstubbed (it aborts, or with `--permissive` returns 0 and the
+fade never ends), so a trace of a run with a fade in it differs between the two:
+the one with the flag is the game's.

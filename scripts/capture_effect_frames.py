@@ -29,6 +29,7 @@ import argparse, json, os, subprocess, sys, tempfile
 sys.dont_write_bytecode = True
 import capture_frames as cf
 import loriciel_depack as ld
+import oracle_palette as op
 from capture_tile_frames import RTS, poked
 
 PLAYERS = (0x6CA0, 0x6D90)
@@ -309,13 +310,15 @@ def long(mem, lo, at):
 
 
 def run(oracle, seed, name, script, frames, tmp):
-    """The probe lines of one oracle run."""
+    """The probe lines of one oracle run; each finished frame's line also
+    holds the run's video frames' colours (`palettes`)."""
     path = os.path.join(tmp, name + ".txt")
     with open(path, "w") as f:
         f.write("".join(line + "\n" for line in script))
     out = os.path.join(tmp, name + ".probe")
     cmd = [oracle, "--seed", seed, "--script", path, "--frames",
-           str(frames + 4), "--trace", os.devnull, "--probe-out", out]
+           str(frames + 4), "--trace", os.devnull, "--probe-out", out,
+           "--palette-out", out + ".pal"]
     for pc, lo, hi in ((PASS_PC,) + PASS, (PROJECT_PC,) + DISCS,
                        (MARK_PC,) + PLAYERS, (NEAR_PC, 0x6D90, 0x6DA0),
                        (cf.PRESENT_PC,) + STATE,
@@ -327,10 +330,13 @@ def run(oracle, seed, name, script, frames, tmp):
     if done.returncode:
         sys.exit("capture_effect_frames: %s: oracle failed:\n%s"
                  % (name, done.stderr))
+    palettes = op.load(out + ".pal")
     with open(out) as f:
         for line in f:
             r = json.loads(line)
             r["mem"] = bytes.fromhex(r["mem"])
+            if r["pc"] == cf.PRESENT_PC:
+                r["palettes"] = palettes
             yield r
     os.unlink(out)
 
@@ -468,6 +474,8 @@ def record_programme(oracle, seed, name, script, wanted, tmp):
                                s["layer"], s["sx"], s["sy"],
                                s["busy"], s["k"], s["count"]] for s in marks],
                     "index_sha256": cf.sha(index),
+                    "palette_sha256": op.sha(op.shown(r["palettes"],
+                                                      r["frame"])),
                 }
                 if any(hook != "stand" for hook, _ in bodies):
                     record["bodies"] = [list(b) for b in bodies]
@@ -524,7 +532,9 @@ def references(oracle, seed, tmp):
     """The reference frames of frames.ndjson, whole."""
     out = []
     for programme in cf.SCRIPTS:
-        wanted = {at: n for n, p, at in cf.FRAMES if p == programme}
+        # The end of the match is capture_frames.py's own fixture.
+        wanted = {at: n for n, p, at in cf.FRAMES
+                  if p == programme and not n.startswith("end_")}
         frames, _, _ = record_programme(
             oracle, seed, "ref_" + programme, cf.SCRIPTS[programme],
             sorted(wanted), tmp)

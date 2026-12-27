@@ -74,3 +74,13 @@ The one start is in `patch_p2_wins`, where nobody died first.
 **Retracted**: `$9baa` / `$9c1c` were labelled "bonus mark hit" until group 4.
 Both sit inside `$9b3e`, the barrier. A disc claiming the marked tile has no
 site of its own: it goes on to the tile's IMPACT (`$a002`, `$a2f4`).
+
+## `patch_p2_floor` (bd discr-1e1.6.1.10)
+
+The patch now clears the eight route masks at `$1556` together with player
+two's floor words, as `$a07a` clears a cell's bit when the cell breaks.
+Re-recorded with the current oracle, only this run's records differ: of its
+first records the two at frame 37 (`$a3d8`, `$a372`) now list two more tile
+events, and 43 records follow them (frames 72 to 514, up to player one's win),
+where the run had none. In `sound_rebounds.ndjson` 18 records of this run are
+added. Every other run's records are unchanged.

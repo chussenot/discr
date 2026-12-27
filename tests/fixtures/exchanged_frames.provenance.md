@@ -28,3 +28,13 @@ game is in either file.
 `$115d4` with `$6c96` set copies the table at `$11644` (`$11664` when
 exchanged) over `$156fc` and then goes on as for one player (`bra $11610`):
 colour 15 of the table becomes `$6c54` and `$1571a` gets `$200`.
+
+## Colours of `exchanged_frames.ndjson` (`palette_sha256`)
+
+Recorded from the program's palette writes (`disc-oracle --palette-out`,
+`scripts/oracle_palette.py`). The seed is poked to two players without running
+the match's set-up, so the capture also does what `$115d4` does to the palette
+(the table at `$11664` over `$156fc`, its colour 15 to `$6c54`, `$200` to
+`$1571a`); before that the recorded colours were the one-player table's.
+Oracle only. Body frames (`body_frames.ndjson`) get theirs the same way as the
+effect frames.

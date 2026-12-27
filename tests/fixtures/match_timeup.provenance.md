@@ -15,11 +15,11 @@ does not read.
 
 | file | patch | rows | what it shows | sha256 |
 | --- | --- | --- | --- | --- |
-| `match_timeup_p1` | score 5-0 | 248 | time-up in row 11, player 1 wins; sequences end at 91 and 243; clock stopped at 244 | `9259cef912ca3658be62d2722d37abc0a3eb8361996f67d131535f060ad050cf` |
-| `match_timeup_p2` | score 0-5 | 264 | player 2 wins; 75, 259; 260 | `62e7c2c849578587d958787a6587846fb57b479e648913239549593372237e4f` |
-| `match_timeup_tie` | score 0-0 | 200 | time-up on a tie, play goes on; a body hit at 133 and the verdict at 134. Cut at 200 (the run exits at 400) to keep the file small | `ed7dabaa90bd5e791ed62b67b529814a791cfc0ab1d1353a6cd229ac89003970` |
-| `match_timeup_training` | score 0-5, mode 1 | 96 | player 1 wins although behind; the loop is left on the first sequence (91, 92) | `4e352b013e856de60046983ee3b63780e4141ebc008aef63ca90f66e2ac64c26` |
-| `match_keys` | none further | 126 | `P` at frames 20 and 80 (`k <f> 19`), escape at 120 (`k 120 01 1`): the clock stops in row 22 and counts again after row 81; escape stops it in 122 | `9d7a02518428502800fa70c2b3def1b7ef35537ae4f312393b812057e2353067` |
+| `match_timeup_p1` | score 5-0 | 248 | time-up in row 11, player 1 wins; sequences end at 91 and 243; clock stopped at 244 | `c76e2db53efab134db477b5afccb2b5d69d5c3c7a93d72d9a384ab124e7b108e` |
+| `match_timeup_p2` | score 0-5 | 264 | player 2 wins; 75, 259; 260 | `1ca806c250be6b67ae29cba3872d8d3523eda11285480675b9f5cfbce030aa21` |
+| `match_timeup_tie` | score 0-0 | 200 | time-up on a tie, play goes on; a body hit at 133 and the verdict at 134. Cut at 200 (the run exits at 400) to keep the file small | `d140cb0c72d19343e55f8ec611701e8602257bb7eceaf756fe957d7a33bd3705` |
+| `match_timeup_training` | score 0-5, mode 1 | 96 | player 1 wins although behind; the loop is left on the first sequence (91, 92) | `5e22d43894322864b2314ad7ae9fc00fc33943f0d87650dbd9539b5b2c430e26` |
+| `match_keys` | none further | 126 | `P` at frames 20 and 80 (`k <f> 19`), escape at 120 (`k 120 01 1`): the clock stops in row 22 and counts again after row 81; escape stops it in 122 | `0f803908bd5566099a681e7814b283a393aef6c1ad0d09c7360fa0d1e68a0551` |
 
 `tracecheck` replays each file to its last row (all 39 compared fields, nothing
 resynced; escape and pause are fed as inputs). The mode byte of the training run
@@ -27,3 +27,11 @@ is patched into a challenge snapshot, so the opponent is in play there, which a
 real training match does not have.
 
 **Oracle only**, not compared with Hatari.
+
+## Regenerated (bd discr-1e1.2.3.7)
+
+The script no longer wrote the committed bytes because the oracle's trace had
+grown since the recording: `grid` has 17 pairs and `banks` 33 (the 17th entry
+of a tile bank, `fix(core)` d132b97), and the columns `barrier_6e17`,
+`pos_6e36`, `life_6e38` and, in some, `pass_joy2` were added. Every value the
+older file held is unchanged, row for row.

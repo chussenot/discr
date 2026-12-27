@@ -38,6 +38,7 @@ static long dump_pcs = 0;
 static long win_lo = -1, win_hi = -1;
 static long frame_cycles = FRAME_CYCLES_DEFAULT;
 static double cycles_now = 0;
+static int shadow;      /* a Timer B handler is being run on the side */
 static long unstubbed = 0;
 
 static uint8_t mfp_tacr, mfp_tbcr, mfp_tadr, mfp_tbdr;
@@ -147,6 +148,19 @@ static unsigned outer_since_sample;
 static unsigned char pass_joy[PASS_MAX], pass_ai[PASS_MAX], pass_joy2[PASS_MAX];
 static unsigned pass_n;
 
+/* A joystick report is an interrupt, so it can land while the dispatcher
+ * ($96c2 bsr $10eac) is running: the players have read the byte before it and
+ * the sample at $96c6 shows the byte after.  For a frame in which that
+ * happened, `pass_read` gives [$6c58, $6c59] of each pass as the dispatcher
+ * first read them (a port it did not read: its byte at $96c6).  Every other
+ * frame has no such key: pass_joy and pass_joy2 are what was read. */
+#define DISPATCH_PC 0x96c2U
+#define REPORT_LO   0x8370U          /* the ACIA handler, up to Timer A's */
+#define REPORT_HI   0x83d2U
+static int dispatching, landed;
+static int read_byte[2];             /* -1: not read in this dispatch */
+static unsigned char pass_read[PASS_MAX][2];
+
 /* --probe PC LO HI appends one NDJSON line to --probe-out every time execution
  * reaches PC, BEFORE that instruction runs: the frame, D0-A7, and RAM [LO, HI).
  *
@@ -175,6 +189,7 @@ static void probe_emit(unsigned pc, unsigned lo, unsigned hi)
 void disc_instr_hook(unsigned int pc)
 {
     int pi;
+    if (shadow) return;
     for (pi = 0; pi < probe_n; pi++)
         if ((pc & ADDR_MASK) == probes[pi].pc)
             probe_emit(probes[pi].pc, probes[pi].lo, probes[pi].hi);
@@ -186,7 +201,16 @@ void disc_instr_hook(unsigned int pc)
     }
     if ((pc & ADDR_MASK) == UPDATE_PASS_PC) updates_since_sample++;
     if ((pc & ADDR_MASK) == OUTER_PC) outer_since_sample++;
+    if ((pc & ADDR_MASK) == DISPATCH_PC) {
+        dispatching = 1;
+        read_byte[0] = read_byte[1] = -1;
+    }
+    if ((pc & ADDR_MASK) == PASS_INPUT_PC) dispatching = 0;
     if ((pc & ADDR_MASK) == PASS_INPUT_PC && pass_n < PASS_MAX) {
+        int port;
+        for (port = 0; port < 2; port++)
+            pass_read[pass_n][port] = read_byte[port] >= 0 ? read_byte[port]
+                                                          : ram[0x6c58 + port];
         pass_joy[pass_n] = ram[0x6c58];
         pass_ai[pass_n] = ram[0x6da1];
         pass_joy2[pass_n] = ram[0x6c59]; /* player 2 when $6da0 = 0 */
@@ -251,6 +275,172 @@ static uint8_t ikbd_pop(void)
     return b;
 }
 
+/* ---- palette and Timer B (--palette-out) -------------------------------
+ * The palette registers are write-only to the game, so a run records them
+ * only when asked to: --palette-out FILE writes one line per video frame,
+ *
+ *   {"frame":N,"colours":[16 words as display line 0 shows them],
+ *    "changes":[[line,register,value],...]}
+ *
+ * A match frame has two more bands than the VBL handler writes: Timer B, in
+ * event-count mode, interrupts at display lines 40 and 125 and its handlers
+ * ($8320, $8362) rewrite the registers.  The oracle does not deliver that
+ * interrupt (it would move the main loop's timing, and the handlers touch
+ * nothing below $8000 that the game reads).  Instead, with the flag, it runs
+ * the handler on the side at the line it would fire: the CPU is saved, the
+ * handler executed until its rte, every RAM byte it wrote put back, the CPU
+ * restored.  Only its palette writes and its Timer B reprogramming are kept,
+ * and no cycle of it is counted.  Without the flag nothing here runs.
+ *
+ * The registers' value before the first write is taken from the seed: the
+ * sixteen words at ($6c4e), the table the last fade ran towards.  */
+#define PAL_BASE        0xff8240u
+#define TIMERB_VEC_ADDR 0x120u
+#define LINE_CYCLES     512
+#define TOP_LINE        63              /* first display line of a PAL frame */
+#define DISPLAY_LINES   200
+#define SHADOW_RETURN   0xffff0u
+#define PAL_CHANGES_MAX 4096
+#define JOURNAL_MAX     4096
+
+static FILE *pal_out;
+static uint16_t pal_reg[16], pal_start[16];
+static struct { short line; uint8_t reg; uint16_t value; }
+    pal_changes[PAL_CHANGES_MAX];
+static int pal_change_n;
+static long pal_frame;
+static double pal_vbl_at;               /* cycle at which this frame began */
+static int running;                     /* inside m68k_execute */
+
+/* Timer B as the raster sees it; mfp_tbcr/tbdr stay what the program reads. */
+static uint8_t raster_cr, raster_dr;
+static double raster_at = -1;           /* cycle of the next interrupt */
+/* The vector a handler left for the next interrupt; -1: what RAM holds. */
+static long raster_vector = -1;
+
+static int shadow_line;
+static struct { unsigned a; uint8_t old; } journal[JOURNAL_MAX];
+static int journal_n;
+
+static double now_cycles(void)
+{
+    return cycles_now + (running ? m68k_cycles_run() : 0);
+}
+
+/* The display line the beam is on, negative above the picture. */
+static int beam_line(void)
+{
+    if (shadow) return shadow_line;
+    return (int)((now_cycles() - pal_vbl_at) / LINE_CYCLES) - TOP_LINE;
+}
+
+static void pal_write(unsigned int addr, unsigned int val, int size)
+{
+    int reg = (addr - PAL_BASE) / 2, line = beam_line();
+    uint16_t v = val;
+    if (size == 1)
+        v = (addr & 1) ? (pal_reg[reg] & 0xff00) | (val & 0xff)
+                       : (pal_reg[reg] & 0x00ff) | ((val & 0xff) << 8);
+    pal_reg[reg] = v;
+    if (line <= 0) { pal_start[reg] = v; return; }
+    if (line >= DISPLAY_LINES) return;          /* shows from the next frame */
+    if (pal_change_n == PAL_CHANGES_MAX) {
+        fprintf(stderr, "palette: too many changes in frame %ld\n", pal_frame);
+        exit(6);
+    }
+    pal_changes[pal_change_n].line = line;
+    pal_changes[pal_change_n].reg = reg;
+    pal_changes[pal_change_n].value = v;
+    pal_change_n++;
+}
+
+/* A write to $fffa1b/$fffa21.  Event count (mode 8) counts display lines. */
+static void raster_write(unsigned int addr, unsigned int val)
+{
+    int line;
+    if (addr == 0xfffa21) { raster_dr = val; return; }
+    raster_cr = val & 0x0f;
+    raster_at = -1;
+    if (!shadow) raster_vector = -1;    /* the program sets $120 itself */
+    if (raster_cr != 8) return;
+    line = beam_line();
+    if (line < 0) line = 0;
+    line += raster_dr ? raster_dr : 256;
+    if (line < DISPLAY_LINES)
+        raster_at = pal_vbl_at + (double)(TOP_LINE + line) * LINE_CYCLES;
+}
+
+/* Run the Timer B handler at ($120) as the interrupt would, then undo it. */
+static void raster_fire(void)
+{
+    static void *context;
+    unsigned int sp;
+    long guard = 0;
+    int line = (int)((raster_at - pal_vbl_at) / LINE_CYCLES) - TOP_LINE;
+    raster_at = -1;
+    if (!context) context = malloc(m68k_context_size());
+    m68k_get_context(context);
+    shadow = 1;
+    shadow_line = line;
+    journal_n = 0;
+    m68k_set_reg(M68K_REG_SR, 0x2700);
+    sp = m68k_get_reg(NULL, M68K_REG_SP) - 6;
+    m68k_write_memory_16(sp, 0x2700);
+    m68k_write_memory_32(sp + 2, SHADOW_RETURN);
+    m68k_set_reg(M68K_REG_SP, sp);
+    m68k_set_reg(M68K_REG_PC, raster_vector >= 0 ? (unsigned)raster_vector
+                              : m68k_read_memory_32(TIMERB_VEC_ADDR));
+    do {
+        m68k_execute(1);
+    } while ((m68k_get_reg(NULL, M68K_REG_PC) & ADDR_MASK) != SHADOW_RETURN
+             && ++guard < 100000);
+    if (guard >= 100000) {
+        fprintf(stderr, "palette: the Timer B handler did not return "
+                        "(frame %ld)\n", pal_frame);
+        exit(6);
+    }
+    /* $8320 points $120 at $8362, in the RAM that is about to be put back. */
+    raster_vector = m68k_read_memory_32(TIMERB_VEC_ADDR);
+    while (journal_n) {
+        journal_n--;
+        ram[journal[journal_n].a] = journal[journal_n].old;
+    }
+    shadow = 0;
+    m68k_set_context(context);
+}
+
+/* Write the frame that has ended and start frame `frame`.  A frame the run
+ * did not finish is never written. */
+static void pal_next_frame(long frame)
+{
+    int i;
+    if (!pal_out) return;
+    fprintf(pal_out, "{\"frame\":%ld,\"colours\":[", pal_frame);
+    for (i = 0; i < 16; i++)
+        fprintf(pal_out, "%s%u", i ? "," : "", pal_start[i]);
+    fprintf(pal_out, "],\"changes\":[");
+    for (i = 0; i < pal_change_n; i++)
+        fprintf(pal_out, "%s[%d,%d,%u]", i ? "," : "", pal_changes[i].line,
+                pal_changes[i].reg, pal_changes[i].value);
+    fprintf(pal_out, "]}\n");
+    pal_frame = frame;
+    pal_vbl_at = cycles_now;
+    pal_change_n = 0;
+    memcpy(pal_start, pal_reg, sizeof pal_start);
+}
+
+static void pal_init(void)
+{
+    unsigned a = ((unsigned)ram[0x6c4e] << 24) | ((unsigned)ram[0x6c4f] << 16)
+               | ((unsigned)ram[0x6c50] << 8) | ram[0x6c51];
+    int i;
+    if (a + 32 > RAM_SIZE) a = 0x156fc;
+    for (i = 0; i < 16; i++)
+        pal_reg[i] = pal_start[i] = (ram[a + 2 * i] << 8) | ram[a + 2 * i + 1];
+    raster_cr = mfp_tbcr;
+    raster_dr = mfp_tbdr;
+}
+
 /* ---- hardware stubs ---------------------------------------------------- */
 
 static void io_unstubbed(const char *op, unsigned int addr)
@@ -273,12 +463,16 @@ static unsigned int io_read(unsigned int addr, int size)
     case 0xfffc00:                       /* IKBD ACIA control/status */
         return (ikbd_empty() ? 0x02 : 0x03) | (ikbd_empty() ? 0 : 0x80);
     case 0xfffc02:                       /* IKBD ACIA data */
-        return ikbd_pop();
+        return shadow ? 0 : ikbd_pop();
     case 0xfffa19: return mfp_tacr;
     case 0xfffa1b: return mfp_tbcr;
     case 0xfffa1f: return mfp_tadr;
     case 0xfffa21: return mfp_tbdr;
     default:
+        /* The fades ($8250-$82f2) read the registers back: only a run that
+         * keeps them can answer. */
+        if (pal_out && addr >= PAL_BASE && addr < PAL_BASE + 32)
+            return pal_reg[(addr - PAL_BASE) / 2];
         io_unstubbed(size == 1 ? "read.b" : (size == 2 ? "read.w" : "read.l"), addr);
         return 0;
     }
@@ -289,8 +483,14 @@ static void io_write(unsigned int addr, unsigned int val, int size)
     /* PSG (sound), palette, screen base: write-only, no effect on game state.
      * Timer A/B registers must read back what was written. */
     if (addr >= 0xff8800 && addr <= 0xff8807) return;          /* PSG + mirror */
-    if (addr >= 0xff8240 && addr <= 0xff825f) return;          /* palette */
+    if (addr >= 0xff8240 && addr <= 0xff825f) {               /* palette */
+        if (pal_out) pal_write(addr, val, size);
+        return;
+    }
     if (addr == 0xff8201 || addr == 0xff8203) return;          /* screen base */
+    if (pal_out && (addr == 0xfffa1b || addr == 0xfffa21))
+        raster_write(addr, val);
+    if (shadow) return;         /* the rest of the machine does not see it */
     switch (addr) {
     case 0xfffa19: {
         int was = mfp_tacr & 7;
@@ -317,6 +517,8 @@ static inline int is_io(unsigned int a) { return a >= 0xff8000u; }
 unsigned int m68k_read_memory_8(unsigned int address)
 {
     unsigned int a = address & ADDR_MASK;
+    if (dispatching && (a == 0x6c58 || a == 0x6c59) && read_byte[a - 0x6c58] < 0)
+        read_byte[a - 0x6c58] = ram[a];
     if (a < RAM_SIZE) return ram[a];
     if (is_io(a)) return io_read(a, 1);
     io_unstubbed("read.b", a);
@@ -354,8 +556,22 @@ static long disasm_at = -1;
 static int disasm_n;
 static long watch_reported;
 
+static void shadow_keep(unsigned int a, int width)
+{
+    int i;
+    for (i = 0; i < width; i++) {
+        if (journal_n == JOURNAL_MAX) {
+            fprintf(stderr, "palette: the Timer B handler wrote too much\n");
+            exit(6);
+        }
+        journal[journal_n].a = a + i;
+        journal[journal_n++].old = ram[a + i];
+    }
+}
+
 static void watch_write(unsigned int a, unsigned int value, int width)
 {
+    if (shadow) { if (a + width <= RAM_SIZE) shadow_keep(a, width); return; }
     if (watch_lo < 0 || (long)a + width <= watch_lo || (long)a >= watch_hi) return;
     if (watch_reported == WATCH_REPORT_MAX) {
         /* Say so rather than truncating in silence: a measurement tool that
@@ -374,6 +590,10 @@ void m68k_write_memory_8(unsigned int address, unsigned int value)
 {
     unsigned int a = address & ADDR_MASK;
     watch_write(a, value, 1);
+    if (dispatching && (a == 0x6c58 || a == 0x6c59)) {
+        unsigned pc = m68k_get_reg(NULL, M68K_REG_PPC) & ADDR_MASK;
+        if (pc >= REPORT_LO && pc < REPORT_HI) landed = 1;
+    }
     if (a < RAM_SIZE) { ram[a] = value & 0xff; return; }
     if (is_io(a)) { io_write(a, value & 0xff, 1); return; }
     io_unstubbed("write.b", a);
@@ -420,8 +640,15 @@ static void run_cycles(double n)
             if (d < 1) d = 1;
             if (d < chunk) chunk = (int)d;
         }
+        if (raster_at >= 0) {
+            double d = raster_at - cycles_now;
+            if (d < 1) d = 1;
+            if (d < chunk) chunk = (int)d;
+        }
         if (chunk < 1) chunk = 1;
+        running = 1;
         got = m68k_execute(chunk);
+        running = 0;
         cycles_now += got;
         n -= got;
         if (stage_at >= 0 && cycles_now >= stage_at) {
@@ -435,6 +662,7 @@ static void run_cycles(double n)
             tima_deadline += tima_period;
             if (tima_deadline < cycles_now) tima_deadline = cycles_now + tima_period;
         }
+        if (raster_at >= 0 && cycles_now >= raster_at) raster_fire();
     }
 }
 
@@ -632,6 +860,13 @@ static void emit_frame(FILE *out, long frame)
         fprintf(out, "],\"pass_ai\":[");
         for (k = 0; k < pass_n; k++) fprintf(out, "%s%u", k ? "," : "", pass_ai[k]);
         fprintf(out, "]");
+        if (landed) {
+            fprintf(out, ",\"pass_read\":[");
+            for (k = 0; k < pass_n; k++)
+                fprintf(out, "%s[%u,%u]", k ? "," : "", pass_read[k][0],
+                        pass_read[k][1]);
+            fprintf(out, "]");
+        }
     }
     /* Match record.  $6ca0 is the mode byte and $6c60 the opponent; the two
      * scores are each a tens byte and a ones byte ($9938/$9956), kept here as
@@ -727,6 +962,7 @@ static void emit_frame(FILE *out, long frame)
     updates_since_sample = 0;
     outer_since_sample = 0;
     pass_n = 0;
+    landed = 0;
     if (win_lo >= 0) {
         long a;
         fprintf(out, ",\"win_lo\":%ld,\"mem\":\"", win_lo);
@@ -849,6 +1085,10 @@ int main(int argc, char **argv)
             call_win[call_win_n].lo = (unsigned)lo;
             call_win[call_win_n++].hi = (unsigned)hi;
         }
+        else if (!strcmp(argv[i], "--palette-out") && i + 1 < argc) {
+            pal_out = fopen(argv[++i], "w");
+            if (!pal_out) { perror("--palette-out"); return 2; }
+        }
         else if (!strcmp(argv[i], "--probe-out") && i + 1 < argc) {
             probe_out = fopen(argv[++i], "w");
             if (!probe_out) { perror("--probe-out"); return 2; }
@@ -882,6 +1122,7 @@ int main(int argc, char **argv)
             "          [--disasm ADDR N] [--callers ADDR]\n"
             "          [--call ADDR IN OUT --call-window LO HI]...\n"
             "          [--probe PC LO HI]... --probe-out <out.ndjson>\n"
+            "          [--palette-out <out.ndjson>]\n"
             "          [--permissive] [--debug-regs]\n", argv[0]);
             return 2; }
     }
@@ -992,6 +1233,7 @@ int main(int argc, char **argv)
 
     /* The seed already sits at the sampling point, so frame 0 is emitted
        directly; every later frame is caught by the hook. */
+    if (pal_out) pal_init();
     cur_frame = 0;
     emit_frame(out, 0);
     apply_events(0);
@@ -1002,7 +1244,11 @@ int main(int argc, char **argv)
         refresh_irq();
         cur_frame = frame;
         sample_armed = 1; sampled = 0;
-        while (!sampled && guard++ < 20000) { cycles_now += m68k_execute(200); }
+        while (!sampled && guard++ < 20000) {
+            running = 1;
+            cycles_now += m68k_execute(200);
+            running = 0;
+        }
         if (!sampled) {
             fprintf(stderr, "frame %ld: never reached $%x after the VBL; "
                     "stuck at pc=$%06x sr=$%04x\n", frame, VBL_HANDLER,
@@ -1010,11 +1256,13 @@ int main(int argc, char **argv)
                     m68k_get_reg(NULL, M68K_REG_SR));
             return 5;
         }
+        pal_next_frame(frame);
         apply_events(frame);
     }
     if (tracef) fclose(out);
     if (ap_script) fclose(ap_script);
     if (probe_out) fclose(probe_out);
+    if (pal_out) fclose(pal_out);
     if (unstubbed)
         fprintf(stderr, "note: %ld unstubbed I/O accesses were forgiven (--permissive)\n",
                 unstubbed);
