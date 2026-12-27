@@ -42,5 +42,5 @@ Implements: audio / "Music"
 Depends on: offline-asset-pipeline#2; match-hud-and-screens#4
 Validation: `mise run app-check`
 
-- [ ] 5.1 Record power-on to menu in Hatari (sound registers and WAV); commit provenance; revise "Music"
+- [x] 5.1 Record power-on to menu in Hatari (sound registers and WAV); commit provenance; revise "Music"
 - [ ] 5.2 Implement the option the owner picks; silence in menus and matches is tested

@@ -133,8 +133,59 @@ Evidence: `tests/fixtures/sound_events.provenance.md` (oracle only).
 - Not reached by a recording, so code-read: `$bf5e`, `$c01a`, `$c42a`,
   `$10bea`.
 
+## Findings (task group 5, Hatari only)
+
+Evidence: `tests/fixtures/music.provenance.md` (`scripts/music_hatari.py`).
+Nothing was listened to. Addresses are `LAUNCHER.HA`'s (loaded at `$1000`).
+
+**When.** Silent logo (`LORI.NSQ`), then the floppy loads `DISC.ALL`, then the
+player starts (`$1766`, called at `$2d8c`), about 2 s before the first title
+frame. It loops while the title waits. Fire or Space leaves the title and calls
+`$195a` (volumes 0, timers stopped). `PROGRAM.HA` has no player: from there to
+the menu and in a match the only sound chip writes are a volume reset at
+`$8108`, the drive select and the match's sample streamer.
+
+**How.** Samples only: every tone and noise generator is off (mixer register 7
+= `$ff`, table `$1382`), no envelope; the three volume registers are written as
+one 3-voice DAC, as in the match. Four software voices.
+
+- Timer A, 4800 Hz, vector `$25c2`: two output samples an interrupt (9600 Hz).
+  Each voice steps a 16.16 position through a signed 8-bit sample and scales it
+  by one of 32 volume tables; the four are summed, an echo buffer is added (its
+  volume is 0 in this tune), the sum is clipped to 256 values, and each value is
+  8 bytes of register/value pairs (`$1cfc`, in the program file).
+- Timer B, `$fa21` = 161 at /200 = 76.32 Hz, vector `$1ac0`: the sequencer. It
+  counts a tick, starts and stops voices whose track event is due, and reads
+  the next song command when every track has ended.
+
+**Data.** `LAUNCHER.HA`'s third segment (300 bytes at `$7dd7c`): the 31 volume
+factors, the instruments (key zones), the pattern list and the song at
+`$7de76`: `fe 0b ff 00 60 82 02 83 03 84 04 81 01 01 80` = mixer mode 11,
+tempo 96, instruments 2, 3, 4, 1 for variables 2, 3, 4, 1, pattern 1, loop. The
+program also holds the pitch tables (`$13a0`-`$1650`) and the output table
+(`$1cfc`, 2048 bytes). `DISC.ALL` (316786 bytes, not packed): four tracks of
+4-byte events `{tick.w, note, velocity}` ended by `$ffff` (720 events, 360
+notes) and 20 samples (309749 bytes). A pattern names four channels, each a
+track and an instrument. All of it is on the disk image; `disc-assets` already
+lists both files.
+
+**Length.** 9216 ticks = 48 bars of 192 = 120.75 s; the second play began
+7249-7250 VBLs (at 60 Hz) after the first.
+
+**Size of the player.** About 750 68000 instructions, 2.5 KB, from
+`$12ac`-`$1378`, `$165a`-`$1cfc` and `$25c2`-`$27ec`: sequencer 114, mixer
+interrupt 103, the rest set-up, tables and voice start/stop. Only mode 11 has a
+handler in the mode table, so there is one mixer to port. Not decoded byte by
+byte yet: the instrument records, the pitch table construction (`$12de`-`$133e`)
+and the fields `D6`, `D7` of a pattern channel.
+
+**60 Hz.** Under the US EmuTOS these captures use, `LAUNCHER.HA`'s screens run
+at 60 Hz (`$ff820a` = 0) and `PROGRAM.HA` at 50 Hz. The VBL counts of the logo
+and title in `screens_opening` are therefore 60 Hz frames; what a European TOS
+gives was not measured.
+
 ## Open Questions
 
-- What the opening music data is and where (`DISC.ALL` is the likely source), and
-  whether it really is audible; not run.
-- Owner: port the music player, render it offline from the image, or ship without?
+- Owner: port the music player, render it offline from the image, or ship
+  without? (Comparison and recommendation in bead discr-1e1.6.1.5.) Shipping
+  without means rewriting requirement "Music".

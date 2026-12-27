@@ -4106,6 +4106,12 @@ Versus, result and victory wait for fire (either joystick), with no time limit.
   Return does nothing.
 * Credits (`PROGRAM.HA`): seven cards, 211 VBLs each including the dissolve,
   looping. Any key, or fire on either joystick, goes to the menu.
+* Music (original-audio 5.1, `tests/fixtures/music.provenance.md`): silent
+  logo; after `DISC.ALL` has loaded, `LAUNCHER.HA` `$1766` starts a four-voice
+  sample player (Timer A mixer `$25c2`, Timer B sequencer `$1ac0`, song
+  `$7de76`) that loops until the title is left (`$195a`). Nothing else has
+  music. Under the US EmuTOS of these captures the launcher runs at 60 Hz, so
+  the VBL counts above are 60 Hz frames; `PROGRAM.HA` runs at 50 Hz.
 
 ### Controls, screen by screen
 

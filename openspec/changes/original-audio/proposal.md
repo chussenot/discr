@@ -11,8 +11,8 @@ all 29 places that start a sample have now been read, so nothing here needs gues
 - One voice with the original's priorities.
 - Sounds started by the simulation where the original starts them; the app's cue policy
   is removed.
-- The opening sequence's music: the program that shows it has a multi-voice player.
-  Record it, then reproduce it. No music was found in menus or matches.
+- The opening sequence's music: the title screen plays a four-voice sampled tune
+  (measured). Reproduce it. There is no music in menus or matches.
 
 ## Capabilities
 

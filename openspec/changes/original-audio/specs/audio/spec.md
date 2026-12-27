@@ -106,10 +106,18 @@ Evidence: code-read - $9760-$97a2
 - **THEN** the gong sounds once only
 
 ### Requirement: Music
-Menus and matches SHALL have no music. The opening sequence SHALL play the music the original plays there, if it plays any.
+The opening SHALL play the original's tune from the end of the logo until the title is left, looping. The logo, credits, menus and matches SHALL have no music. The tune is four sampled voices on the three volume registers, one 9216-tick pattern at 76.3 ticks a second.
 
-Evidence: unknown - a multi-voice player is started in the opening program (LAUNCHER.HA $1d98-$1da8, $782); no player in the match program
+Evidence: measured - tests/fixtures/music_events.ndjson (Hatari); code-read - LAUNCHER.HA $1766-$27ec
 
-#### Scenario: Opening recorded
-- **WHEN** the original is recorded from power-on to the first menu
-- **THEN** the recording's sound register writes are committed as a fixture and this requirement is revised to match it
+#### Scenario: Title left
+- **WHEN** fire or Space leaves the title
+- **THEN** the music stops
+
+#### Scenario: Title left waiting
+- **WHEN** the title stays through the whole tune
+- **THEN** the tune starts again from its first note
+
+#### Scenario: Notes
+- **WHEN** the tune plays once
+- **THEN** it starts the 360 notes of the recording at their ticks
