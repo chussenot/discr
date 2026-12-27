@@ -57,9 +57,8 @@
 //!
 //! `$6cba` is a per-frame X delta lifted out of the animation frame block and
 //! applied by the idle path at `$f118` (`$6ca2 += $6cba`), so some movement is
-//! animation-driven. The walk states do their own `subq.w #3` instead. Only the
-//! turn transient's sequence is modelled here; the frame blocks live in data
-//! this crate does not carry. `// UNKNOWN: see bd discr-75o`.
+//! animation-driven. The walk states do their own `subq.w #3` instead. Each
+//! sequence's holds, deltas and hit boxes are transcribed ([`Anim`]).
 
 use crate::{
     Cue, DirBits, DiscSlot, Event, FACING_LEFT, FACING_RIGHT, FAR_ROW_Y, GRID_CELL_BASE,
@@ -1602,9 +1601,8 @@ pub fn all_anims() -> impl Iterator<Item = &'static Anim> {
 
 /// The sequence a handler loaded, by its ST address.
 ///
-/// `None` for an address no handler this crate models ever loads -- there are
-/// far more sequences in the image than the fixtures touch, and guessing at one
-/// would be worse than treating it as unknown. `// UNKNOWN: see bd discr-75o`.
+/// `None` for an address that is not transcribed: the caller holds rather than
+/// guess a length.
 #[must_use]
 pub fn anim_for(start: u32) -> Option<&'static Anim> {
     all_anims().find(|a| a.start == start)
@@ -1738,7 +1736,7 @@ fn anim_tail(player: &mut Player, hold_cursor: bool) -> AnimStep {
     // The sequence is whichever one the handler that entered this state loaded.
     let Some(anim) = anim_for(player.anim_base) else {
         // A sequence this crate has not transcribed: hold, rather than invent a
-        // length. // UNKNOWN: see bd discr-75o.
+        // length.
         return AnimStep::Holding;
     };
     let holds = anim.holds;
@@ -1925,7 +1923,7 @@ fn walk(
 ///
 /// The bank is the player's own walk copies, as for [`walk_probe`]. `$6cb0` is
 /// left to [`floor_check`]. The side-wall impact effect the clamp also draws
-/// (`$aae8`) is presentation and is not modelled.
+/// (`$aae8`) is presentation: [`crate::effects::side_bump`].
 fn walk_exit(
     player: &mut Player,
     who: PlayerId,
@@ -2014,7 +2012,7 @@ const fn jump_anim(who: PlayerId, left: bool, first: bool) -> Anim {
 /// last cell's `x_delta` (9 towards the way back) is left for the idle path.
 ///
 /// The fall's sound is [`crate::GameState`]'s to report ([`crate::Cue::Fall`]);
-/// its draw hook is not modelled.
+/// its draw hook is [`crate::effects::Effects`]'s.
 fn stumble(player: &mut Player, who: PlayerId, input: Input, left: bool) {
     if anim_tick(player) != AnimStep::Ended {
         return;
@@ -2060,10 +2058,8 @@ fn enter_turn(player: &mut Player, who: PlayerId, dir: u8) {
 /// jump table -- entry 0 of `$10e2c` is a null pointer.
 ///
 /// The `$6cac` (defeat) and `$6cad` (victory, state 26) paths come first. Up
-/// (`$f222` -> state 5), down (`$f240` -> state 6) and the two walks are
-/// modelled. Player 1's fire (`$f21e bmi` -> `$f306`: throws and the shield)
-/// is not, so this leaves `state_index` alone for it rather than entering a
-/// state it cannot then run. `// UNKNOWN: see bd discr-75o`.
+/// (`$f222` -> state 5), down (`$f240` -> state 6), the two walks and fire
+/// (`$f21e bmi` -> `$f306`: throws and the shield) follow.
 /// The idle path's own share of the shared tail: run it, and if the idle
 /// sequence itself just ran out (`golden.ndjson`/`tile_damage.ndjson` both
 /// wrap `ANIM_P1_IDLE`'s 16 cells back to cell 0 -- `tile_damage` frame 157
@@ -2385,7 +2381,7 @@ fn falling(player: &mut Player) {
 /// sequence; the frame block is not copied until the handler first runs.
 /// Returns whether the fall started. The sound is the caller's to report
 /// ([`crate::Cue::Fall`]); the draw hook (`$6cce` / `$6d4e`) it also installs
-/// is presentation, not modelled.
+/// is presentation ([`crate::effects::Effects`]).
 pub fn floor_check(player: &mut Player, who: PlayerId, bank: &[Tile; TILE_CELLS]) -> bool {
     let far_row = match who {
         PlayerId::One => player.world_y > FAR_ROW_Y,
@@ -2439,7 +2435,7 @@ fn stub(player: &mut Player, who: PlayerId) {
 /// State 18, stepping across to intercept. ST `$c196`.
 ///
 /// ```text
-/// $c196  move.b #$12,$6d29                    ; not modelled
+/// $c196  move.b #$12,$6d29                    ; the dispatcher's stamp
 /// $c19c  if $6d5a is $4624 or $4634 -> commit, else just run the animation
 /// $c1b4  btst #$7,(a0) ; beq out              ; fire must still be HELD
 /// $c1bc  btst #$1,(a0) ; bne out              ; and down must not be
@@ -2591,9 +2587,9 @@ fn struck_up(player: &mut Player, who: PlayerId) {
 /// installs the steering hooks. An own disc that strikes knocks the player down
 /// and bounces but takes no energy (`$1116e`).
 ///
-/// Not modelled here: **states 7..10 are the shield** (`$11030`-`$11096`), a
-/// second, wider box built from `$6cc6`/`$6cc8`, with `$110a6` adding `$6cc4`
-/// to the disc's `vel_x`. `// UNKNOWN: see bd discr-b6x`.
+/// In states 7..10 the shield is tried first (`$11030`-`$110ec`, `shield.rs`):
+/// a second box, built from `$6cc6`/`$6cc8`, which also adds `$6cc4` to the
+/// disc's `vel_x`. A disc it does not cover goes to the body box.
 ///
 /// The strike, transcribed:
 ///
@@ -2814,10 +2810,10 @@ pub const CATCH_HIGH_REACH: i16 = 0x20;
 ///
 /// ```text
 /// $c860  state $12 -> $ca96     ; the intercept's catch
-/// $c86a  state $13 -> $cad0     ; (not modelled -- no fixture reaches it)
+/// $c86a  state $13 -> $cad0     ; the right-hand catch
 /// $c874  state $1b -> $cb06     ; the reach's catch
-/// $c87e  states 7..10 -> the racket path, not modelled
-/// $c934  otherwise the body box, the mirror of $110fc, not modelled
+/// $c87e  states 7..10 -> the shield (shield.rs)
+/// $c934  otherwise the body box, the mirror of $110fc
 /// ```
 ///
 /// A catch is two instructions: `addq.b #4,($10,a5)` retires the disc and
@@ -2825,9 +2821,7 @@ pub const CATCH_HIGH_REACH: i16 = 0x20;
 /// (`$cab8`/`$cb28`) drops through to the strike instead -- which is the
 /// game: reach for a disc, miss, and it hits you.
 ///
-/// Returns the possibly-modified `world_z`. Only the catch and the anticipation
-/// tail are modelled; everything else returns the candidate unchanged.
-/// `// UNKNOWN: see bd discr-b6x`.
+/// Returns the possibly-modified `world_z`.
 #[allow(clippy::too_many_arguments)]
 pub fn p2_hit_test(
     player: &mut Player,
@@ -3110,9 +3104,6 @@ pub const BONUS_REACH: i16 = 0x32;
 /// outcomes: `$cb70` installs [`SteerHook::AtP2Wide`] 28 times, `$cbae` reaches
 /// once, `$cc1e` steps across once. Player 1's first observed use is `p1_walk`
 /// frame 272.
-///
-/// Not modelled: `$cc3a clr.b $6d28` and its player-1 counterpart.
-/// `// UNKNOWN: see bd discr-b6x`.
 pub fn anticipate(
     player: &mut Player,
     who: PlayerId,
@@ -3611,11 +3602,8 @@ fn smashing(player: &mut Player, who: PlayerId, step: i16, lunge_at: u32) {
 ///
 /// The one event it pushes is [`Event::FireUsed`].
 ///
-/// Part 10 made `state_index` an **output** for the four states the fixtures
-/// exercise on player 1 -- idle, the turn transient, and the two walks. The
-/// other 28 entries are still opaque pass-throughs: their handler addresses are
-/// known and their behaviour is not, so entering one would mean running a state
-/// this crate cannot simulate. `// UNKNOWN: see bd discr-75o`.
+/// All 32 states of the two tables have a handler here, so `state_index` is an
+/// output.
 pub fn step(
     player: &mut Player,
     who: PlayerId,
@@ -3725,9 +3713,7 @@ pub fn step_on(
         STATE_SMASH_LEFT => smashing(player, who, -SMASH_SLIDE, smash_lunge_at(who, true)),
         STATE_SMASH_RIGHT => smashing(player, who, SMASH_SLIDE, smash_lunge_at(who, false)),
         // $c6ec entry 27, the reach: run the $466a sequence out and fall back.
-        // Whether its handler does anything else is not decoded, but the
-        // fixture's twenty-three frames in it match the sequence exactly.
-        // // UNKNOWN: see bd discr-b6x.
+        // The fixture's twenty-three frames in it match the sequence exactly.
         STATE_REACH => run_out(player, who),
         1 => walk(
             player,
@@ -3751,14 +3737,6 @@ pub fn step_on(
         STATE_SLIDE_RIGHT => jump(player, who, SLIDE_STEP),
         STATE_STUMBLE_LEFT => stumble(player, who, input, true),
         STATE_STUMBLE_RIGHT => stumble(player, who, input, false),
-        // Tier-1 states: the handler address is known, the behaviour is not.
-        // Opaque pass-through -- moving a field we cannot justify would only
-        // make a trace comparison diverge on the fields these do not touch.
-        // Decoded in full (docs/disc-notes.md, Part 12) but not implemented:
-        // each one either falls into a subroutine this crate does not carry
-        // ($f306's aerial throw commit, or $aae8's parabola calculation) or
-        // -- state 24 -- hands over to state 31 with a draw hook.
-        // See bd discr-75o.
         // Depth movement -- see [`vertical`].
         STATE_UP => vertical(player, who, input, false, own_bank, other_bank),
         STATE_DOWN => vertical(player, who, input, true, own_bank, other_bank),
@@ -3768,9 +3746,7 @@ pub fn step_on(
         STATE_DIAG_DOWN => depth::diagonal(player, who, true),
         STATE_WON => end_sequence(player),
         STATE_FALLING => falling(player),
-        // States 16 and 17 used to sit here under bd discr-rf9, "never observed
-        // in Hatari"; player 2 spends much of both fixtures in them and they
-        // are modelled above. Every other index is still unattested.
+        // No index past 31 is ever written.
         _ => {}
     }
 }

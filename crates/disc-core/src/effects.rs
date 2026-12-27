@@ -10,9 +10,8 @@
 //! `tests/fixtures/effect_frames.ndjson`, and compared iteration by iteration
 //! over whole runs with `tests/fixtures/effect_runs.ndjson`.
 //!
-//! **Not modelled:** the original also ends a mark at its first picture that
-//! is off the screen (`$12c00`, `$12ac8`). The screen is not known here; the
-//! front end draws nothing from then on, and the slot stays taken.
+//! The original also ends a mark at its first picture that is off the screen
+//! (`$12c00`, `$12ac8`), which frees the slot early: [`first_picture_off`].
 //!
 //! ```text
 //! $a518-$a530  the disc's two trail records take the last pass's position
@@ -33,6 +32,8 @@ pub const NEAR_HIT_SLOTS: usize = 4;
 pub const IMPACT_SHOWN: u8 = 15;
 /// The age at which its slot is free again (`$a` of the slot: `$ff + 3`).
 const IMPACT_FREE: u8 = 17;
+/// Iterations each of a mark's five pictures stays (`+$14` of the slot).
+pub const IMPACT_HOLD: u8 = IMPACT_SHOWN / 5;
 /// Iterations a [`NearHit`] is on screen (`$5efc`).
 pub const NEAR_HIT_SHOWN: u8 = 4;
 /// The age at which its slot is free again.
@@ -77,6 +78,34 @@ pub struct Impact {
     pub layer: i16,
     /// Iterations since it was made.
     pub age: u8,
+}
+
+/// The picture (0..=4) at which the original finds `mark` off the screen and
+/// ends it, if any: `$12a0c` (a mark with no layer) tests `x + dx` against 0
+/// and 300, `$12b2a` (a layered one) `x + dx` and `y + dy` against 0 only.
+///
+/// The point projected (`CONVERTX.DAT`) plus the pictures' offsets (`$4eb6`,
+/// `$4f00`, `$4f4a`), worked out here for every place a mark is made: heights
+/// never matter (from 60 up no line comes out negative), a mark on the far wall
+/// is always on screen, and elsewhere it is the marks near the front corners.
+/// `disc-app`'s test `the_marks_the_core_cuts_are_the_art_s` holds this to
+/// the game's tables.
+#[must_use]
+pub fn first_picture_off(mark: &Impact) -> Option<u8> {
+    match (mark.wall, mark.x) {
+        // The left wall projects to x = 1 + 2 * depth, and picture n is
+        // drawn 2, 4, 6, 8 left of it from picture 1 on.
+        (Wall::Side, 0) => u8::try_from(mark.depth)
+            .ok()
+            .filter(|&d| d < 4)
+            .map(|d| d + 1),
+        // The right wall at the front is past 300; only `$12a0c` minds.
+        (Wall::Side, _) => (mark.layer == 0 && mark.depth == 0).then_some(0),
+        (Wall::Near, x @ 0..=3) => Some(x as u8),
+        (Wall::Near, 4..=6) => Some(4),
+        (Wall::Near, 152..) => Some(0),
+        _ => None,
+    }
 }
 
 /// The near wall's flash, one slot of `$770e`.
@@ -232,6 +261,15 @@ pub struct Effects {
     pub exchanged: bool,
     /// Indexed by [`PlayerId::index`].
     pub bodies: [Body; 2],
+    /// The long at `$7718`, the screen address of the near wall's first flash
+    /// slot, is not zero: set by each picture it draws (`$14d92`, `$14e38`)
+    /// and cleared by the first draw after the last (`$14d80`, `$14e26`).
+    /// `$a4d6` clears only the slot's state byte, so it can outlive the slot.
+    /// The opponent reads it as a tile's hit points ([`crate::ai`]).
+    pub near_address_set: bool,
+    /// The third slot of `$770e` has been used: its routine pointer at
+    /// `$7738` stays in RAM. The opponent reads that too.
+    pub near_third_used: bool,
 }
 
 impl Effects {
@@ -270,8 +308,9 @@ impl Effects {
         }
         if let Some((cell, tile_type)) = strike.near_hit {
             // $a436: the first free slot; none free, no picture.
-            if let Some(slot) = self.near_hits.iter_mut().find(|s| s.is_none()) {
-                *slot = Some(NearHit {
+            if let Some(i) = self.near_hits.iter().position(Option::is_none) {
+                self.near_third_used |= i == 2;
+                self.near_hits[i] = Some(NearHit {
                     cell,
                     tile_type,
                     age: 0,
@@ -410,7 +449,11 @@ impl Effects {
         for slot in &mut self.impacts {
             if let Some(mark) = slot {
                 mark.age += 1;
-                if mark.age >= IMPACT_FREE {
+                // A mark cut at picture n is drawn last on iteration
+                // `IMPACT_HOLD * n` (its state goes to 1, not 2); its slot is
+                // free for the passes two iterations on.
+                let cut = first_picture_off(mark).map(|n| IMPACT_HOLD * n + 2);
+                if mark.age >= cut.unwrap_or(IMPACT_FREE) {
                     *slot = None;
                 }
             }
@@ -437,6 +480,9 @@ impl Effects {
     /// The draw of an iteration: `$12438` steps the barrier's animation each
     /// time it draws it, which it does while `$6e17` is `$ff`.
     pub fn drawn(&mut self, barrier: u8) {
+        if let Some(hit) = self.near_hits[0] {
+            self.near_address_set = hit.age < NEAR_HIT_SHOWN;
+        }
         match barrier {
             0 => self.barrier_draws = 0,
             0xff => self.barrier_draws += 1,

@@ -59,3 +59,23 @@ before it.
 Oracle only, same seed. Input `random.Random(4954)` up to frame 372, where
 stage 3 is set up, then nothing but fire with no direction for frames 414-421.
 Stages 1 and 2 are whole; stage 3 is its first 110 rows (the serves).
+
+## training_side1..2.ndjson (bd discr-1e1.5.1.17)
+
+Two stages of one session in which **player 1's** last side (`$6ca8`) shows.
+
+    python3 scripts/training_traces.py --side --seed seeds/match_training.seed \
+        --oracle oracle/disc-oracle --out tests/fixtures
+
+| file | sha256 |
+|---|---|
+| `training_side1.ndjson` | `5b891099bff0cb033d6c7edeeb9752d38544f176c5b4e8adb81dce1c5700f7ed` |
+| `training_side2.ndjson` | `d583d0ab91aad2477acb81779293e41db1372743a18e3d5a1895e9b281383d68` |
+
+Oracle only, same seed. Input `random.Random(5)` up to frame 343, then nothing
+but up and fire at frames 440, 500 and 560. Stage 1 (300 rows) leaves the side
+to the right; stage 2 (first 240 rows) opens with that fire before any walk, so
+the throw goes by the carried side: state 16 at frame 442 (row 104).
+`computed::training_stages::a_stage_inherits_player_ones_last_side` sets stage 2
+up from the simulation's own stage 1; with `Carried::last_right[0]` taken as
+false it fails at row 104 (checked by hand).

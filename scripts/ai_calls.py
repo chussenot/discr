@@ -20,6 +20,7 @@ import argparse, collections, hashlib, itertools, json, os, random, struct, subp
 from concurrent.futures import ProcessPoolExecutor
 
 ENTRY, RET = 0xD2CC, 0x10ECA
+BLIND = 0xDA12          # each draw of $da0e's loop
 LO, HI = 0x6A00, 0x76C0
 TABLES = 0xE3F2
 REACH = 0x1556          # 8 masks; $a07a-$a088 clears a cell's bit in all of
@@ -51,7 +52,7 @@ def standing(m, lo=0):
     return sum(1 << c for c in range(8) if w(m, 0x759E + 8 * c + 2, lo) & 0x7F)
 
 
-def record(a, b, ptrs):
+def record(a, b, ptrs, near=(False, False)):
     discs = []
     for i in range(8):
         d = 0x6E3E + i * 0x42
@@ -70,6 +71,7 @@ def record(a, b, ptrs):
         "bonus": s(a, 0x6D9A, LO), "bonus_up": a[0x6E16 - LO], "bonus_cell": w(a, 0x6E36, LO),
         "hp": [s(a, 0x7596 + 8 * i + 2, LO) for i in range(32)],
         "discs": discs,
+        "near": near,
         "in": ai_state(a), "ai": b[0x6DA1 - LO], "after": ai_state(b),
     }
 
@@ -112,6 +114,46 @@ def run(oracle, ram, meta, script, frames, tmp):
         yield None, p.stderr.strip().splitlines()[-1:]
 
 
+def spins(j):
+    """Calls in play whose $da0e loop only a VBL could end.  The frame counter
+    and the generator are set so that the first frames of the run draw with a
+    stride of 0 mod 16 from a nibble in C..F."""
+    oracle, ptrs, meta, frames, _table, ram, script = j
+    recs, st = [], collections.Counter()
+    with tempfile.TemporaryDirectory() as tmp:
+        seed = os.path.join(tmp, "p.seed")
+        sc, out = os.path.join(tmp, "s"), os.path.join(tmp, "o")
+        open(seed, "wb").write(ram)
+        json.dump(dict(meta, sha256=hashlib.sha256(ram).hexdigest()), open(seed + ".json", "w"))
+        open(sc, "w").write(script)
+        subprocess.run(
+            [oracle, "--seed", seed, "--script", sc, "--frames", str(frames),
+             "--trace", "/dev/null", "--permissive", "--probe-out", out,
+             "--probe", hex(ENTRY), hex(LO), hex(HI),
+             "--probe", hex(BLIND), "0x6ab4", "0x6ab6",
+             "--probe", hex(RET), hex(LO), hex(HI)],
+            stderr=subprocess.DEVNULL)
+        pend, draws = None, 0
+        for line in open(out):
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                break
+            if r["pc"] == BLIND:
+                draws += 1
+            elif r["pc"] == ENTRY:
+                pend, draws = bytes.fromhex(r["mem"]), 0
+            elif pend is not None:
+                mem = bytes.fromhex(r["mem"])
+                if draws > 100 and w(pend, 0x6AB4, LO) != w(mem, 0x6AB4, LO):
+                    rec = record(pend, mem, ptrs)
+                    rec["spin"] = draws
+                    recs.append(rec)
+                    st["spun in $da0e until a VBL"] += 1
+                pend = None
+    return recs, st
+
+
 def scenario(rng, base, table):
     ram = bytearray(base)
     ptr = l(ram, TABLES + 4 * (table - 1))
@@ -148,9 +190,10 @@ def put(m, a, v):
 def fuzz_state(rng, ram, table, prev):
     """A synthetic but in-range state, biased towards a disc about to arrive."""
     m = bytearray(ram)
-    # Renderer memory the AI can read by accident (PAST_THE_TABLES in ai.rs).
-    # disc-core has no renderer and assumes the idle value, so fuzz on it.
-    put(m, 0x7718, 0)
+    # Renderer memory the AI can read by accident (PAST_THE_TABLES in ai.rs):
+    # the near wall's flash slots, idle or in use.
+    put(m, 0x7718, rng.choice([0, 7]))
+    put(m, 0x7738, rng.choice([0, 1]))
     put(m, 0x6C60, table)
     m[0x6DA2:0x6DA6] = m[TABLES + 4 * (table - 1):TABLES + 4 * table]
     m[0x6C5D], m[0x6AB5] = rng.randrange(256), rng.randrange(256)
@@ -186,6 +229,13 @@ def fuzz_state(rng, ram, table, prev):
         put(m, d + 4, y2 - rng.randrange(-8, 45) if near else rng.randrange(0, 80))
         put(m, d + 6, rng.randrange(-4, 5)), put(m, d + 8, rng.choice([0, 0, 1, -1]))
         put(m, d + 10, rng.choice([1, 2, 3, 4, 5, -1, -3]))
+    # A disc coming straight down x = 9, whose column - 12 reads those two.
+    if rng.random() < 0.15:
+        d = 0x6E3E
+        m[d + 0x10], m[d + 0x11] = 255, 255
+        put(m, d, 9), put(m, d + 2, rng.randrange(66, 90))
+        put(m, d + 4, y2 - rng.randrange(1, 45))
+        put(m, d + 6, 0), put(m, d + 10, rng.choice([1, 2, 3, 4]))
     # Half the calls start with nothing latched; the rest inherit whatever
     # maneuver the previous call for this table left running.
     m[0x6DA6:0x6DAC] = bytes(6)
@@ -207,19 +257,23 @@ def fuzz_job(j):
                 for _ in range(n // 4):
                     m = fuzz_state(rng, base, table, rng.choice(prev) if prev else None)
                     states.append(bytes(m[LO:HI]))
-                    f.write(m[REACH:REACH + 8] + m[LO:HI] + m[0x7718:0x771A])
+                    near = (w(m, 0x7718) != 0, w(m, 0x7738) != 0)
+                    states[-1] = (states[-1], near)
+                    f.write(m[REACH:REACH + 8] + m[LO:HI] + m[0x7718:0x771A]
+                            + m[0x7738:0x773A])
             subprocess.run([oracle, "--seed", seed, "--call", hex(ENTRY), i, o,
                             "--call-window", hex(REACH), hex(REACH + 8),
                             "--call-window", hex(LO), hex(HI),
-                            "--call-window", "0x7718", "0x771a"],
+                            "--call-window", "0x7718", "0x771a",
+                            "--call-window", "0x7738", "0x773a"],
                            check=True, stderr=subprocess.DEVNULL)
-            raw, size, prev = open(o, "rb").read(), 8 + HI - LO + 2 + 1, []
-            for k, m in enumerate(states):
+            raw, size, prev = open(o, "rb").read(), 8 + HI - LO + 4 + 1, []
+            for k, (m, near) in enumerate(states):
                 y = raw[k * size + 8:(k + 1) * size]
                 if y[-1]:
                     st["did not return (PRNG stride with no exit)"] += 1
                     continue
-                r = record(m, y, ptrs)
+                r = record(m, y, ptrs, near)
                 recs.append(r)
                 st["fuzzed calls"] += 1
                 if r["after"]["id"]:
@@ -238,6 +292,8 @@ def main():
     ap.add_argument("--fuzz", type=int, default=0, metavar="N",
                     help="also make N direct calls per table on synthetic states")
     ap.add_argument("-j", "--jobs", type=int, default=os.cpu_count())
+    ap.add_argument("--spins", type=int, default=0, metavar="N",
+                    help="also make N runs per table set up to spin in $da0e")
     ap.add_argument("--per-key", type=int, default=0,
                     help="keep N records per distinct behaviour (0 = keep all)")
     a = ap.parse_args()
@@ -248,15 +304,25 @@ def main():
     # Scenarios are drawn here, in order, so the output does not depend on -j.
     jobs = [(a.oracle, ptrs, meta, a.frames, t) + scenario(rng, base, t)
             for t in range(1, N_TABLES + 1) for _ in range(a.runs)]
+    spin_jobs = []
+    for t in range(1, N_TABLES + 1):
+        for _ in range(a.spins):
+            ram, script = scenario(rng, base, t)
+            ram = bytearray(ram)
+            put(ram, 0x6AB4, rng.randrange(65536) & 0xFFF0)
+            ram[0x6C5D] = rng.randrange(256) | 0x0C
+            spin_jobs.append((a.oracle, ptrs, meta, a.frames, t, bytes(ram), script))
     with ProcessPoolExecutor(a.jobs) as pool, open(a.out, "w") as f:
         fuzz = [(a.oracle, ptrs, base, a.seed, a.fuzz, t, a.rng * 1000 + t)
                 for t in range(1, N_TABLES + 1)] if a.fuzz else []
-        for recs, st in itertools.chain(pool.map(job, jobs), pool.map(fuzz_job, fuzz)):
+        for recs, st in itertools.chain(pool.map(job, jobs), pool.map(fuzz_job, fuzz),
+                                        pool.map(spins, spin_jobs)):
             stats.update(st)
             for r in recs:
                 fired = r["after"]["plan"] != r["in"]["plan"]
                 key = (r["table"], r["in"]["id"], r["after"]["id"], r["after"]["prio"], r["ai"],
-                       r["after"]["plan"][:8] if fired else "", r["after"]["cur"])
+                       r["after"]["plan"][:8] if fired else "", r["after"]["cur"],
+                       "spin" in r)
                 if a.per_key and kept[key] >= a.per_key:
                     continue
                 kept[key] += 1

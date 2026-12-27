@@ -241,13 +241,14 @@ const CELL_CENTRE: [(i16, i16); 8] = [
 /// **ST bug**: [`Call::beside_disc`] asks for `x - 12` without checking it, so
 /// a disc arriving at the left wall reads *before* the table. What is there is
 /// the renderer's `n * 40` line table (80 words, ending at `$7bfd`), and player
-/// 2 really does steer by it. The two arms at the bottom are the only values of
+/// 2 really does steer by it. The arms at the bottom are the only values of
 /// [`PAST_THE_TABLES`]' centres that land further out still.
 fn column(x: i16) -> u8 {
     match x {
         0..COLUMN_TABLE_LEN => (1 + x / COLUMN_WIDTH) as u8,
         -160..0 => ((80 + (x >> 1)) * 40).to_be_bytes()[usize::from(x & 1 != 0)],
         20818 => 0x42,
+        25636 => 0x24,
         _ => 0,
     }
 }
@@ -260,21 +261,31 @@ fn floor_cell(x: i16, y: i16) -> i16 {
 
 /// What the cell-indexed tables read as for the "cells" [`column`] invents off
 /// the left edge: `(cell, hp word, $1556 mask, $15fe centre)`. Constant ST
-/// bytes, all of them; the cells not listed read as destroyed. Cells below 31
-/// still fall inside the tile banks, so their hp here is unused.
-///
-/// One of the unlisted cells is not constant: 47, which only a disc arriving at
-/// exactly x = 9 can produce, reads `$7718`, a sprite-erase pointer. It counts
-/// as destroyed here, which is right whenever that sprite is off the screen.
-const PAST_THE_TABLES: [(i16, i16, u8, (i16, i16)); 7] = [
+/// bytes, but for the hp words of [`NEAR_ADDRESS_CELL`] and
+/// [`NEAR_ROUTINE_CELL`]; the cells not listed read as destroyed. Cells below
+/// 31 still fall inside the tile banks, so their hp here is unused.
+const PAST_THE_TABLES: [(i16, i16, u8, (i16, i16)); 9] = [
     (10, 0, 0x02, (-47, 0)),
     (11, 0, 0x04, (-4, 5)),
     (14, 0, 0xff, (20818, 45)),
     (15, 0, 0xff, (-9, -44)),
+    (NEAR_ADDRESS_CELL, 0, 0xff, (25636, 48)),
+    (NEAR_ROUTINE_CELL, 0, 0x04, (18, 1)),
     (183, 0x10, 0x40, (16, 257)),
     (187, 0x08, 0x36, (-6, 16)),
     (223, 0x04, 0x02, (-16108, 40)),
 ];
+
+/// **ST bug**: a disc arriving at exactly x = 9 makes `$d336` ask for column
+/// `-3`, which is 48. In the deep row that is cell 47, whose "hp" at `$7718`
+/// is the high word of the screen address the near wall's first flash is drawn
+/// at: 7 while there is one ([`crate::effects::Effects::near_address_set`]),
+/// else 0.
+const NEAR_ADDRESS_CELL: i16 = 47;
+/// The same disc in the other row: cell 51, whose "hp" at `$7738` is the high
+/// word of the third flash slot's routine address, 1 once that slot has ever
+/// been used.
+const NEAR_ROUTINE_CELL: i16 = 51;
 
 fn past_the_tables(cell: i16) -> Option<&'static (i16, i16, u8, (i16, i16))> {
     PAST_THE_TABLES.iter().find(|p| p.0 == cell)
@@ -349,6 +360,11 @@ impl<'a> Call<'a> {
     /// Player 2's floor cell, `$759e + 8*cell + 2` -- one cell into its bank.
     /// Bit 7 is the bonus flag and does not count.
     fn floor_stands(&self, cell: i16) -> bool {
+        match cell {
+            NEAR_ADDRESS_CELL => return self.state.effects.near_address_set,
+            NEAR_ROUTINE_CELL => return self.state.effects.near_third_used,
+            _ => {}
+        }
         let hp = self
             .hp_at(1 + cell)
             .or_else(|| past_the_tables(cell).map(|p| p.1));
@@ -919,6 +935,11 @@ impl<'a> Call<'a> {
 
     /// `$da0e`: roll until the low nibble, bit 1 cleared, is under 10. It is
     /// the stick for the throw.
+    ///
+    /// A stride that is a multiple of 16 with the generator's nibble in `C..=F`
+    /// never gets there. The ST spins until a VBL adds one to the stride, the
+    /// nibble then counts up to 0, and the stick is 0 (measured,
+    /// `tests/fixtures/ai_calls.ndjson`'s `spin` records).
     fn throw_blind(&mut self) -> Aim {
         for tries in 1u32.. {
             let stick = self.env.roll() & 0x0d;
@@ -929,12 +950,12 @@ impl<'a> Call<'a> {
                 };
             }
             if tries.is_multiple_of(256) {
-                // KNOWN DEVIATION (KNOWN_ISSUES.md, discr-1e1.1.2.5): a stride
-                // of 0 or a short cycle spins here on the ST until the VBL
-                // handler moves $6ab5 on, so the number of draws depends on CPU
-                // time. Measured: 2 of 34,516 calls (1,800 and 1,743 draws).
-                // No cost model: the stride is bumped after 256 failures, for
-                // the rest of this call only.
+                // KNOWN DEVIATION (KNOWN_ISSUES.md, discr-1e1.1.2.5): how many
+                // draws the ST makes before the VBL depends on CPU time. No
+                // cost model: the stride is bumped after 256 of them, which
+                // leaves the generator where it was, for the rest of this call
+                // only. The stick and the generator's low nibble match; its
+                // high nibble matches only for a stride of 0.
                 self.env.stride = self.env.stride.wrapping_add(1);
             }
         }
@@ -1209,7 +1230,8 @@ pub struct Opponent {
     pub ai: Ai,
     /// `$6d2b` bit 7, "may act" (`$10ec0`): while clear, neither `$d2cc` nor
     /// player 2's control routine `$abb2` runs. Set by `new`; cleared when
-    /// player 2's end sequence finishes. Match setup is not modelled.
+    /// player 2's end sequence finishes. Match set-up also clears it for the
+    /// training opponent.
     pub in_play: bool,
     /// `$6da1`: the joystick byte of the last decision.
     pub stick: u8,

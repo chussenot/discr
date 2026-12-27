@@ -197,8 +197,8 @@ pub struct Player {
     /// Reads `+1` for player 1 and `-3` for player 2 and never moves in any
     /// trace. Its sign is the direction of travel and its magnitude the
     /// per-frame `world_z` step, so player 2's disc comes back three times
-    /// faster than player 1's goes out. `// UNKNOWN (its writer): see bd
-    /// discr-qqt`.
+    /// faster than player 1's goes out. Match set-up writes it from the
+    /// character's strength ([`GameState::new_match`](crate::GameState::new_match)).
     pub throw_dir_kind: i16,
     /// ST `player+$70` (`$6d10` / `$6d90`): the damage this player's throws do,
     /// copied into `disc+$16` at `$a9cc  move.w $6d90,($16,a1)`.
@@ -280,17 +280,15 @@ pub struct Player {
     ///
     /// The disc loop reads it: `$a564 tst.b $6d2d; bne $a570` retires every disc
     /// in play and drops the count, so **setting it is what ends a round**.
-    /// `// UNKNOWN (what clears it): see bd discr-st8`.
+    /// Only the next match's set-up starts it clear.
     pub round_over: bool,
     /// ST `player+$6a` (`$6d0a` / `$6d8a`): how many discs this player has in
     /// play.
     ///
     /// `$a9aa addq.w #$01,$6d8a` on a serve, `$cab2`/`$cb22 subq.w #$01` when a
-    /// catch retires one, and four more sites in the disc loop's possession
-    /// paths that this crate does not model. Player 1's is never written in
-    /// either fixture. Read by state 18's handler at `$c1c4`, which refuses to
-    /// throw when it equals `player+$6c` -- a cap that reads 4 for player 2 and
-    /// is never written at all. `// UNKNOWN: see bd discr-b6x`.
+    /// catch retires one, and the disc loop's possession paths
+    /// ([`crate::round`]). Read by state 18's handler at `$c1c4`, which refuses
+    /// to throw when it equals [`Player::disc_cap`].
     pub discs_out: i16,
     /// ST `player+$1a` (`$6cba` / `$6d3a`): a per-frame X delta, **authored in
     /// the animation data**.
@@ -322,16 +320,16 @@ pub struct Player {
     ///
     /// Read by both hit tests -- `$cb56`-`$cb66` subtracts it from the player's
     /// own depth to get the near edge of the window it starts tracking a disc
-    /// in, and bonus code 5 replaces it with a flat `$32` = 50. Nothing in the
-    /// analysed image writes it and it never moves in any trace.
-    /// `// UNKNOWN (its writer): see bd discr-b6x`.
+    /// in, and bonus code 5 replaces it with a flat `$32` = 50 for the length of
+    /// that test ([`crate::powers::reach`]). Match set-up writes it from the
+    /// character's strength.
     pub reach: i16,
     /// ST `player+$0c` (`$6cac`): set by `$111ca` when a strike takes the
     /// energy below 0, and by the falling handler.
     ///
     /// Gates the whole hit test (`$10fd8 tst.b $6cac; bne`) and the idle path
-    /// (`$f11c`). No trace column: this crate produces it and nothing checks
-    /// it. `// UNKNOWN (what clears it): see bd discr-75o`.
+    /// (`$f11c`). Compared where a trace has the `end_flags` column. Only the
+    /// next match's set-up starts it clear.
     pub down: bool,
     /// ST `player+$0b` (`$6cab` / `$6d2b`), as "no longer negative": this
     /// player's end sequence (defeat, fall or victory) has finished, and
@@ -440,10 +438,8 @@ pub struct DiscSlot {
     /// `$a55e`, `$a5d0` and `$a612` branch on this byte, and the wall handlers
     /// flip it (`st ($11,a5)` at the far wall, `clr.b ($11,a5)` at the near
     /// one) while moving four counters -- `$6d8a`, `$6d8c`, `$6d0a`, `$6d0c` --
-    /// in opposite directions. So the ST field is real and mirrored, not
-    /// modelled. **Which byte value names which player is not settled**: every
-    /// trace we have reads 0 on every live slot, so no trace has ever seen a
-    /// disc change hands. `// UNKNOWN: see bd discr-ovl.2`.
+    /// in opposite directions ([`crate::round`]). The byte is 0 for player 2
+    /// and `$ff` for player 1 (`reports/part12-owner.md`).
     ///
     /// It is *not* what selects the steering aim point -- that is
     /// [`DiscSlot::hook`].

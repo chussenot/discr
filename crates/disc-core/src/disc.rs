@@ -42,7 +42,7 @@
 //!   after which the ST stops simulating the record entirely -- see
 //!   [`crate::DiscSlot::active`].
 //!
-//! # What this module still does NOT decide
+//! # What is decided outside this module
 //!
 //! * **what installs a hook** -- decoded (Part 10f/11/11j, bd discr-ovl.1
 //!   CLOSED): the two hit tests' anticipation-cascade tails, `$cb2c`-`$cc9a`
@@ -53,15 +53,9 @@
 //!   every tick in `tracecheck`'s replay harness (same as `state_index`), but
 //!   that is now a **comparison**, not a feed: `disc-core` produces the value
 //!   from its own state, the way it produces `state_index`.
-//! * **what retires a disc** -- what takes `disc+$10` off `$ff`.
-//!   `// UNKNOWN: see bd discr-0fm`.
-//! * **[`serve`]'s trigger** -- now *known* (`$c06e`: player 2's animation
-//!   cursor `$6d5a` reaching `$4602`) but it lives in player 2's control
-//!   routine, which this crate does not model. `// UNKNOWN: see bd discr-b6x`.
-//! * **[`impact`]'s cell** -- `$a24c` computes it as
-//!   `colTable[$7c02 + world_x] + (4 if world_y > $46)`, and the caller is the
-//!   near wall at `$a618`. The column table is `$7bfe` read at +4, which this
-//!   crate does not carry. `// UNKNOWN: see bd discr-5w5`.
+//! * **when a throw leaves** -- [`serve`]'s trigger is the thrower's animation
+//!   cursor ([`release_at`]), which [`crate::GameState`] tests around each
+//!   dispatch.
 //!
 //! Screen X/Y (`+$0c` / `+$0e`) are projection, recomputed every frame at
 //! `$a6b2`/`$a6b6` from world (x, y, z) through LUTs. They are not state and do
@@ -129,8 +123,8 @@ pub const FAR_WALL_DIR_KIND: i16 = -SERVE_DIR_KIND;
 /// Observed on both discs of `tests/fixtures/tile_damage.ndjson` and in
 /// `golden.ndjson`. Note this is **not** `neg.w` of [`SERVE_DIR_KIND`]: the
 /// magnitude changes 1 -> 3 across the turn, so `$a606` alone does not account
-/// for the flip and something else writes the kind.
-/// `// UNKNOWN: see bd discr-5w5`.
+/// for the flip: the kind is written again by the serve, from the thrower's
+/// own speed (`+$0a`, `$a9b4`), and player 2's is -3.
 pub const RETURN_DIR_KIND: i16 = -3;
 
 /// The near end of the run, where the return leg turns outbound again.
@@ -266,11 +260,10 @@ pub fn retire_tick(discs: &mut [DiscSlot]) {
 
 /// The disc's X aim point for the player it is homing on.
 ///
-/// ST `$a71a` reads `$6ca2 - $13` for player 1. Player 2 has *two* observed
-/// variants -- `$a7d8` (`$6d22 - 4`) and `$a816` (`$6d22 - $13`) -- and both
-/// are live within one round, so which one a given disc uses is selected by
-/// something that is not decoded. This uses the `$a816` form for both players.
-/// `// UNKNOWN: see bd discr-217`.
+/// ST `$a71a` reads `$6ca2 - $13` for player 1 and `$a816` `$6d22 - $13` for
+/// player 2. The other routines aim elsewhere (`$a7d8` 4 short, `$a88a` 12
+/// past); which one runs is the disc's hook, and [`step`] takes its target
+/// from [`aim_for`], not from here.
 #[must_use]
 pub fn aim_x(players: &[Player; 2], aim: PlayerId) -> i16 {
     players[aim.index()].world_x - AIM_X_OFFSET
@@ -279,8 +272,8 @@ pub fn aim_x(players: &[Player; 2], aim: PlayerId) -> i16 {
 /// The disc's Y aim point. ST `$a758`: `$6ca4 - $10`, the same for both
 /// players because `player+$04` is a constant.
 ///
-/// Exposed but unused by [`step`]: `$a758` never fired in the 84 recorded
-/// frames, so what gates it is not decoded. `// UNKNOWN: see bd discr-tan`.
+/// [`step`] steers toward it for the hooks whose routine runs on into the
+/// vertical block ([`aim_for`]).
 #[must_use]
 pub const fn aim_y() -> i16 {
     PLAYER_HEIGHT_REF - AIM_Y_OFFSET
@@ -304,12 +297,9 @@ pub const fn aim_y() -> i16 {
 /// The at-target decay is the whole of the damping: no gap limiting, no
 /// proportional term, no angle table.
 ///
-/// [`step`] calls this with the **player-2** aim point ([`aim_x`] of
-/// [`PlayerId::Two`], the `$a816` variant), which reproduces every velocity
-/// transition on frames 12-34 of `tests/fixtures/tile_damage.ndjson`. Two
-/// things about the call site are inferred rather than decoded: which aim
-/// variant applies, and why the descent to the near bound is exempt. Both are
-/// `// UNKNOWN: see bd discr-217`.
+/// [`step`] calls this with the target of the disc's hook ([`aim_for`]),
+/// while the disc travels away from the near wall (`dir_kind >= 0`, the ST's
+/// guard `$a600`).
 #[must_use]
 pub fn steer(vel: i16, pos: i16, target: i16) -> i16 {
     match target.cmp(&pos) {
@@ -483,9 +473,9 @@ pub fn disc_cell(world_x: i16, world_y: i16) -> usize {
 ///   (a poked seed, see its provenance).
 ///
 /// * the two hit tests at `$a652`/`$a656` are what install hooks and retire
-///   discs. Hook installation is decoded and modelled --
-///   [`crate::player::anticipate`], bd discr-ovl.1 CLOSED. Retirement is not:
-///   `// UNKNOWN: see bd discr-0fm`.
+///   discs. Hooks are installed by [`crate::player::anticipate`]; a disc is
+///   retired by a catch and, at `$a55e`, when its holder is out, and the slot
+///   counts down to free in [`retire_tick`].
 ///
 /// Because a bound clears the hook and the hit tests then re-install one within
 /// the same ST frame, [`DiscSlot::hook`] at the sampling point is what the hit
@@ -510,7 +500,7 @@ pub fn step(
     let mut strike = Strike::default();
     // $a4f0 tst.b ($10,a5) beq / $a534 tst.b bpl: a slot the ST is not
     // simulating is not touched -- no integration, no decay, nothing. This is
-    // the whole of the "dwell". // UNKNOWN (what retires it): see bd discr-0fm.
+    // the whole of the "dwell". A catch or an owner who is out retires it.
     if !disc.simulated() {
         return strike;
     }
@@ -728,14 +718,13 @@ pub fn step(
         crate::round::transfer_at_far_wall(players);
     }
 
-    // $a656: player 2's hit test $c826. Only its anticipation tail is modelled
-    // -- the part that installs the steering hooks and puts player 2 into state
-    // 18 or 27. Its strike and racket halves mirror $10fd8's and are not.
-    // // UNKNOWN: see bd discr-b6x.
+    // The thrower's power spends a use on a strike that scored.
     if record.score != score {
         bonus.held[PlayerId::Two.index()].spend();
     }
 
+    // $a656: player 2's hit test $c826: catches, shield, body strike and the
+    // anticipation tail, as player 1's.
     let (owner, kind) = (disc.aim, disc.dir_kind);
     let score = record.score;
     disc.world_z = crate::powers::hit_with(
@@ -820,9 +809,8 @@ pub fn step(
 ///
 /// The free-slot search is `$a9a2 tst.b ($10,a1); bne next` -- `+$10 == 0`,
 /// which is *not* the same test as [`DiscSlot::active`] (bit 7). A retired disc
-/// counting down through 3, 2, 1 is neither active nor free, and this crate
-/// cannot express that; in both fixtures the count reaches 0 before the slot is
-/// reused. `// UNKNOWN: see bd discr-0fm`.
+/// counting down through 3, 2, 1 is neither simulated nor free
+/// ([`DiscSlot::occupied`], [`retire_tick`]).
 pub fn serve(
     discs: &mut [DiscSlot],
     who: PlayerId,
@@ -908,8 +896,7 @@ fn shield_block(
 /// $a304  beq.w $a3ea
 /// ```
 ///
-/// Which cell a flying disc strikes is not decoded (`d5`), so the caller names
-/// it. `// UNKNOWN: see bd discr-5w5`.
+/// The caller names the cell ([`disc_cell`] is the one a disc strikes).
 ///
 /// No held power is applied here: a disc in play goes through
 /// [`crate::bonus::wall_strike`].

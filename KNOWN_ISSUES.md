@@ -15,6 +15,10 @@ Bead ids are in `bd`; this list is a snapshot.
   drawing and sound interrupts exceed one (`reports/main-loop-pacing.md` §5,
   `tests/fixtures/pacing_cost.ndjson`). The game plays one pass per frame.
   Owner decision, `reports/plan-2026-12.md`.
+* **`mise run oracle-check` does not pass** on a freshly minted
+  `seeds/diff.seed` (the original is lost): the idle differential agrees with
+  Hatari for 9 frames of a required 275. Cause not yet known
+  (discr-1e1.1.2.11).
 * **The oracle's pacing parts from Hatari's** within 40-120 VBLs
   (discr-1e1.1.2.6). Long oracle recordings follow the rule, not Hatari's
   schedule.
@@ -33,8 +37,10 @@ Bead ids are in `bd`; this list is a snapshot.
   the second key map needs `P` (discr-1e1.4.2.12, owner decision).
 * The versus screen waits for fire on the original (`$92b6`, code-read); the app
   moves on by a timer (discr-1e1.4.1.12).
-* The opponent AI: the `$7718` read at disc x = 9 is not modelled
-  (discr-rxx.8).
+* The opponent AI reads renderer memory at disc x = 9 (`$7718`, `$7738`); both
+  reads are modelled, but the flag behind the second is not carried from one
+  match to the next, and a third read (tile flash slot 3, `$76d8`) is not
+  modelled once that slot has been used.
 
 ### Not verified
 

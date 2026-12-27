@@ -290,3 +290,20 @@ Fixtures `training_stage{1,2,3}.ndjson` (oracle, whole stages) and
   adds `pass_read` to such a frame and `tracecheck` replays from it; all three
   replay to their exit (`match_report.ndjson` gates one, seed 376). Input seed
   22 still parts, on the retired disc's count.
+
+## Findings (misc3: the x = 9 reads, bd discr-rxx.8; the carried side, bd discr-1e1.5.1.17)
+
+* At disc x = 9 the column is past the table and the "cells" read are renderer
+  memory: cell 47's hp is the high word of `$7718` (the near wall's first flash
+  slot, `near_address_set`), cell 51's is `$7738` (the third slot's routine,
+  `near_third_used`). With both modelled the fuzzed `$d2cc` calls all
+  reproduce; with them forced false 25 of 66,538 fail.
+* Limits: `near_third_used` is not carried from one match to the next, and the
+  walk to cell 47's centre also reads tile flash slot 3 (`$76d8`), which is not
+  modelled once that slot has been used.
+* A `$da0e` draw with a stride that is a multiple of 16 spins (1,344-2,008
+  draws measured) with stick 0 and low nibble 0, as the model ends. How many
+  draws fit before the VBL is CPU time (bd discr-1e1.1.2.5).
+* `training_side1/2.ndjson`: a second stage now shows player 1's side carried
+  from the first. With the carried value forced false, stage 2 parts at row
+  104. This replaces the core3 note that the side does not show in a session.

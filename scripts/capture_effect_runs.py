@@ -44,6 +44,19 @@ FLASH_POKES = ([(0x7596 + 8 * cell + 2, "0007" if cell == 8 else "0005")
                + fx.disc(1, 40, 60, 66, owner=0xFF)
                + fx.disc(2, 100, 60, 58, owner=0xFF))
 
+# Seven marks with six slots (bd discr-1e1.3.2.13).  Disc n meets the left wall
+# on pass n + 1 (4 a pass), the first at depth 1, where its mark's third
+# picture is off the screen; the seventh meets it after that slot was freed and
+# while the first mark's list would still have been running.
+# Player 2's animation hold ($6d62) is 3, not 2: with this many discs the second
+# iteration takes two frames, and a replay, which infers the hold from the rows,
+# then starts from the right one.
+CUT_POKES = (fx.LEDGER + [(0x6D62, "0003")]
+             + fx.disc(0, 2, 81, 0, vx=-4, owner=0xFF)
+             + [p for n in range(1, 6)
+                for p in fx.disc(n, 2 + 4 * n, 70, 20 + n, vx=-4, owner=0xFF)]
+             + fx.disc(6, 74, 75, 30, vx=-4, owner=0xFF))
+
 # name: (frames, seed pokes, extra oracle arguments, the trace, new?)
 RUNS = {
     "idle": (929, [], [], "match_idle.ndjson", False),
@@ -53,6 +66,7 @@ RUNS = {
               False),
     "walk": (240, [], [], "effects_walk.ndjson", True),
     "flash": (121, FLASH_POKES, [], "effects_flash.ndjson", True),
+    "cut": (61, CUT_POKES, [], "effects_cut.ndjson", True),
 }
 
 

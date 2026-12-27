@@ -15,7 +15,7 @@
 use std::rc::Rc;
 
 use disc_core::GameState;
-use disc_core::effects::{IMPACT_SHOWN, Impact, NEAR_HIT_SHOWN, Wall};
+use disc_core::effects::{IMPACT_HOLD, IMPACT_SHOWN, Impact, NEAR_HIT_SHOWN, Wall};
 
 use crate::discs::{pixel, screen_byte};
 use crate::frame::{Frame, HEIGHT, WIDTH};
@@ -30,8 +30,6 @@ const MARK_LISTS: [(Wall, usize); 3] = [
 ];
 const MARK_PICTURES: usize = 5;
 const ENTRY_BYTES: usize = 14;
-/// Iterations each picture stays (`+$0c` of an entry).
-const HOLD: u8 = IMPACT_SHOWN / MARK_PICTURES as u8;
 /// `$12a22`: further right than this, a mark is not drawn.
 const MARK_RIGHT: i32 = 300;
 /// The near flash's list, screen offsets by cell (`$a472`) and size.
@@ -204,7 +202,7 @@ impl Art {
         let Some(at) = to.project(mark.x, mark.height, mark.depth) else {
             return;
         };
-        let shown = usize::from(mark.age / HOLD);
+        let shown = usize::from(mark.age / IMPACT_HOLD);
         // The first picture off the screen ends the mark: its later pictures
         // are not drawn even where they would fit.
         let Some((picture, (x, y))) = list[..=shown]
@@ -369,11 +367,59 @@ mod tests {
                     assert!((0..last).all(fits) && !fits(last), "{line}");
                     cut += 1;
                 } else if age < i16::from(IMPACT_SHOWN) {
-                    assert!((0..=usize::from(age as u8 / HOLD)).all(fits), "{line}");
+                    assert!(
+                        (0..=usize::from(age as u8 / IMPACT_HOLD)).all(fits),
+                        "{line}"
+                    );
                     kept += 1;
                 }
             }
         }
         assert!(kept > 300 && cut > 0, "{kept} {cut}");
+    }
+
+    /// `disc_core::effects::first_picture_off`, which frees a mark's slot,
+    /// against the game's own projection and picture offsets at every place a
+    /// mark is made.
+    #[test]
+    fn the_marks_the_core_cuts_are_the_art_s() {
+        let s = setup();
+        let art = s.pictures.effects.art.as_ref().expect("art");
+        // (wall, x, depth, layer): the side walls at every depth, a disc's
+        // x bounds and a walking player's; the near and far walls across.
+        let mut marks: Vec<(Wall, i16, i16, i16)> = Vec::new();
+        for depth in 0..80 {
+            marks.extend([0, 155, 159].map(|x| (Wall::Side, x, depth, depth)));
+        }
+        for x in 0..160 {
+            marks.extend([
+                (Wall::Near, x, 0, 0),
+                (Wall::Far, x, 79, 79),
+                (Wall::Far, x, 79, 0),
+            ]);
+        }
+        for (wall, x, depth, layer) in marks {
+            let list = MARK_LISTS.iter().position(|&(w, _)| w == wall).unwrap();
+            for height in 60..100 {
+                let at = s.sprites.projection.project(x, height, depth).unwrap();
+                let off = art.marks[list].iter().position(|p| {
+                    let (left, top) = (i32::from(at.0) + p.dx, i32::from(at.1) + p.dy);
+                    left < 0 || (layer == 0 && left > MARK_RIGHT) || (layer != 0 && top < 0)
+                });
+                let mark = Impact {
+                    wall,
+                    x,
+                    height,
+                    depth,
+                    layer,
+                    age: 0,
+                };
+                assert_eq!(
+                    disc_core::effects::first_picture_off(&mark).map(usize::from),
+                    off,
+                    "{mark:?}"
+                );
+            }
+        }
     }
 }

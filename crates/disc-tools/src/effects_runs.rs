@@ -7,7 +7,8 @@
 use std::path::PathBuf;
 
 use disc_core::effects::{
-    Ghost, IMPACT_SHOWN, NEAR_HIT_SHOWN, NearHit, TILE_FLASH_PICTURES, TileFlash, Wall,
+    Ghost, IMPACT_HOLD, IMPACT_SHOWN, NEAR_HIT_SHOWN, NearHit, TILE_FLASH_PICTURES, TileFlash,
+    Wall, first_picture_off,
 };
 use disc_core::{DISC_SLOTS, GameState, PlayerId, Tile};
 use serde_json::{Value, json};
@@ -53,13 +54,20 @@ fn model(state: &GameState) -> Value {
         .iter()
         .enumerate()
         .filter_map(|(slot, mark)| {
+            // A mark cut off the screen is recorded once, as `-1 - picture`,
+            // on the iteration that found its picture off.
             let m = mark.filter(|m| m.age < IMPACT_GONE)?;
+            let age = match first_picture_off(&m) {
+                Some(n) if m.age == IMPACT_HOLD * n => -1 - i64::from(n),
+                Some(n) if m.age > IMPACT_HOLD * n => return None,
+                _ => i64::from(m.age),
+            };
             let wall = match m.wall {
                 Wall::Side => "side",
                 Wall::Far => "far",
                 Wall::Near => "near",
             };
-            Some(json!([slot, wall, m.x, m.height, m.depth, m.layer, m.age]))
+            Some(json!([slot, wall, m.x, m.height, m.depth, m.layer, age]))
         })
         .collect();
     let near: Vec<Value> = effects
@@ -172,20 +180,12 @@ fn check(run: &str, trace: &str) -> [usize; 5] {
             (n - 1..n + 2).contains(&at),
             "{run} row {n}: iterations out of step, {at}"
         );
-        // $12c00, $12ac8: a mark whose picture leaves the screen is over at
-        // once. The core has no screen, so its slot stays taken until the
-        // list would have ended; take it out, as the original's is free.
-        // `disc-app` draws nothing for it from there on.
-        let mut want = want.clone();
-        let marks = want["marks"].as_array_mut().expect("marks");
-        for mark in marks.iter() {
-            if mark[6].as_i64().expect("an age") < 0 {
-                let slot = mark[0].as_u64().expect("a slot") as usize;
-                state.effects.impacts[slot] = None;
-                cut += 1;
-            }
-        }
-        marks.retain(|m| m[6].as_i64().expect("an age") >= 0);
+        cut += want["marks"]
+            .as_array()
+            .expect("marks")
+            .iter()
+            .filter(|m| m[6].as_i64().expect("an age") < 0)
+            .count();
         let got = model(&state);
         for field in ["discs", "sizes", "trails", "marks", "near", "far", "bar"] {
             if field == "bar" && state.bonus.barrier == 0 {
@@ -237,4 +237,12 @@ fn the_marks_of_a_walking_player_are_the_original_s() {
 fn the_flashes_of_the_far_tiles_are_the_original_s() {
     let [.., far] = check("flash", "effects_flash.ndjson");
     assert!(far > 10, "{far}");
+}
+
+/// Seven marks with six slots, one of them cut off the screen: the seventh
+/// takes the slot the cut one freed.
+#[test]
+fn a_mark_cut_off_the_screen_frees_its_slot() {
+    let [_, marks, ..] = check("cut", "effects_cut.ndjson");
+    assert!(marks > 20, "{marks}");
 }

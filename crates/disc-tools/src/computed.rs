@@ -539,6 +539,68 @@ mod training_stages {
         }
     }
 
+    /// Two stages of one session in which player 1's last side (`$6ca8`)
+    /// shows: stage 1 leaves it to the right, and stage 2 opens with up and
+    /// fire before any walk. Set up from the simulation's own stage 1.
+    #[test]
+    fn a_stage_inherits_player_ones_last_side() {
+        let read = |stage: u8| {
+            let path = format!(
+                "{}/../../tests/fixtures/training_side{stage}.ndjson",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let text = std::fs::read_to_string(&path).expect("fixture");
+            (path, text)
+        };
+        let mut career = Career::default();
+        career.start_training(0).expect("a character");
+        for stage in 1..=2u8 {
+            let (path, text) = read(stage);
+            let frames: Vec<Frame> = text
+                .lines()
+                .map(|l| serde_json::from_str(l).expect("fixture line"))
+                .collect();
+            let computed = Computed::load(std::path::Path::new(&path), &text).expect("mode loads");
+            let mut state = if stage == 1 {
+                let mut state = seed_from(&frames);
+                computed.seed(&mut state);
+                state
+            } else {
+                assert!(career.carried.last_right[0], "stage 1 ends to the right");
+                career
+                    .set_up(u32::from(frames[0].vbl_6ab4))
+                    .expect("a game in progress")
+            };
+            for (n, (line, frame)) in text.lines().zip(&frames).enumerate() {
+                if stage == 1 && n == 0 {
+                    continue;
+                }
+                if n > 0 {
+                    feed_disc_inputs(&mut state, &frames[n - 1].seed());
+                }
+                let before = state.clone();
+                let (passes, _) = drive(&mut state, frame, false).expect("pacing");
+                let mut all = checks(frame, &state);
+                all.extend(computed.checks(n, &before, &passes, &state));
+                for c in all {
+                    assert_eq!(c.got, c.expected, "stage {stage} row {n}: {}", c.field);
+                }
+                let row: serde_json::Value = serde_json::from_str(line).expect("json");
+                assert_eq!(
+                    u64::from(state.rng),
+                    row["rng_6c5d"].as_u64().expect("rng"),
+                    "stage {stage} row {n}: rng"
+                );
+            }
+            if stage == 1 {
+                let result = MatchResult::from_record(&state.match_record).expect("a result");
+                career.keep(&state);
+                let mut rng = state.rng;
+                career.finish(result, &mut rng, state.frame as u8);
+            }
+        }
+    }
+
     /// The target practice stage, which the recording enters mid-match: seeded
     /// from its first row, every compared value and the generator to the end.
     /// A mark goes out, is claimed for a point and the player falls.

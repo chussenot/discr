@@ -114,6 +114,14 @@ fn the_slots_live_as_long_as_the_original_s() {
     let (mut run, mut effects) = (String::new(), Effects::default());
     let (mut born, mut near_born) = ([None; 6], [None; 4]);
     let (mut marks, mut hits) = (0, 0);
+    // The records do not say where each mark was made: one the screen holds
+    // on every wall, since a mark cut off it frees its slot early
+    // (`effects::first_picture_off`).
+    let on_screen = DiscSlot {
+        world_x: 76,
+        world_z: 40,
+        ..DiscSlot::default()
+    };
     for r in records("slots") {
         let name = r["name"].as_str().unwrap();
         let iteration = number(&r["iteration"]);
@@ -135,7 +143,7 @@ fn the_slots_live_as_long_as_the_original_s() {
                     near_hit: None,
                     tile: None,
                 };
-                effects.strike(strike, &DiscSlot::default());
+                effects.strike(strike, &on_screen);
                 marks += 1;
             }
         }

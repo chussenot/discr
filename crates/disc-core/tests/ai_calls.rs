@@ -40,6 +40,12 @@ struct Record {
     bonus_cell: i16,
     hp: Vec<i16>,
     discs: Vec<DiscRow>,
+    /// `$7718` and `$7738` not zero.
+    #[serde(default)]
+    near: (bool, bool),
+    /// Draws `$da0e` made when a VBL had to end its loop, else 0.
+    #[serde(default)]
+    spin: u32,
     #[serde(rename = "in")]
     before: Snap,
     ai: u8,
@@ -110,6 +116,8 @@ fn replay(r: &Record) -> Outcome {
     }
 
     let mut st = GameState::default();
+    st.effects.near_address_set = r.near.0;
+    st.effects.near_third_used = r.near.1;
     st.players[PlayerId::One.index()] = Player {
         world_x: r.p1.0,
         world_y: r.p1.1,
@@ -181,10 +189,18 @@ fn every_recorded_call_is_reproduced() {
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
     let mut total = [0usize; 19];
     let mut wrong = 0;
+    let mut spins = 0;
     for (n, line) in text.lines().enumerate() {
         let r: Record = serde_json::from_str(line).unwrap_or_else(|e| panic!("line {n}: {e}"));
         total[usize::from(r.table)] += 1;
-        let (want, got) = (expected(&r), replay(&r));
+        let (mut want, mut got) = (expected(&r), replay(&r));
+        // How far the generator ran before the VBL is CPU time
+        // (`ai.rs` `throw_blind`): only its low nibble is comparable.
+        if r.spin > 0 {
+            spins += 1;
+            want.1 &= 0x0f;
+            got.1 &= 0x0f;
+        }
         if want != got {
             wrong += 1;
             if wrong <= 12 {
@@ -205,5 +221,6 @@ fn every_recorded_call_is_reproduced() {
         &total[1..]
     );
     assert!(total[1..].iter().all(|&n| n > 0), "a table has no records");
+    println!("{spins} of them spun in $da0e");
     assert_eq!(wrong, 0);
 }

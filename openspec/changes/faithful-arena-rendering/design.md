@@ -240,3 +240,12 @@ Method: `tests/fixtures/players.provenance.md`; the code is
 - Retracted (group 5): the bonus icon's and the discs' pixels are no longer left
   out of the comparisons. Since group 6 nothing is (`compose/gate.rs`).
 - The 85 player frames equal the original's whole screen, all oracle-only.
+
+## Findings (misc3: a wall mark cut off the screen, bd discr-1e1.3.2.13)
+
+* `$12a0c`/`$12b2a` end a mark whose picture is off the screen, which frees its
+  slot early (`effects::first_picture_off`). `effects_cut.ndjson` shows it: a
+  seventh mark takes the freed slot.
+* Seen and not fixed: `disc-app`'s `placed()` applies the x > 300 bound to
+  layered marks too, but `$12b2a` has no right bound, so layered marks on the
+  right wall at screen x 301-309 are not drawn.

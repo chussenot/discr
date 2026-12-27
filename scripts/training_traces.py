@@ -16,6 +16,10 @@ for the replay that carries each stage's state into the next. Its input stops
 where stage 3 is set up, but for one press of fire with no direction, so that
 both sides' serves there show what stage 2 left; stage 3 is cut after
 CHAIN_LAST rows.
+
+`--side` writes training_side1..2, a session whose stage 1 leaves player 1's
+last side ($6ca8) to the right: the input stops after it, and stage 2 opens
+with up and fire before any walk, which throws by that side.
 """
 import argparse, json, os, random, subprocess, tempfile
 
@@ -25,6 +29,10 @@ CHAIN = ((0, 4954), (1, 4954), (2, 4954))
 CHAIN_QUIET = 372                   # released from here (stage 3 starts at 599)
 CHAIN_FIRE = 414                    # fire alone, for eight frames
 CHAIN_LAST = 110
+SIDE = ((0, 5), (1, 5))
+SIDE_QUIET = 343                    # released from here (stage 2 starts at 338)
+SIDE_FIRE = (440, 500, 560)         # up and fire, for eight frames each
+SIDE_LAST = 240
 FRAMES = 2600
 PLAN = 0x6DA0, 0x6E08
 ROUTINES = {0xE30A: "Walk", 0xE37A: "Through", 0xE2AC: "Stroke", 0xE2B2: "Wait",
@@ -86,15 +94,21 @@ def main():
     ap.add_argument("--oracle", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--chain", action="store_true")
+    ap.add_argument("--side", action="store_true")
     a = ap.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        for stage, k in CHAIN if a.chain else STAGES:
+        for stage, k in CHAIN if a.chain else SIDE if a.side else STAGES:
             sp, tp, pp = (os.path.join(tmp, n) for n in ("s", "t", "p"))
             with open(sp, "w") as f:
                 if a.chain:
                     f.write(script(k, CHAIN_QUIET))
                     f.write("j %d 00 00\nj %d 80 00\nj %d 00 00\n"
                             % (CHAIN_QUIET, CHAIN_FIRE, CHAIN_FIRE + 8))
+                elif a.side:
+                    f.write(script(k, SIDE_QUIET))
+                    f.write("j %d 00 00\n" % SIDE_QUIET)
+                    for t in SIDE_FIRE:
+                        f.write("j %d 81 00\nj %d 00 00\n" % (t, t + 8))
                 else:
                     f.write(script(k))
             subprocess.run([a.oracle, "--seed", a.seed, "--script", sp,
@@ -105,10 +119,13 @@ def main():
             rows = [json.loads(x) for x in open(tp)]
             first, end = list(stages(rows))[stage]
             name = os.path.join(a.out, "training_%s%d"
-                                % ("chain" if a.chain else "stage", stage + 1))
+                                % ("chain" if a.chain else "side" if a.side
+                                   else "stage", stage + 1))
             with open(name + ".ndjson", "w") as f:
                 if a.chain and stage == 2:
                     end = first + CHAIN_LAST
+                if a.side and stage == 1:
+                    end = first + SIDE_LAST
                 for r in rows[first:end]:
                     del r["state_sha256"]
                     for d in r["disc"]:
