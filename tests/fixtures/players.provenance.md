@@ -28,18 +28,10 @@ and into the court, with fire). Pictures of each frame record go to
 
 The `frame` records named `idle_*`, `play_*`, `walk_*` are from a copy of the
 seed with `RTS` at `$aa98` (discs), `$12438` (barrier), `$ab98`, `$ab42`,
-`$ab64`, `$a484` (effects of hits): **not natural play**. The eight `ref_*`
-ones are the reference frames of `frames.ndjson` from the unpatched seed
-(`ref_seed` is the seed's own displayed buffer, its projected points looked up
-by the script in the seed's tables).
-
-`covered` is left out of the hash:
-
-* in `ref_*`, the pixels a disc or effect painted: those that differ between
-  the unpatched and the patched run, taken only where both runs have the same
-  player and tile state (they part before `ref_idle_700`, which needs none);
-* everywhere, the pixels of a bonus icon, from the mask `$1490c` blits it with
-  (that routine cannot be patched: the run then reaches a disk access).
+`$ab64`, `$a484` (effects of hits): **not natural play**. `ref_seed` is the
+seed's own displayed buffer, its projected points looked up by the script in
+the seed's tables. The reference frames with discs and effects in them are
+compared whole by `effect_frames.ndjson`.
 
 Frames where a player's draw hook was not `$12d30`/`$14072`, or a wall tile
 was flashing, would be skipped; in these runs none was.
@@ -50,4 +42,4 @@ was flashing, would be skipped; in these runs none was.
 * Player 1's blits show every width: 16, 32 and 48px, 3 and 4 planes. Player
   2's are 16 or 32px by `+$14`.
 * The player areas are backdrop, floor and wall tiles, shadow and picture;
-  nothing else, but for what `covered` lists.
+  nothing else.

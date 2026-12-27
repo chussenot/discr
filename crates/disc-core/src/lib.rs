@@ -42,6 +42,7 @@ pub mod ai;
 pub mod bonus;
 pub mod career;
 pub mod disc;
+pub mod effects;
 mod latch;
 pub mod match_setup;
 pub mod player;
@@ -147,6 +148,8 @@ pub struct GameState {
     pub opponent: Option<Opponent>,
     /// Mode, clock and score. [`Self::new_match`] sets it up.
     pub match_record: MatchRecord,
+    /// Trails, wall marks and the barrier's cursor: pictures only.
+    pub effects: effects::Effects,
 }
 
 impl GameState {
@@ -233,7 +236,11 @@ impl GameState {
             .then(|| player::shield_watch(p, who, &self.discs))
             .flatten();
         let was = p.state_index;
+        let before = *p;
         player::step_on(p, who, input, own_bank, &self.tiles, events);
+        if let Some(right) = effects::side_bump(&before, p) {
+            self.effects.bump(right, p.world_y);
+        }
         if let Some(anim) = swing {
             player::shield_swing(p, anim);
         }
@@ -280,7 +287,9 @@ impl GameState {
     fn update(&mut self, inputs: [Input; 2], events: &mut Vec<Event>) {
         // ST $a4ea: the disc update loop walks all 8 records.
         for slot in 0..DISC_SLOTS {
-            disc::step(
+            self.effects.trail_pass(slot, &self.discs[slot]);
+            let simulated = self.discs[slot].simulated();
+            let strike = disc::step(
                 &mut self.discs[slot],
                 slot,
                 &mut self.players,
@@ -292,6 +301,10 @@ impl GameState {
                 &mut self.bonus,
                 events,
             );
+            self.effects.strike(strike, &self.discs[slot]);
+            if simulated {
+                self.effects.projected(slot, &self.discs[slot]);
+            }
         }
 
         // ST $10eac: player 1's dispatch, then the opponent's decision, then
@@ -411,6 +424,11 @@ impl GameState {
             return events;
         }
 
+        // What the last draw left up is a pass older ($12b2a, $14d74).
+        for _ in 0..outer {
+            self.effects.age();
+        }
+
         // ST $96be-$96c6, once per pass. A fire used up in one pass is absent
         // from the next: the byte was cleared, and only a report writes it
         // again, which is a pass whose input differs from the one before.
@@ -462,6 +480,10 @@ impl GameState {
         // caught in this one already reads one lower.
         for _ in 0..outer {
             disc::retire_tick(&mut self.discs);
+        }
+        // ST $96e0 bsr $9d9c: the barrier's animation steps as it is drawn.
+        for _ in 0..outer {
+            self.effects.drawn(self.bonus.barrier);
         }
         // ST $96dc bsr $9c36, once per outer iteration too.
         for _ in 0..outer {

@@ -96,6 +96,8 @@ use disc_assets::{DiskImage, asset_address};
 use disc_core::Player;
 use disc_core::player::NO_CELL;
 
+use crate::discs::DiscArt;
+use crate::effects::EffectArt;
 use crate::players::Shadows;
 use crate::project::Projection;
 use crate::tiles::TileArt;
@@ -290,6 +292,10 @@ pub struct Art {
     pub projection: Projection,
     /// The shadows under the players.
     pub shadows: Shadows,
+    /// The discs and their trails.
+    pub discs: DiscArt,
+    /// Wall marks, the near wall's flash and the bonus icon.
+    pub effects: EffectArt,
 }
 
 /// The sheets a frame block's pixel pointer may point into.
@@ -332,6 +338,8 @@ impl Art {
             sprites,
             projection: Projection::load(&memory)?,
             shadows: Shadows::load(&memory)?,
+            discs: DiscArt::load(&memory)?,
+            effects: EffectArt::load(&memory)?,
         })
     }
 }
@@ -380,6 +388,8 @@ pub struct SpriteAtlas {
     frames: Rc<HashMap<u32, Picture>>,
     pub projection: Projection,
     pub shadows: Shadows,
+    pub discs: DiscArt,
+    pub effects: EffectArt,
     /// Per player the cell last drawn: the original's `$6ce4` and `$6d64`,
     /// which keep the old frame while a new sequence has copied none.
     last: [Cell<Option<u32>>; 2],
@@ -391,6 +401,8 @@ impl SpriteAtlas {
             frames: Rc::new(art.sprites.clone()),
             projection: art.projection.clone(),
             shadows: art.shadows.clone(),
+            discs: art.discs.clone(),
+            effects: art.effects.clone(),
             last: Default::default(),
         }
     }

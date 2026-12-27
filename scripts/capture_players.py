@@ -17,13 +17,9 @@ and writes three kinds of record to tests/fixtures/players.ndjson:
          indices inside them. No pixel is written.
 
 The "frame" records come from a seed in which discs and hit effects are not
-drawn, so that
-a rectangle holds only backdrop, tiles, shadow and player. For the eight
-reference frames of frames.ndjson the seed is unpatched: "covered" lists the
-pixels inside the rectangles that the discs painted over, found as those that
-differ between the two runs (same state); they are left out of the hash. In
-every frame record "covered" also lists the pixels of a bonus icon ($1490c,
-from its mask): the icon's routine cannot be patched away.
+drawn, so that a rectangle holds only backdrop, tiles, shadow and player;
+ref_seed is the seed's own displayed frame. Whole frames with discs and
+effects are scripts/capture_effect_frames.py's.
 
     python3 scripts/capture_players.py            # regenerate the fixture
     python3 scripts/capture_players.py --check    # compare, write nothing
@@ -36,9 +32,7 @@ from capture_tile_frames import poked
 
 RTS = "4e75"
 # $aa98 draws a disc, $12438 the mid-court barrier; $ab98, $ab42, $ab64 and
-# $a484 draw the effects of hits.
-# None of them draws a player. ($9c36 cannot be left out: the run then reaches
-# a disk access.)
+# $a484 draw the effects of hits. None of them draws a player.
 NO_DISCS = [(at, RTS)
             for at in (0xAA98, 0x12438, 0xAB98, 0xAB42, 0xAB64, 0xA484)]
 # The four slots of a wall tile's hit flash, 16 bytes each, +$c set while live.
@@ -74,9 +68,9 @@ PROBES = [
     (0x140D8, PLAYERS), (0x140E4, PLAYERS),
     (cf.PRESENT_PC, PLAYERS), (cf.PRESENT_PC, TILES),
     (cf.PRESENT_PC, (0x6A00, 0x6B00)),
+    # The bonus icon ($1490c), which covers a part of player 2's area.
+    (cf.PRESENT_PC, (0x6E00, 0x6E40)),
 ]
-# $1490c's row loop, which paints a bonus icon on the far wall (group 5's).
-ICON = (0x14940, (0x6E20, 0x6E30))
 # The normal draw hooks in $6cce and $6d4e.
 HOOKS = (0x12D30, 0x14072)
 # A player record's fields, as offsets from PLAYERS[0]: player 2's are $80 on.
@@ -148,39 +142,24 @@ def projections(oracle, seed, tmp):
              for k, v in sorted(blit.items())])
 
 
-def icon_pixels(ram, offset, mask):
-    """The screen pixels $1490c paints a bonus icon on: 16 rows of two mask
-    words from `mask`, at screen offset `offset`."""
-    left, top = offset % 160 * 2, offset // 160
-    return {320 * (top + i // 2) + left + 16 * (i % 2) + bit
-            for i in range(32) for bit in range(16)
-            if int.from_bytes(ram[mask + 2 * i:mask + 2 * i + 2], "big")
-            & 0x8000 >> bit}
-
-
 def frames_of(oracle, seed, name, frames, script, wanted, tmp):
-    """{n: (frame, players, tiles, indices, feet, icon)} for the first $9700 hit
-    at or after each frame n of `wanted`. feet holds each player's (sx, sy),
-    icon the pixels of a bonus icon."""
-    with open(seed, "rb") as f:
-        ram = f.read()
-    out, players, tiles, feet, icon = {}, None, None, [None, None], None
+    """{n: (frame, players, tiles, indices, feet)} for the first $9700 hit at
+    or after each frame n of `wanted`. feet holds each player's (sx, sy)."""
+    out, players, tiles, feet = {}, None, None, [None, None]
+    bonus = None
     for r in run(oracle, seed, name, frames, script,
                  [PROBES[1], PROBES[3]] + PROBES[5:]
-                 + [(cf.PRESENT_PC, cf.SCREENS), ICON], tmp):
+                 + [(cf.PRESENT_PC, cf.SCREENS)], tmp):
         pc, lo, mem = r["pc"], r["lo"], r["mem"]
-        if pc == ICON[0]:
-            # Once a row; the first hit holds the mask's start in A3.
-            if icon is None:
-                icon = icon_pixels(ram, int.from_bytes(mem[4:6], "big"),
-                                   r["regs"][11])
-        elif pc != cf.PRESENT_PC:
+        if pc != cf.PRESENT_PC:
             feet[0 if pc == 0x12D9A else 1] = tuple(
                 signed(r["regs"][i] & 0xFFFF) for i in (0, 1))
         elif lo == PLAYERS[0]:
             players = mem
         elif lo == TILES[0]:
             tiles = mem
+        elif lo == 0x6E00:
+            bonus = mem
         elif lo == 0x6A00:
             buffer = int.from_bytes(mem[0xAC:0xB0], "big")
         else:
@@ -189,8 +168,8 @@ def frames_of(oracle, seed, name, frames, script, wanted, tmp):
                 screen = mem[buffer - lo:buffer - lo + cf.SCREEN_BYTES]
                 for n in due:
                     out[n] = (r["frame"], players, tiles, cf.decode(screen),
-                              list(feet), icon or set())
-            feet, icon = [None, None], None
+                              list(feet), bonus)
+            feet = [None, None]
     missing = [n for n in wanted if n not in out]
     if missing:
         sys.exit("capture_players: %s: frames not reached: %s" % (name, missing))
@@ -225,26 +204,16 @@ def inside(rect_list):
     return sorted(out)
 
 
-def frame_record(name, n, shot, covered, script):
-    frame, players, tiles, indices, feet, icon = shot
+def frame_record(name, n, shot, script):
+    frame, players, tiles, indices, feet, bonus = shot
     boxes = rects(players, feet)
-    covered = sorted(set(covered) | icon.intersection(inside(boxes)))
-    skip = set(covered)
     return {
         "kind": "frame", "name": name, "frame": frame, "script": script,
         "players_lo": PLAYERS[0], "players": players.hex(),
         "state_lo": TILES[0], "state": tiles.hex(),
-        "rects": boxes, "covered": covered,
-        "sha256": cf.sha(bytes(indices[i] for i in inside(boxes)
-                               if i not in skip)),
+        "rects": boxes, "bonus_6e00": bonus.hex(),
+        "sha256": cf.sha(bytes(indices[i] for i in inside(boxes))),
     }
-
-
-def drawn_from(shot):
-    """What a frame's players and floor are drawn from."""
-    _, players, tiles, _, feet, _ = shot
-    return ([field(players, w, k) for w in (0, 1) for k in P], feet,
-            tiles[:0x7696 - TILES[0]], tiles[0x775E - TILES[0]:])
 
 
 def seed_shot(seed):
@@ -264,14 +233,15 @@ def seed_shot(seed):
         feet.append((sx, ram[0x5B252 + word(0x7B5E + 2 * depth) + height - 60]))
     buffer = word(0x6AB0) << 16 | word(0x6AB2)
     return (0, players, ram[TILES[0]:TILES[1]],
-            cf.decode(ram[buffer:buffer + cf.SCREEN_BYTES]), feet, set())
+            cf.decode(ram[buffer:buffer + cf.SCREEN_BYTES]), feet,
+            ram[0x6E00:0x6E40])
 
 
 def capture(oracle, seed, tmp):
     proj, blit = projections(oracle, seed, tmp)
     records = proj + blit
     nodiscs, _ = poked(seed, NO_DISCS, tmp, "nodiscs")
-    skipped, pictures, parted = {"hook": 0, "flash": 0}, {}, []
+    skipped, pictures = {"hook": 0, "flash": 0}, {}
 
     for name, (length, script) in PROGRAMMES.items():
         wanted = list(range(1, length, EVERY))
@@ -288,35 +258,13 @@ def capture(oracle, seed, tmp):
                 skipped["flash"] += 1
                 continue
             label = "%s_%03d" % (name, n)
-            records.append(frame_record(label, n, shots[n], [], script))
+            records.append(frame_record(label, n, shots[n], script))
             pictures[label] = shots[n][3]
 
     shot = seed_shot(seed)
-    records.append(frame_record("ref_seed", 0, shot, [], []))
+    records.append(frame_record("ref_seed", 0, shot, []))
     pictures["ref_seed"] = shot[3]
-
-    for programme in cf.SCRIPTS:
-        wanted = [at for _, p, at in cf.FRAMES if p == programme]
-        length, script = max(wanted), cf.SCRIPTS[programme]
-        real = frames_of(oracle, seed, programme, length, script, wanted, tmp)
-        bare = frames_of(oracle, nodiscs, programme, length, script, wanted,
-                         tmp)
-        for name, p, at in cf.FRAMES:
-            if p != programme:
-                continue
-            boxes = rects(real[at][1], real[at][4])
-            # Without the disc drawing the loop runs faster, and in time the
-            # two runs part: then nothing can be attributed to the discs.
-            covered = []
-            if drawn_from(real[at]) == drawn_from(bare[at]):
-                covered = [i for i in inside(boxes)
-                           if real[at][3][i] != bare[at][3][i]]
-            else:
-                parted.append(name)
-            records.append(frame_record("ref_" + name, at, real[at], covered,
-                                        script))
-            pictures["ref_" + name] = real[at][3]
-    return records, pictures, skipped, parted
+    return records, pictures, skipped
 
 
 def main():
@@ -336,7 +284,7 @@ def main():
         if not os.path.exists(path):
             sys.exit("capture_players: missing %s" % path)
     with tempfile.TemporaryDirectory() as tmp:
-        records, pictures, skipped, parted = capture(
+        records, pictures, skipped = capture(
             os.path.abspath(a.oracle), os.path.abspath(a.seed), tmp)
     os.makedirs(a.dump, exist_ok=True)
     for name, indices in pictures.items():
@@ -354,11 +302,6 @@ def main():
     kinds = {k: sum(r["kind"] == k for r in records)
              for k in ("proj", "blit", "frame")}
     print("capture_players: %s: %s, frames skipped %s, %d bytes" % (a.out, kinds, skipped, len(text)))
-    print("  runs parted (no disc pixels attributed): %s" % parted)
-    for r in records:
-        if r["kind"] == "frame" and r["name"].startswith("ref_"):
-            print("  %s: %d pixels covered" % (r["name"],
-                                                       len(r["covered"])))
 
 
 if __name__ == "__main__":

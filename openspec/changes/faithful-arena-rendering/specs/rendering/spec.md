@@ -69,13 +69,13 @@ Evidence: measured - $12d30, $14072, $13f34, $14868; tests/fixtures/players.ndjs
 - **THEN** the drawn frames change as the original's do in the same recording
 
 ### Requirement: Disc graphics
-Discs SHALL be drawn with the original's disc pictures, choosing size and colour as the original does from position and ownership.
+Discs SHALL be drawn with the original's disc pictures, choosing size and colour as the original does from position and ownership, with the two trail pictures and the floor shadow, in the original's depth order among players and barrier.
 
-Evidence: unknown - DISC.DAT and DISC01.DAT not examined; manual states two owner colours
+Evidence: measured - `tests/fixtures/effect_frames.ndjson` (oracle only, one backdrop); design.md, findings of group 5
 
-#### Scenario: Measure disc drawing
-- **WHEN** the original is recorded with a disc changing owner while approaching each player
-- **THEN** the recording is committed as a fixture and this requirement is revised to match it
+#### Scenario: Recorded frames
+- **WHEN** a recorded state with discs of both owners at every depth is drawn
+- **THEN** the frame equals the original's at every pixel outside the status bar
 
 ### Requirement: Floor and back wall tiles
 The game SHALL draw both floors and the far player's back wall as two rows of four tiles each, with the original's pictures at the original's positions. A floor tile SHALL be shown for as long as it can be stood on. The near player's back wall, behind the viewer, has no tiles.
@@ -105,13 +105,17 @@ Evidence: measured - $14f38, $14980, $14ba4, mask lists at $a18c/$a3ec; tests/fi
 - **THEN** every pixel outside the status bar equals the original's
 
 ### Requirement: Impacts and bonus icons
-Hit effects and bonus icons SHALL appear where, when and for as long as the original shows them.
+Wall marks, the near wall's flash and the bonus icon SHALL appear where, when and for as long as the original shows them: a mark for 15 iterations, a flash for 4.
 
-Evidence: unknown - IMPACT01, BONUS01, GENERIC formats not examined
+Evidence: measured - `tests/fixtures/effect_frames.ndjson` (oracle only); design.md, findings of group 5
 
-#### Scenario: Measure effects
-- **WHEN** the original is recorded with a wall hit, a body hit and a bonus placement
-- **THEN** the frames are committed as a fixture and this requirement is revised to match it
+#### Scenario: Recorded frames
+- **WHEN** a recorded state with wall hits, a player pushed into a side wall or a bonus placement is drawn
+- **THEN** the frame equals the original's at every pixel outside the status bar
+
+#### Scenario: Recorded passes
+- **WHEN** the simulation runs a recorded disc pass that reaches a wall
+- **THEN** it makes the original's mark or flash, or none
 
 ### Requirement: Drawing order
 Where pictures overlap, the game SHALL show the same one on top as the original.

@@ -45,8 +45,8 @@ Depends on: 3; bonus-system
 Validation: `mise run app-check`
 
 - [ ] 5.1 Disassemble the consumers of DISC, DISC01, IMPACT01, BONUS01, GENERIC; document formats; commit effect fixtures; revise requirements
-- [ ] 5.2 Decode and draw discs by size and owner colour
-- [ ] 5.3 Draw impacts and bonus icons with measured timing
+- [x] 5.2 Decode and draw discs by size and owner colour
+- [x] 5.3 Draw impacts and bonus icons with measured timing
 
 ## 6. Draw order and whole-frame gate
 

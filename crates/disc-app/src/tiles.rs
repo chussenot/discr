@@ -165,16 +165,8 @@ impl TileArt {
         })
     }
 
-    /// Where the far wall's tile `cell` (1..=8) has its top left corner.
-    #[must_use]
-    pub fn wall_origin(&self, cell: usize) -> Option<(usize, usize)> {
-        self.art.as_ref()?.walls.get(cell.checked_sub(1)?).copied()
-    }
-
-    /// Draw the barrier while `$6e17` is `$ff` (`$12438`).
-    ///
-    /// Which picture of the animation is up is not the original's: the ST steps
-    /// the list once per draw, and here it follows the barrier's life.
+    /// Draw the barrier while `$6e17` is `$ff` (`$12438`): the picture of the
+    /// list's entry the draws so far have reached (`$6e18`).
     pub fn draw_barrier(&self, frame: &mut Frame, state: &GameState) {
         let bonus = &state.bonus;
         let Some(art) = &self.art else { return };
@@ -182,8 +174,8 @@ impl TileArt {
             return;
         }
         let barrier = &art.barrier;
-        let age = usize::from(250u16.saturating_sub(bonus.life));
-        let picture = &barrier.pictures[age % barrier.pictures.len()];
+        let drawn = state.effects.barrier_draws.saturating_sub(1) as usize;
+        let picture = &barrier.pictures[drawn % barrier.pictures.len()];
         let dither = &barrier.dither[usize::from(bonus.grown.min(7))];
         let left = barrier.left[usize::from(bonus.pos >> 4 & 7)];
         for (i, pixel) in picture.iter().enumerate() {

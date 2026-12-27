@@ -159,18 +159,8 @@ pub fn draw(
     }
 }
 
-/// The players in drawing order: the farther one first, so that the nearer
-/// covers it, and player 2 first at one depth (`$9e44`).
-pub fn far_to_near(state: &GameState) -> [usize; 2] {
-    if state.players[0].world_y > state.players[1].world_y {
-        [0, 1]
-    } else {
-        [1, 0]
-    }
-}
-
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use disc_assets::DiskImage;
     use disc_core::player::{all_anims, idle_anim};
     use disc_core::{Player, PlayerId, Tile};
@@ -185,7 +175,7 @@ mod tests {
 
     const FIXTURE: &str = include_str!("../../../tests/fixtures/players.ndjson");
 
-    fn unhex(text: &str) -> Vec<u8> {
+    pub(crate) fn unhex(text: &str) -> Vec<u8> {
         (0..text.len() / 2)
             .map(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16).expect("hex"))
             .collect()
@@ -221,13 +211,13 @@ mod tests {
     /// Where the frame block of a blit record lies among the atlas' pictures:
     /// the original's `$6ce4` names its pixels, which are decoded at every cell
     /// that shows them.
-    struct Cells {
+    pub(crate) struct Cells {
         /// (cell, sequence start, cell number, frame block fields).
         all: Vec<(u32, u32, u8, [i64; 6])>,
     }
 
     impl Cells {
-        fn new(memory: &[u8]) -> Self {
+        pub(crate) fn new(memory: &[u8]) -> Self {
             let long = |at: u32| {
                 let at = at as usize;
                 u32::from_be_bytes(memory[at..at + 4].try_into().unwrap())
@@ -275,7 +265,7 @@ mod tests {
         }
 
         /// Player `who` of the record's `players` bytes (`$6ca0..$6d90`).
-        fn recorded(&self, ram: &[u8], who: usize) -> Player {
+        pub(crate) fn recorded(&self, ram: &[u8], who: usize) -> Player {
             let at = |address: usize, len: usize| {
                 let i = address + 0x80 * who - 0x6CA0;
                 ram[i..i + len]
@@ -367,11 +357,12 @@ mod tests {
     }
 
     /// The pictures' rectangles, shadows included, in the original's finished
-    /// frames: the same pixels, but for those a disc was painted over.
+    /// frames: the same pixels. Frames with discs and effects in them are
+    /// compared whole in [`crate::effects`].
     #[test]
     fn the_player_areas_equal_the_original_s() {
         let s = setup();
-        let (mut frames, mut references, mut wrong) = (0, 0, Vec::new());
+        let (mut frames, mut wrong) = (0, Vec::new());
         for (r, line) in records() {
             let ram = unhex(r.field("players"));
             let mut state = state_of(&r, &s.memory);
@@ -383,13 +374,29 @@ mod tests {
                 &WallHits::default(),
                 None,
             );
+            // The bonus icon, under the players (`$9c36` before `$9d9c`).
+            let bonus = unhex(r.field("bonus_6e00"));
+            let long = |at: usize| {
+                u32::from_be_bytes(bonus[at - 0x6E00..][..4].try_into().unwrap()) as usize
+            };
+            state.bonus.tile = bonus[0x16];
+            state.bonus.pos = u16::from(bonus[0x37]);
+            if state.bonus.tile == 0xff {
+                state.bonus.grown = ((long(0x6E20) - 0x1D51C) / 0x40) as u8;
+            }
             // The atlas remembers the last picture: none carries over.
             let sprites = SpriteAtlas::load(&s.art);
+            sprites.effects.draw_icon(&mut frame, &state);
             let floor = s.art.tiles.floor_mask(&state);
-            for who in far_to_near(&state) {
+            // The farther first, player 2 first at one depth (`$9e44`).
+            let order = if state.players[0].world_y > state.players[1].world_y {
+                [0, 1]
+            } else {
+                [1, 0]
+            };
+            for who in order {
                 draw(&mut frame, &state, who, &sprites, &floor);
             }
-            let covered = list(line, "covered");
             let mut inside = std::collections::BTreeSet::new();
             for &[left, top, width, height] in list(line, "rects").as_chunks::<4>().0 {
                 for y in top.max(0)..(top + height).min(HEIGHT as i32) {
@@ -398,33 +405,16 @@ mod tests {
                     }
                 }
             }
-            let pixels: Vec<u8> = inside
-                .iter()
-                .filter(|i| !covered.contains(i))
-                .map(|&i| frame.pixels[i as usize])
-                .collect();
+            let pixels: Vec<u8> = inside.iter().map(|&i| frame.pixels[i as usize]).collect();
             if sha256(&pixels) != r.field("sha256") {
                 let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tmp/players");
                 std::fs::write(format!("{dir}/{}.mine", r.name), &frame.pixels).ok();
                 wrong.push(r.name);
             }
             frames += 1;
-            references += usize::from(r.name.starts_with("ref_"));
         }
-        assert_eq!(references, 8);
         assert!(frames > 70, "{frames}");
         assert!(wrong.is_empty(), "{} of {frames}: {wrong:?}", wrong.len());
-    }
-
-    #[test]
-    fn the_nearer_player_is_drawn_last() {
-        let mut state = GameState::default();
-        (state.players[0].world_y, state.players[1].world_y) = (18, 54);
-        assert_eq!(far_to_near(&state), [1, 0]);
-        state.players[0].world_y = 60;
-        assert_eq!(far_to_near(&state), [0, 1]);
-        state.players[0].world_y = 54;
-        assert_eq!(far_to_near(&state), [1, 0]);
     }
 
     /// While a new sequence has copied no frame block, the old one stays up,

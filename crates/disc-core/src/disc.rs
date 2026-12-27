@@ -70,6 +70,7 @@
 use core::cmp::Ordering;
 
 use crate::bonus::{self, Bonus};
+use crate::effects::{Strike, Wall};
 use crate::{
     COLUMN_TABLE_LEN, COLUMN_WIDTH, Cue, DirBits, DiscSlot, Event, Input, MatchRecord, Mode,
     Player, PlayerId, SteerHook, TILE_CELLS, Tile, VEL_CLAMP, tile,
@@ -504,12 +505,14 @@ pub fn step(
     record: &mut MatchRecord,
     bonus: &mut Bonus,
     events: &mut Vec<Event>,
-) {
+) -> Strike {
+    // $a4f8: what this disc leaves against the walls ($a6be, $a3ba).
+    let mut strike = Strike::default();
     // $a4f0 tst.b ($10,a5) beq / $a534 tst.b bpl: a slot the ST is not
     // simulating is not touched -- no integration, no decay, nothing. This is
     // the whole of the "dwell". // UNKNOWN (what retires it): see bd discr-0fm.
     if !disc.simulated() {
-        return;
+        return strike;
     }
 
     // $10fd8/$c826 read the coordinate the disc is LEAVING as well as the one
@@ -547,6 +550,9 @@ pub fn step(
         }
     }
 
+    // $a5a0/$a5b4: a side wall's mark is at the depth this step reaches.
+    let side = (Wall::Side, disc.world_z.saturating_add(disc.dir_kind));
+
     // $a552: d0 = world_x + vel_x, then $a58e/$a5a6 bound it. Both bounds do
     // the same three things: clear the hook, negate vel_x, clamp.
     match disc.world_x.saturating_add(disc.vel_x) {
@@ -555,12 +561,14 @@ pub fn step(
             disc.hook = SteerHook::None;
             disc.vel_x = disc.vel_x.wrapping_neg();
             disc.world_x = X_MAX;
+            strike.mark = Some(side);
         }
         next if next < X_MIN => {
             bounded = true;
             disc.hook = SteerHook::None;
             disc.vel_x = disc.vel_x.wrapping_neg();
             disc.world_x = X_MIN;
+            strike.mark = Some(side);
         }
         next => disc.world_x = next,
     }
@@ -577,6 +585,8 @@ pub fn step(
             bounded = true;
             disc.hook = SteerHook::None;
             disc.world_z = Z_FAR;
+            // $a5ca: the far wall's mark, unless a tile takes the hit.
+            strike.mark = Some((Wall::Far, Z_FAR));
             if disc.aim == PlayerId::One {
                 // $a5d6: owner arriving non-zero (real player 1's disc, per
                 // discr-ovl.8's settled polarity) forces dir_kind to
@@ -588,6 +598,15 @@ pub fn step(
                 // ($a13a-$a164): tests/fixtures/farhit.ndjson.
                 disc.dir_kind = FAR_WALL_DIR_KIND;
                 let cell = disc_cell(disc.world_x, disc.world_y);
+                // $9f76-$9f88: D4 becomes the cell's type, and -1 once a tile
+                // was there. **ST bug**: a mark left on a destroyed cell
+                // leaves 0, so that mark is drawn with the near wall's layer.
+                let tile = tiles_far[cell];
+                if tile.walkable() {
+                    strike.mark = None;
+                } else if tile.hp & bonus::MARK != 0 {
+                    strike.mark = Some((Wall::Far, 0));
+                }
                 // $a0b4: a destroyed far tile is player 1's point; a marked
                 // one is claimed.
                 taken = bonus::wall_strike(
@@ -620,6 +639,8 @@ pub fn step(
             bounded = true;
             disc.hook = SteerHook::None;
             disc.world_z = Z_NEAR;
+            // $a60c.
+            strike.mark = Some((Wall::Near, 0));
             if disc.aim == PlayerId::Two {
                 // $a618: owner arriving at 0 (real player 2's disc) forces
                 // dir_kind to +1 -- NOT the neg.w, which would give +3 off
@@ -628,6 +649,11 @@ pub fn step(
                 // dir_kind -3 -> +1 and cell 6 destroyed on the same frame.
                 disc.dir_kind = SERVE_DIR_KIND;
                 let cell = disc_cell(disc.world_x, disc.world_y);
+                // $a3ba: a tile there flashes the near wall instead.
+                if tiles[cell].walkable() {
+                    strike.mark = None;
+                    strike.near_hit = Some((cell as u8, tiles[cell].tile_type));
+                }
                 // $a382: a destroyed near tile is player 2's point; a marked
                 // one is claimed.
                 taken = bonus::wall_strike(
@@ -746,6 +772,7 @@ pub fn step(
     if bounded && !taken {
         events.push(Event::Sound(Cue::Rebound));
     }
+    strike
 }
 
 /// Serve a disc from `thrower`, who is player `who`, into the first free slot.

@@ -1,9 +1,8 @@
-//! A match as one native frame: the original's backdrop, tiles and palette,
-//! and on them what the front end can draw so far.
+//! A match as one native frame: the original's backdrop, tiles, players,
+//! discs and effects, without interpolation between ticks.
 //!
-//! **Placeholders.** The discs are not the original's yet: group 5 of
-//! `faithful-arena-rendering` replaces them. They are placed over the screen
-//! areas the original uses, without interpolation between ticks.
+//! **Placeholders.** The held powers' rows ([`crate::marks`]) are not the
+//! original's: `match-hud-and-screens` draws the status area.
 
 use disc_core::GameState;
 
@@ -13,9 +12,6 @@ use crate::gfx::SpriteAtlas;
 use crate::marks;
 use crate::players;
 use crate::tiles::{TileArt, WallHits};
-
-/// Where the far floor's left edge lies.
-const FAR_LEFT: i32 = 82;
 
 /// The court of a match: backdrop, floors and far wall, with the original's
 /// pixels. While `opening` runs, every line has its colours; after it the
@@ -35,7 +31,8 @@ pub fn court(
     frame
 }
 
-/// The frame of a match: the [`court`] and on it the players and discs.
+/// The frame of a match: the [`court`] and on it what the main loop draws
+/// after the simulation (`$96d8`-`$96e8`).
 pub fn match_frame(
     state: &GameState,
     backdrop: &Backdrop,
@@ -45,33 +42,81 @@ pub fn match_frame(
     opening: Option<&Fade>,
 ) -> Frame {
     let mut frame = court(state, backdrop, tiles, hits, opening);
-
-    // The farther player, then the nearer, which covers it.
     let floor = tiles.floor_mask(state);
-    let [far, near] = players::far_to_near(state);
-    players::draw(&mut frame, state, far, sprites, &floor);
-    // The barrier stands between the two (depth 40). That the ST draws it in
-    // this order is assumed, not traced.
-    tiles.draw_barrier(&mut frame, state);
-    players::draw(&mut frame, state, near, sprites, &floor);
+    let projection = &sprites.projection;
 
-    discs(&mut frame, state);
-    marks::draw(&mut frame, state, tiles);
+    // $ab42, $9c36.
+    sprites
+        .effects
+        .draw_marks(&mut frame, state, false, projection, &floor);
+    sprites.effects.draw_icon(&mut frame, state);
+    // $9d9c.
+    for item in far_to_near(state) {
+        match item {
+            Item::Disc(slot) => sprites
+                .discs
+                .draw(&mut frame, state, slot, projection, &floor),
+            Item::Player(who) => players::draw(&mut frame, state, who, sprites, &floor),
+            Item::Barrier => tiles.draw_barrier(&mut frame, state),
+        }
+    }
+    // $ab64, $a484.
+    sprites
+        .effects
+        .draw_marks(&mut frame, state, true, projection, &floor);
+    sprites.effects.draw_near_hits(&mut frame, state);
+
+    marks::draw(&mut frame, state);
     frame
 }
 
-/// Squares, smaller with depth (the original projects discs through tables at
-/// `$a6b2`, group 3).
-fn discs(frame: &mut Frame, state: &GameState) {
-    // `disc+$10` bit 7: the ST simulates a record only while it is set.
-    for disc in state.discs.iter().filter(|d| d.simulated()) {
-        let z = f32::from(disc.world_z) / f32::from(disc_core::disc::Z_FAR).max(1.0);
-        let z = z.clamp(0.0, 1.0);
-        let near_x = 2.0 * f32::from(disc.world_x);
-        let far_x = FAR_LEFT as f32 + f32::from(disc.world_x);
-        let x = near_x + (far_x - near_x) * z;
-        let y = 140.0 - 45.0 * z + (f32::from(disc.world_y) - 40.0) * 0.25;
-        let size = 8 - (5.0 * z) as i32;
-        frame.fill(x as i32 - size / 2, y as i32 - size / 2, size, size, 4);
+/// The depth the barrier is sorted at (`$9e34`).
+const BARRIER_DEPTH: i16 = 40;
+
+/// One entry of the original's list at `$731e`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Item {
+    Disc(usize),
+    Player(usize),
+    Barrier,
+}
+
+/// The discs, players and barrier in drawing order (`$9d9c`-`$9e76`): the
+/// farthest first. The list holds the occupied disc slots, then player 1,
+/// player 2 and the barrier, and of equal depths the later entry is drawn
+/// first, so that a disc covers a player at its depth.
+fn far_to_near(state: &GameState) -> Vec<Item> {
+    let discs = (0..state.discs.len())
+        .filter(|&i| state.discs[i].occupied() || state.effects.trail[i] != [None; 2])
+        .map(|i| (state.discs[i].world_z, Item::Disc(i)));
+    let players = (0..2)
+        .filter(|&who| !state.players[who].end_done)
+        .map(|who| (state.players[who].world_y, Item::Player(who)));
+    let barrier = (state.bonus.barrier != 0).then_some((BARRIER_DEPTH, Item::Barrier));
+    let mut list: Vec<_> = discs.chain(players).chain(barrier).collect();
+    list.reverse();
+    // Stable: the later entry of a depth stays first.
+    list.sort_by_key(|&(depth, _)| std::cmp::Reverse(depth));
+    list.into_iter().map(|(_, item)| item).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_farther_is_drawn_first_and_a_disc_covers_its_depth() {
+        let mut state = GameState::default();
+        (state.players[0].world_y, state.players[1].world_y) = (18, 54);
+        for (i, depth) in [(0, 18), (1, 40), (2, 18)] {
+            state.discs[i].active = 0xff;
+            state.discs[i].world_z = depth;
+        }
+        state.bonus.barrier = 0xff;
+        use Item::{Barrier, Disc, Player};
+        assert_eq!(
+            far_to_near(&state),
+            [Player(1), Barrier, Disc(1), Player(0), Disc(2), Disc(0)]
+        );
     }
 }

@@ -60,14 +60,42 @@ never come from `disc-core` or the renderer.
   More backdrops need more seeds from Hatari.
 - Fixture states must be reproducible from a seed plus input script; record both.
 
+## Findings (task group 5)
+
+Method: `tests/fixtures/effect_frames.provenance.md`; the code is
+`disc-core/src/effects.rs` and `disc-app/src/{discs,effects,compose}.rs`.
+
+- Draw order after the simulation: marks with a layer (`$ab42`), bonus icon
+  (`$9c36`), then discs, players and barrier sorted by depth (`$9d9c`: farthest
+  first; at one depth barrier, player 2, player 1, discs 7..0, so a disc is on
+  top), marks at layer 0 (`$ab64`), near-wall flashes (`$a484`).
+- A disc is drawn as older trail, newer trail, shadow, disc. Both trails take
+  the size of the disc's last depth (`disc+$1a`). A serve leaves `disc+$1a`, so
+  its first frame has the size of the slot's previous disc. **ST bug**, kept.
+- A wall mark is drawn 15 iterations (5 pictures, 3 each) and holds its slot
+  17. It is made by a disc (side, far, near wall) and by a player pushed into a
+  side wall (entering the stumble). A far hit that claims a bonus tile marks
+  layer 0, over everything. **ST bug**, kept.
+- A near wall with a tile flashes instead: 80x40 pixels, 4 iterations, slot
+  free after 6.
+- The barrier's picture steps once per draw (`$6e18`), not with its life.
+- **In the core:** the simulation now carries `GameState::effects` (trails,
+  disc size depth, marks, flashes, the barrier cursor), as decision 4 wants. It
+  adds no rule: nothing in the simulation reads it.
+- Not drawn: the two-player disc colours (`$6c97`); a mark or disc whose
+  projected line is off the screen (the original reads `$6aba` out of bounds;
+  no court position was found that projects there with a height of 60 or more).
+- `tracecheck` has no column for `effects`; the evidence is the fixture.
+
 ## Open Questions
 
 - Resolved (discr-1e1.3.1.9): `DECOR00.DAT` (front screens, opponent number
   0) differed from the original in 14572 of 32032 bytes. It was a bug in both
   depackers, not a transform by the loader: they misread the bit that asks for
   the bit-plane pass (`offline-asset-pipeline` design, findings of group 1).
-- Formats of DISC, DISC01, IMPACT01, BONUS01, GENERIC; consumers `$a4a0`/`$14d38`,
-  `$a1d4`/`$14f38`/`$14980`, `$ab42`/`$12b2a`, `$9c36`/`$1490c`.
+- Formats of DISC.DAT and GENERIC.DAT, and who reads the table at `$5f10` that
+  points into them. No match routine does. (DISC01, IMPACT01, BONUS01: findings
+  of group 5.)
 - Is the opponent's art per character, or one sprite set for all opponents?
 - Owner: is a CRT or aspect-ratio (4:3 pixel) option wanted? Default proposed: square
   pixels, integer scale, nothing else.
@@ -170,8 +198,8 @@ Method: `tests/fixtures/players.provenance.md`; the code is
   `$141f6`, four iterations in `$6cd2`/`$6d52`) and the sinking and
   dissolving of a faller (`$1334a`, `$138e4`, `$14324`, `$1455c`). disc-core
   has neither counter. A faller is drawn standing, without a shadow.
-- The bonus icon's routine `$1490c` (`$9c36`) overlaps the far player's area
-  in reference frames `idle_300`; those pixels are left out, from its mask, as
-  are the discs' (32, 163 pixels in `idle_160`, `idle_400`).
-- The rest of the player areas equal the original's in all eight reference
-  frames and in 84 frames without discs and hit effects, all oracle-only.
+- Retracted (group 5): the bonus icon's and the discs' pixels are no longer left
+  out of the comparisons. The reference frames are compared whole but for the
+  status bar (`effect_frames.ndjson`).
+- The player areas equal the original's in 84 frames without discs and hit
+  effects, all oracle-only.
