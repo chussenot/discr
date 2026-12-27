@@ -224,6 +224,14 @@ struct Frame {
     /// `$6c58` as each pass consumed it, in order. Part 11g.
     #[serde(default)]
     pass_joy: Vec<u8>,
+    /// `$6c59` per pass, and `$6da0`: with `$6da0 = 0` two humans play, and
+    /// player 2's byte is the second joystick, not `$6da1`.
+    #[serde(default)]
+    pass_joy2: Vec<u8>,
+    #[serde(default)]
+    joy_6c59: u8,
+    #[serde(default = "one_player")]
+    mode_6da0: u8,
     /// `$6da1` as each pass consumed it. Part 11g.
     #[serde(default)]
     pass_ai: Vec<u8>,
@@ -392,6 +400,11 @@ fn steer_hook(raw: u32) -> disc_core::SteerHook {
 // Seeding and stepping
 // ---------------------------------------------------------------------------
 
+/// Every trace before the column existed is a match against the computer.
+fn one_player() -> u8 {
+    0xff
+}
+
 impl Frame {
     /// The inputs for each of this frame's update passes, in order.
     ///
@@ -410,7 +423,7 @@ impl Frame {
         let (mut pj, mut pa) = (prev_joy, prev_ai);
         for k in 0..n {
             let j = self.pass_joy.get(k).copied().unwrap_or(self.joy_6c58);
-            let a = self.pass_ai.get(k).copied().unwrap_or(self.ai_6da1);
+            let a = self.p2_byte(k);
             out.push([
                 Input {
                     dir: DirBits(j & JOY_DIR_MASK),
@@ -439,8 +452,16 @@ impl Frame {
         };
         (
             last(&self.pass_joy, self.joy_6c58, prev_joy),
-            last(&self.pass_ai, self.ai_6da1, prev_ai),
+            n.checked_sub(1).map_or(prev_ai, |k| self.p2_byte(k)),
         )
+    }
+
+    /// Player 2's byte in pass `k`.
+    fn p2_byte(&self, k: usize) -> u8 {
+        if self.mode_6da0 == 0 {
+            return self.pass_joy2.get(k).copied().unwrap_or(self.joy_6c59);
+        }
+        self.pass_ai.get(k).copied().unwrap_or(self.ai_6da1)
     }
 
     /// Build the `GameState` this record describes.
@@ -1483,6 +1504,48 @@ mod tests {
                 }
             }
             assert_eq!(state.finished, 2);
+        }
+    }
+
+    /// The walk's gap jumps and stumbles (states 13, 14, 21, 22), both
+    /// players, with nothing waived (`tests/fixtures/edges.provenance.md`).
+    #[test]
+    fn the_gap_fixtures_reproduce_to_the_last_row() {
+        for (n, text) in [
+            include_str!("../../../tests/fixtures/gap_fall_left_p1.ndjson"),
+            include_str!("../../../tests/fixtures/gap_fall_left_p2.ndjson"),
+            include_str!("../../../tests/fixtures/gap_fall_right_p1.ndjson"),
+            include_str!("../../../tests/fixtures/gap_fall_right_p2.ndjson"),
+            include_str!("../../../tests/fixtures/gap_jump_left.ndjson"),
+            include_str!("../../../tests/fixtures/gap_jump_left_b.ndjson"),
+            include_str!("../../../tests/fixtures/gap_jump_released.ndjson"),
+            include_str!("../../../tests/fixtures/gap_jump_right.ndjson"),
+            include_str!("../../../tests/fixtures/gap_jump_right_b.ndjson"),
+            include_str!("../../../tests/fixtures/gap_side.ndjson"),
+            include_str!("../../../tests/fixtures/gap_stumble_left.ndjson"),
+            include_str!("../../../tests/fixtures/gap_stumble_right.ndjson"),
+            include_str!("../../../tests/fixtures/gap_wall.ndjson"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let frames: Vec<Frame> = text
+                .lines()
+                .map(|l| serde_json::from_str(l).expect("fixture line"))
+                .collect();
+            let mut state = seed_from(&frames);
+            let mut bytes = (frames[0].joy_6c58, frames[0].p2_byte(0));
+            for w in frames.windows(2) {
+                let (prev, expected) = (&w[0], &w[1]);
+                feed_disc_inputs(&mut state, &prev.seed());
+                drive(&mut state, expected, false, &mut bytes).expect("pacing");
+                if let Some(c) = first_divergence(expected, &state) {
+                    panic!(
+                        "fixture {n}, frame {}: {} expected {} got {}",
+                        expected.frame, c.field, c.expected, c.got
+                    );
+                }
+            }
         }
     }
 

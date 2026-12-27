@@ -2824,10 +2824,10 @@ the jumping player briefly vulnerable.
 |---|---|---|---|
 | 5 | `$fb6e` | rise on Up; `world_y += 1`/frame, clamp 25 -> state 24; fire (+availability) or fire+Down bail to the undecoded `$f306`; at X 8 or 152 -> state 13 / 14 | implemented up to the limits (player-one-offense 1) |
 | 11 | `$10554` | knocked down, sinks one row per animation cell, floor at `world_y` 2 | decoded + implemented (Part 10b/11i) |
-| 14 | `$106b2` | Right+Fire windup; on completion, Right still held -> `world_x += 2`, sound cue, -> state 31 with the `$1334a` hook installed; else -> idle | decoded, not implemented |
+| 13 / 14 | `$105f4` / `$106b2` | stumble at an edge or a side limit; see "Gap jumps and stumbles" (retracted: "Right+Fire windup") | decoded + implemented (falling-and-floor-loss 4) |
 | 19 | `$108f4` | player 1's third catch/commit state; gate on `anim_cursor` + fire + !Down + a disc available; commits `world_x += 6` -> state 16 | decoded + implemented (this part) |
 | 20 | `$1094a` | the turn transient, redirects through `pending_state` | decoded + implemented (Part 10b) |
-| 21 | `$109aa` | unconditional `world_x -= 3`/frame, no gate, no clamp; sequence end -> idle directly | decoded + implemented (this part) |
+| 21 / 22 | `$109aa` / `$10a0e` | gap jump, `world_x` -/+ 3 a run, no gate, no clamp; sequence end -> idle | decoded + implemented (falling-and-floor-loss 4) |
 | 23 | `$10a72` | out of energy; terminal, tests the terminator before copying | decoded + implemented (Part 10b/10d) |
 | 24 | `$10ac4` | the hover atop state 5's rise; on completion, Up still held -> unclamped `world_y += 1`, sound cue, -> state 31 with the same `$1334a` hook; else -> idle | decoded, not implemented |
 | 27 | `$10c8a` | reaching for a disc without moving, runs its sequence out via `run_out` | decoded + implemented (Part 10i) |
@@ -3927,6 +3927,34 @@ again; that run was not re-examined.
 
 The trace columns do not include `$6cce`, so which hook ran is from the code,
 not from a recording.
+
+## Gap jumps and stumbles (falling-and-floor-loss 4)
+
+Measured on the oracle: `tests/fixtures/gap_*.ndjson`
+(`tests/fixtures/edges.provenance.md`), both players.
+
+A walk step that reaches a cell which is neither `$6cb0` nor standing
+(`$f65c`-`$f6a6`, `$f870`-`$f8ba`; `$b03c`, `$b252` for player 2) leaves the
+walk:
+
+* column 1 going left or 4 going right, or a hole in the next cell too: the step
+  is taken back and the player enters state 13 (left) or 14 (right) with `$29ee`
+  / `$29ba` (8 cells of 4), with no tail on that run;
+* otherwise state 21 / 22, running the tail on the entering run. The walk's
+  first cell gets 8 cells of 3 (72 units), any other 6 (54).
+
+A step past X 8 or 152 clamps and enters the same stumble (`$f6ee`, `$f902`);
+`$aae8` there is drawing and is not modelled.
+
+When the stumble's sequence runs out, the direction bit still set (`btst`) and
+X not 8 / 152 move the player 2 units over the edge into state 31, with its own
+fall sequences `$2fe2` / `$300a` (`$49f6` / `$4a1e`); otherwise idle. The last
+stumble cell's `x_delta` (9, back from the edge) is applied by the idle path.
+
+**Retraction.** Part 12 read state 14 as a "Right+Fire windup". It is the
+stumble, entered from the walk; fire plays no part.
+
+In a two-player match (`$6da0 = 0`) player 2 reads `$6c59`, not `$6da1`.
 
 ## The match picture's colours and backdrop (faithful-arena-rendering group 2)
 

@@ -34,9 +34,9 @@ Implements: player-movement / "Jumping a one-tile gap"; player-movement / "Stumb
 Depends on: 3, live-opponent-animation#1
 Validation: `mise run core-check`
 
-- [ ] 4.1 Record one-tile and two-tile gaps each way, released and held, both players; commit fixtures
-- [ ] 4.2 Implement states 13, 14, 21, 22 entry from the walk, with sequences
-- [ ] 4.3 Gate the fixtures
+- [x] 4.1 Record one-tile and two-tile gaps each way, released and held, both players; commit fixtures
+- [x] 4.2 Implement states 13, 14, 21, 22 entry from the walk, with sequences
+- [x] 4.3 Gate the fixtures
 
 ## 5. Drops in depth and diagonally
 

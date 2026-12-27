@@ -144,7 +144,7 @@ static unsigned outer_since_sample;
 
 #define PASS_INPUT_PC 0x96c6U
 #define PASS_MAX 4
-static unsigned char pass_joy[PASS_MAX], pass_ai[PASS_MAX];
+static unsigned char pass_joy[PASS_MAX], pass_ai[PASS_MAX], pass_joy2[PASS_MAX];
 static unsigned pass_n;
 
 /* --probe PC LO HI appends one NDJSON line to --probe-out every time execution
@@ -189,6 +189,7 @@ void disc_instr_hook(unsigned int pc)
     if ((pc & ADDR_MASK) == PASS_INPUT_PC && pass_n < PASS_MAX) {
         pass_joy[pass_n] = ram[0x6c58];
         pass_ai[pass_n] = ram[0x6da1];
+        pass_joy2[pass_n] = ram[0x6c59]; /* player 2 when $6da0 = 0 */
         pass_n++;
     }
     if (sample_armed && (pc & ADDR_MASK) == VBL_HANDLER) {
@@ -623,6 +624,9 @@ static void emit_frame(FILE *out, long frame)
             (int16_t)rd16(0x6d9e), (int16_t)rd16(0x6d9c));
     {   /* one entry per update pass, in order */
         unsigned k;
+        fprintf(out, ",\"pass_joy2\":[");
+        for (k = 0; k < pass_n; k++) fprintf(out, "%s%u", k ? "," : "", pass_joy2[k]);
+        fprintf(out, "]");
         fprintf(out, ",\"pass_joy\":[");
         for (k = 0; k < pass_n; k++) fprintf(out, "%s%u", k ? "," : "", pass_joy[k]);
         fprintf(out, "],\"pass_ai\":[");

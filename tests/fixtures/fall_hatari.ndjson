@@ -1,0 +1,10 @@
+{"counter":7220,"p1_state":0,"p2_state":17,"p1_lost":0,"p2_won":0,"finished":0,"p1_cell":15}
+{"counter":7225,"p1_state":0,"p2_state":0,"p1_lost":0,"p2_won":0,"finished":0,"p1_cell":15}
+{"counter":7226,"p1_state":0,"p2_state":1,"p1_lost":0,"p2_won":0,"finished":0,"p1_cell":15}
+{"counter":7229,"p1_state":0,"p2_state":20,"p1_lost":0,"p2_won":0,"finished":0,"p1_cell":15}
+{"counter":7232,"p1_state":0,"p2_state":0,"p1_lost":0,"p2_won":0,"finished":0,"p1_cell":15}
+{"counter":7237,"p1_state":31,"p2_state":0,"p1_lost":0,"p2_won":0,"finished":0,"p1_cell":15}
+{"counter":7237,"p1_state":31,"p2_state":26,"p1_lost":255,"p2_won":255,"finished":0,"p1_cell":15}
+{"counter":7260,"end_of":1,"finished":0}
+{"counter":7261,"p1_state":31,"p2_state":26,"p1_lost":255,"p2_won":255,"finished":1,"p1_cell":15}
+{"counter":7468,"end_of":2,"finished":1}

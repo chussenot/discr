@@ -107,6 +107,22 @@ destroying all tiles as a win condition unless it falls out of the above.
 - A dead player (state 23) whose floor then vanishes also enters state 31
   (the check does not skip state 23): code reading only, not recorded.
 - The fall's sound cue (`$6c5c` priority 5 or 4) is not modelled.
-- Not compared with Hatari. The risk above ("confirm one fall in Hatari") is
-  still open.
+- Confirmed once in Hatari (`tests/fixtures/fall_hatari.ndjson`,
+  discr-1e1.2.2.8): state 31, the flags, then the two finished sequences, in
+  the oracle's order. The gap recordings are still oracle-only.
 
+
+## Findings (group 4)
+
+- `tests/fixtures/gap_*.ndjson` (oracle only, poked seeds) agree with the code
+  reading on every row, both players: a jump, a stumble and a fall out of a
+  stumble. Not compared with Hatari.
+- A jump is 72 units from the walk's first cell, 54 otherwise. Nothing tests the
+  floor in states 21 / 22; the check runs again on landing.
+- The fall out of a stumble is not the floor check's: the stumble moves the
+  player 2 units over the edge and loads its own sequences. The won flag is
+  still set only once the falling handler has run.
+- A stumble at X 8 / 152 never falls (discr-1e1.2.2.6 is this change's).
+- Not measured: a disc hitting a player in state 13, 14, 21 or 22.
+  `player::hit_test` groups 21 / 22 with the walks and leaves 13 / 14 to the
+  knockdown arm.

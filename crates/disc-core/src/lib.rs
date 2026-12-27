@@ -186,9 +186,14 @@ impl GameState {
         let swing = (who == PlayerId::Two && !was_done)
             .then(|| player::shield_watch(p, &self.discs))
             .flatten();
+        let was = p.state_index;
         player::step(p, who, input, own_bank, events);
         if let Some(anim) = swing {
             player::shield_swing(p, anim);
+        }
+        // A stumble that stays pushed ends in the fall ($10682, $bf7c).
+        if was != player::STATE_FALLING && p.state_index == player::STATE_FALLING {
+            events.push(Event::PlayerFell { player: who });
         }
         let entering = !was_done && p.end_done;
         // ST $f1b4 (entering the death state) and $10de0 / $c6a0 (the falling
@@ -196,7 +201,10 @@ impl GameState {
         // reads it to clear the board. Set here, between the two dispatches,
         // because `$10eac` runs player 1 first: player 2 sees player 1's flag
         // in the same pass.
-        if matches!(p.state_index, player::STATE_DEAD | player::STATE_FALLING) {
+        // A stumble enters state 31 without having run its handler, which is
+        // what sets `down` and the flag.
+        if p.state_index == player::STATE_DEAD || (p.state_index == player::STATE_FALLING && p.down)
+        {
             self.players[1 - i].round_over = true;
         }
         // $10abe / $c3b6: one more end sequence finished.

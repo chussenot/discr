@@ -274,6 +274,19 @@ run = [
   "cargo run -q -p disc-tools --bin tracecheck -- $FARHIT --skip-waived --min-agree $FARHIT_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $FALL_P1 --skip-waived --min-agree $FALL_P1_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $FALL_P2 --skip-waived --min-agree $FALL_P2_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_fall_left_p1.ndjson --min-agree 99",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_fall_left_p2.ndjson --min-agree 99",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_fall_right_p1.ndjson --min-agree 99",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_fall_right_p2.ndjson --min-agree 99",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_jump_left.ndjson --min-agree 74",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_jump_left_b.ndjson --min-agree 74",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_jump_released.ndjson --min-agree 59",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_jump_right.ndjson --min-agree 74",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_jump_right_b.ndjson --min-agree 74",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_side.ndjson --min-agree 59",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_stumble_left.ndjson --min-agree 74",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_stumble_right.ndjson --min-agree 59",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_wall.ndjson --min-agree 239",
 ]
 
 [tasks.tracecheck]

@@ -113,6 +113,16 @@ pub const STATE_DEAD: u8 = 0x17;
 /// ST state 26: the winner's end sequence (`$10c38` / `$c52c`). Terminal.
 pub const STATE_WON: u8 = 0x1a;
 
+/// ST state 13: stumbling at an edge on the way left (`$105f4` / `$bef0`).
+pub const STATE_STUMBLE_LEFT: u8 = 0x0d;
+
+/// ST state 14: the same on the way right (`$106b2` / `$bfac`).
+pub const STATE_STUMBLE_RIGHT: u8 = 0x0e;
+
+/// How far a stumble that turns into a fall carries the player over the edge
+/// (`$10646 subq.w #2`, `$10704 addq.w #2`).
+pub const STUMBLE_FALL_STEP: i16 = 2;
+
 /// ST state 31: falling through a hole (`$10dda` / `$c69a`). Terminal.
 pub const STATE_FALLING: u8 = 0x1f;
 
@@ -1131,6 +1141,262 @@ const FRAMES_WON: [Frame; 20] = [
     },
 ];
 
+// ANIM_P1_STUMBLE_LEFT ($29ee) and ANIM_P2_STUMBLE_LEFT ($4402).
+const FRAMES_STUMBLE_LEFT: [Frame; 8] = [
+    Frame {
+        x_delta: 0,
+        hit_box: [-2, 11, -20, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-7, 11, -19, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-5, 11, -18, 16],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-5, 11, -17, 15],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-5, 11, -17, 15],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -17, 15],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-2, 11, -20, 17],
+    },
+    Frame {
+        x_delta: 9,
+        hit_box: [4, 11, -20, 18],
+    },
+];
+
+// ANIM_P1_STUMBLE_RIGHT ($29ba) and ANIM_P2_STUMBLE_RIGHT ($43ce).
+const FRAMES_STUMBLE_RIGHT: [Frame; 8] = [
+    Frame {
+        x_delta: 0,
+        hit_box: [-6, 11, -20, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -19, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-1, 11, -18, 16],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -17, 15],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-1, 11, -17, 15],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-5, 11, -17, 15],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-6, 11, -20, 17],
+    },
+    Frame {
+        x_delta: -9,
+        hit_box: [-12, 11, -20, 18],
+    },
+];
+
+// ANIM_P1_STUMBLE_FALL_LEFT ($2fe2) and ANIM_P2_STUMBLE_FALL_LEFT ($49f6).
+const FRAMES_STUMBLE_FALL_LEFT: [Frame; 6] = [
+    Frame {
+        x_delta: 0,
+        hit_box: [-7, 16, -17, 15],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-4, 11, -19, 16],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -17, 15],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-5, 11, -20, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -17, 15],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -19, 16],
+    },
+];
+
+// ANIM_P1_STUMBLE_FALL_RIGHT ($300a) and ANIM_P2_STUMBLE_FALL_RIGHT ($4a1e).
+const FRAMES_STUMBLE_FALL_RIGHT: [Frame; 6] = [
+    Frame {
+        x_delta: 0,
+        hit_box: [-6, 16, -17, 15],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-8, 11, -19, 16],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-5, 11, -17, 15],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-8, 11, -20, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-9, 11, -17, 15],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-5, 11, -19, 16],
+    },
+];
+
+// ANIM_P1_JUMP_LEFT_LONG ($2ada) and ANIM_P2_JUMP_LEFT_LONG ($44ee).
+const FRAMES_JUMP_LEFT_LONG: [Frame; 8] = [
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -20, 14],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-7, 11, -19, 9],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-5, 11, -22, 9],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -25, 12],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-4, 11, -23, 12],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-7, 16, -19, 9],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-7, 16, -19, 15],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-6, 11, -17, 15],
+    },
+];
+
+// ANIM_P1_JUMP_LEFT ($2ab2) and ANIM_P2_JUMP_LEFT ($44c6).
+const FRAMES_JUMP_LEFT: [Frame; 6] = [
+    Frame {
+        x_delta: 0,
+        hit_box: [-6, 16, -19, 14],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-9, 16, -22, 16],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-8, 16, -23, 16],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-8, 16, -22, 16],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-7, 16, -19, 15],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-6, 11, -17, 15],
+    },
+];
+
+// ANIM_P1_JUMP_RIGHT_LONG ($2986) and ANIM_P2_JUMP_RIGHT_LONG ($439a).
+const FRAMES_JUMP_RIGHT_LONG: [Frame; 8] = [
+    Frame {
+        x_delta: 0,
+        hit_box: [-9, 11, -20, 14],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-6, 11, -19, 9],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-8, 11, -22, 9],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-6, 11, -25, 12],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-5, 11, -23, 12],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-8, 16, -19, 9],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-6, 16, -19, 15],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-2, 11, -17, 15],
+    },
+];
+
+// ANIM_P1_JUMP_RIGHT ($295e) and ANIM_P2_JUMP_RIGHT ($4372).
+const FRAMES_JUMP_RIGHT: [Frame; 6] = [
+    Frame {
+        x_delta: 0,
+        hit_box: [-8, 16, -19, 14],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-9, 16, -22, 16],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-8, 16, -23, 16],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-6, 16, -22, 16],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-6, 16, -19, 15],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-2, 11, -17, 15],
+    },
+];
+
 anims! {
     ANIM_P1_IDLE      = 0x2c78, [6, 6, 6, 6, 48, 6, 6, 6, 48, 6, 6, 6, 48, 6, 6, 6], FRAMES_P1_IDLE,
         "ST `$2c78`, loaded at `$f202`: player 1 standing, with three long pauses.";
@@ -1219,6 +1485,38 @@ anims! {
         "ST `$2dd4`, loaded at `$f154`: player 1 has won.";
     ANIM_P2_WON = 0x47e8, [6, 6, 6, 6, 6, 6, 6, 6, 10, 6, 6, 6, 6, 6, 6, 6, 6, 6, 40, 80], FRAMES_WON,
         "ST `$47e8`, loaded at `$ac00`: player 2 has won.";
+    ANIM_P1_STUMBLE_LEFT = 0x29ee, [4, 4, 4, 4, 4, 4, 4, 4], FRAMES_STUMBLE_LEFT,
+        "ST `$29ee`: player 1, state 13, the stumble (`$f7e0` / `$b1c2`).";
+    ANIM_P2_STUMBLE_LEFT = 0x4402, [4, 4, 4, 4, 4, 4, 4, 4], FRAMES_STUMBLE_LEFT,
+        "ST `$4402`: player 2, state 13, the stumble (`$f7e0` / `$b1c2`).";
+    ANIM_P1_STUMBLE_RIGHT = 0x29ba, [4, 4, 4, 4, 4, 4, 4, 4], FRAMES_STUMBLE_RIGHT,
+        "ST `$29ba`: player 1, state 14, the stumble (`$f9f6` / `$b3d8`).";
+    ANIM_P2_STUMBLE_RIGHT = 0x43ce, [4, 4, 4, 4, 4, 4, 4, 4], FRAMES_STUMBLE_RIGHT,
+        "ST `$43ce`: player 2, state 14, the stumble (`$f9f6` / `$b3d8`).";
+    ANIM_P1_STUMBLE_FALL_LEFT = 0x2fe2, [4, 4, 4, 4, 4, 4], FRAMES_STUMBLE_FALL_LEFT,
+        "ST `$2fe2`: player 1, the fall out of state 13 (`$10674` / `$bf6e`).";
+    ANIM_P2_STUMBLE_FALL_LEFT = 0x49f6, [4, 4, 4, 4, 4, 4], FRAMES_STUMBLE_FALL_LEFT,
+        "ST `$49f6`: player 2, the fall out of state 13 (`$10674` / `$bf6e`).";
+    ANIM_P1_STUMBLE_FALL_RIGHT = 0x300a, [4, 4, 4, 4, 4, 4], FRAMES_STUMBLE_FALL_RIGHT,
+        "ST `$300a`: player 1, the fall out of state 14 (`$10732` / `$c02a`).";
+    ANIM_P2_STUMBLE_FALL_RIGHT = 0x4a1e, [4, 4, 4, 4, 4, 4], FRAMES_STUMBLE_FALL_RIGHT,
+        "ST `$4a1e`: player 2, the fall out of state 14 (`$10732` / `$c02a`).";
+    ANIM_P1_JUMP_LEFT_LONG = 0x2ada, [3, 3, 3, 3, 3, 3, 3, 3], FRAMES_JUMP_LEFT_LONG,
+        "ST `$2ada`: player 1, state 21 from the walk's first cell (`$f6b4` / `$b094`).";
+    ANIM_P2_JUMP_LEFT_LONG = 0x44ee, [3, 3, 3, 3, 3, 3, 3, 3], FRAMES_JUMP_LEFT_LONG,
+        "ST `$44ee`: player 2, state 21 from the walk's first cell (`$f6b4` / `$b094`).";
+    ANIM_P1_JUMP_LEFT = 0x2ab2, [3, 3, 3, 3, 3, 3], FRAMES_JUMP_LEFT,
+        "ST `$2ab2`: player 1, state 21 from any other cell (`$f6cc` / `$b0ac`).";
+    ANIM_P2_JUMP_LEFT = 0x44c6, [3, 3, 3, 3, 3, 3], FRAMES_JUMP_LEFT,
+        "ST `$44c6`: player 2, state 21 from any other cell (`$f6cc` / `$b0ac`).";
+    ANIM_P1_JUMP_RIGHT_LONG = 0x2986, [3, 3, 3, 3, 3, 3, 3, 3], FRAMES_JUMP_RIGHT_LONG,
+        "ST `$2986`: player 1, state 22 from the walk's first cell (`$f8c8` / `$b2aa`).";
+    ANIM_P2_JUMP_RIGHT_LONG = 0x439a, [3, 3, 3, 3, 3, 3, 3, 3], FRAMES_JUMP_RIGHT_LONG,
+        "ST `$439a`: player 2, state 22 from the walk's first cell (`$f8c8` / `$b2aa`).";
+    ANIM_P1_JUMP_RIGHT = 0x295e, [3, 3, 3, 3, 3, 3], FRAMES_JUMP_RIGHT,
+        "ST `$295e`: player 1, state 22 from any other cell (`$f8e0` / `$b2c2`).";
+    ANIM_P2_JUMP_RIGHT = 0x4372, [3, 3, 3, 3, 3, 3], FRAMES_JUMP_RIGHT,
+        "ST `$4372`: player 2, state 22 from any other cell (`$f8e0` / `$b2c2`).";
 }
 
 /// Every transcribed sequence: [`ANIMS`], the entrance's, then the
@@ -1470,6 +1768,7 @@ pub(crate) fn grid_cell(world_x: i16, world_y: i16) -> u16 {
 /// * The spot [`PROBE_AHEAD`] units ahead of the *old* X is probed
 ///   ([`walk_probe`]). The answer never gates the step; a blocked spot only
 ///   holds the animation cell (see [`anim_tail`]).
+/// * A step onto a hole, or past a side limit, leaves the walk: [`walk_exit`].
 /// * X is clamped to 8..152 (`WALK_X_MIN`..`WALK_X_MAX`) rather than only
 ///   stepping by 3. Same evidence: from idle X = 117 the Right run ended on
 ///   152, which is not 117 + 3n (150 + 3 = 153, clamped), and the Left run
@@ -1508,9 +1807,13 @@ fn walk(
 
     // ST $f658 / $f86c: subq.w/addq.w #3, unconditional once the direction
     // matches -- the probe does not gate it.
-    player.world_x = (player.world_x + step_x).clamp(WALK_X_MIN, WALK_X_MAX);
+    player.world_x += step_x;
 
-    // ST $f65c onward: the cell in $6cb0 is recomputed from the new X.
+    // $f65c-$f6a6 / $f870-$f8ba: a hole ahead is jumped or stumbled at, and
+    // $f6e4 / $f8f8 (after it): so is a side limit of the platform.
+    if walk_exit(player, who, facing, step_x, own_bank) {
+        return;
+    }
     player.grid_cell = grid_cell(player.world_x, player.world_y);
 
     // The handler's own fall-through to the tail -- but only while `anim_base`
@@ -1536,6 +1839,135 @@ fn walk(
     {
         enter_anim(player, anim);
         anim_tick(player);
+    }
+}
+
+/// The two ways a step leaves the walk, tested on the X it has just reached.
+///
+/// ```text
+/// $f65c  d0 = the cell at the new X ; = $6cb0, or its walk copy stands -> $f6e4
+/// $f690  column 1 (left) or 4 (right) -> stumble: nothing beyond to reach
+/// $f6a0  the next cell over is a hole too -> stumble
+/// $f6aa  else jump: 21 / 22, the long sequence from the walk's first cell
+/// $f6e4  X < 8 (right: > 152) -> clamp, and stumble against the side
+/// $f7dc  a hole's stumble first takes the step back
+/// ```
+///
+/// The bank is the player's own walk copies, as for [`walk_probe`]. `$6cb0` is
+/// left to [`floor_check`]. The side-wall impact effect the clamp also draws
+/// (`$aae8`) is presentation and is not modelled.
+fn walk_exit(
+    player: &mut Player,
+    who: PlayerId,
+    facing: u8,
+    step_x: i16,
+    own_bank: &[Tile; TILE_CELLS],
+) -> bool {
+    let left = facing == FACING_LEFT;
+    let far = match who {
+        PlayerId::One => player.world_y > FAR_ROW_Y,
+        PlayerId::Two => player.world_y <= FAR_ROW_Y_P2,
+    };
+    let column = column(player.world_x);
+    let cell = GRID_CELL_BASE + column + if far { GRID_CELL_FAR_ROW } else { 0 };
+    let stands = |c: u16| own_bank.get(usize::from(c)).is_some_and(|t| t.walkable());
+
+    if cell != player.grid_cell && !stands(cell) {
+        let side = if left { column == 1 } else { column == 4 };
+        let beyond = if left { cell.wrapping_sub(1) } else { cell + 1 };
+        if side || !stands(beyond) {
+            // $f7dc / $f9f2.
+            player.world_x -= step_x;
+            enter_stumble(player, who, left);
+        } else {
+            // $f6aa-$f6e0: `cmpi.l #<walk table>,$6cda`, then `bra $f1c4`.
+            let first = walk_anim(who, facing)
+                .is_some_and(|a| player.anim_base == a.start && player.anim_cell == 0);
+            player.state_index = if left {
+                STATE_SLIDE_LEFT
+            } else {
+                STATE_SLIDE_RIGHT
+            };
+            enter_anim(player, jump_anim(who, left, first));
+            anim_tick(player);
+        }
+        return true;
+    }
+
+    if (left && player.world_x < WALK_X_MIN) || (!left && player.world_x > WALK_X_MAX) {
+        player.world_x = if left { WALK_X_MIN } else { WALK_X_MAX };
+        enter_stumble(player, who, left);
+        return true;
+    }
+    false
+}
+
+/// `$f7e0` / `$f9f6`: load the stumble and return, with no tail on this run.
+fn enter_stumble(player: &mut Player, who: PlayerId, left: bool) {
+    player.state_index = if left {
+        STATE_STUMBLE_LEFT
+    } else {
+        STATE_STUMBLE_RIGHT
+    };
+    enter_anim(
+        player,
+        match (who, left) {
+            (PlayerId::One, true) => ANIM_P1_STUMBLE_LEFT,
+            (PlayerId::One, false) => ANIM_P1_STUMBLE_RIGHT,
+            (PlayerId::Two, true) => ANIM_P2_STUMBLE_LEFT,
+            (PlayerId::Two, false) => ANIM_P2_STUMBLE_RIGHT,
+        },
+    );
+}
+
+/// The jump sequence a walk hands over to.
+const fn jump_anim(who: PlayerId, left: bool, first: bool) -> Anim {
+    match (who, left, first) {
+        (PlayerId::One, true, true) => ANIM_P1_JUMP_LEFT_LONG,
+        (PlayerId::One, true, false) => ANIM_P1_JUMP_LEFT,
+        (PlayerId::One, false, true) => ANIM_P1_JUMP_RIGHT_LONG,
+        (PlayerId::One, false, false) => ANIM_P1_JUMP_RIGHT,
+        (PlayerId::Two, true, true) => ANIM_P2_JUMP_LEFT_LONG,
+        (PlayerId::Two, true, false) => ANIM_P2_JUMP_LEFT,
+        (PlayerId::Two, false, true) => ANIM_P2_JUMP_RIGHT_LONG,
+        (PlayerId::Two, false, false) => ANIM_P2_JUMP_RIGHT,
+    }
+}
+
+/// States 13 and 14, the stumble. ST `$105f4` / `$106b2`, player 2's
+/// `$bef0` / `$bfac`.
+///
+/// The animation tail, but with its own ending: when the sequence runs out, the
+/// direction bit of the stumble still set (`btst`, so a diagonal counts) and X
+/// not on the side limit, the player goes 2 units over the edge and falls
+/// (`$10674` / `$10732`). Otherwise idle. Neither ending runs a tail, so the
+/// last cell's `x_delta` (9 towards the way back) is left for the idle path.
+///
+/// The fall's sound cue (`$6c5c`) and draw hook are not modelled.
+fn stumble(player: &mut Player, who: PlayerId, input: Input, left: bool) {
+    if anim_tick(player) != AnimStep::Ended {
+        return;
+    }
+    let (held, limit, step) = if left {
+        (DirBits::LEFT, WALK_X_MIN, -STUMBLE_FALL_STEP)
+    } else {
+        (DirBits::RIGHT, WALK_X_MAX, STUMBLE_FALL_STEP)
+    };
+    if input.dir.has(held) && player.world_x != limit {
+        player.world_x += step;
+        player.state_index = STATE_FALLING;
+        enter_anim(
+            player,
+            match (who, left) {
+                (PlayerId::One, true) => ANIM_P1_STUMBLE_FALL_LEFT,
+                (PlayerId::One, false) => ANIM_P1_STUMBLE_FALL_RIGHT,
+                (PlayerId::Two, true) => ANIM_P2_STUMBLE_FALL_LEFT,
+                (PlayerId::Two, false) => ANIM_P2_STUMBLE_FALL_RIGHT,
+            },
+        );
+    } else {
+        player.state_index = STATE_IDLE;
+        enter_anim(player, idle_anim(who));
     }
 }
 
@@ -1723,41 +2155,31 @@ fn turn(player: &mut Player, who: PlayerId) {
     }
 }
 
-/// State 21: an unconditional three-unit slide left. ST `$109aa`.
+/// State 21: the jump across a one-tile gap to the left. ST `$109aa`.
 pub const STATE_SLIDE_LEFT: u8 = 0x15;
 
-/// How far state 21 (and its mirror, state 22) slides each frame. ST
-/// `$109b0 subq.w #3,$6ca2` / `$10a14 addq.w #3,$6ca2`.
+/// State 22: the same to the right. ST `$10a0e`.
+pub const STATE_SLIDE_RIGHT: u8 = 0x16;
+
+/// How far states 21 and 22 move each run. ST `$109b0 subq.w #3,$6ca2` /
+/// `$10a14 addq.w #3,$6ca2`.
 pub const SLIDE_STEP: i16 = 3;
 
-/// State 21, an unconditional slide left with no gating at all. ST `$109aa`.
+/// States 21 and 22, the gap jumps: entered by [`walk_exit`]. ST `$109aa` /
+/// `$10a0e`, player 2's `$c2a2` / `$c306`.
 ///
 /// ```text
 /// $109aa  move.b #$15,$6ca9
-/// $109b0  subq.w #3,$6ca2          ; world_x -= 3, EVERY frame, no gate
-/// $109b4  [the 20-byte tail copy, inlined -- same shape as state 20's]
-/// $109ec  tst.l (a1) ; bne out     ; sequence not done -> just save the cursor
-/// $109f2  lea $2c78,a1 ; $6cae = 0 ; -- ended: straight to idle
+/// $109b0  subq.w #3,$6ca2          ; every run, no input, no clamp
+/// $109b4  [the 20-byte tail copy]
+/// $109f2  ; sequence ended: $2c78, $6cae = 0, no tail
 /// ```
 ///
-/// Two things distinguish it from the turn transient (state 20), both
-/// measured rather than assumed: the step is **unconditional**, run on every
-/// call regardless of held input, and there is **no clamp** at
-/// `WALK_X_MIN`/`WALK_X_MAX` -- unlike [`walk`], nothing here bounds
-/// `world_x` at all. And the sequence running out lands directly on state 0,
-/// not through `player.pending_state` the way state 20's does -- exactly
-/// [`run_out`]'s ending, which is why this reuses it.
-///
-/// State 22 (`$10a0e`) is the mirror, `addq.w #3` instead of `subq.w #3`,
-/// otherwise identical down to the byte. Neither state appears in any
-/// committed fixture, and forcing player 1's rise (Up held, see
-/// `dumps/state5_hunt`) never reached either one, so what enters 21/22 is
-/// still unknown; only 21 is modelled, since guessing at 22 from its mirror
-/// alone would be exactly the kind of inference the house rules forbid.
-/// `// UNKNOWN (what enters state 21/22): see bd discr-75o`.
-fn slide_left(player: &mut Player, who: PlayerId) {
-    player.facing = STATE_SLIDE_LEFT;
-    player.world_x -= SLIDE_STEP;
+/// The sequence is 6 cells of 3 (54 units), or 8 (72) from the walk's first
+/// cell. [`floor_check`] skips both states, so nothing is tested until landing.
+fn jump(player: &mut Player, who: PlayerId, step: i16) {
+    player.facing = player.state_index;
+    player.world_x += step;
     run_out(player, who);
 }
 
@@ -3171,19 +3593,21 @@ fn step_inner(
             WALK_STEP,
             own_bank,
         ),
-        STATE_SLIDE_LEFT => slide_left(player, who),
+        STATE_SLIDE_LEFT => jump(player, who, -SLIDE_STEP),
+        STATE_SLIDE_RIGHT => jump(player, who, SLIDE_STEP),
+        STATE_STUMBLE_LEFT => stumble(player, who, input, true),
+        STATE_STUMBLE_RIGHT => stumble(player, who, input, false),
         // Tier-1 states: the handler address is known, the behaviour is not.
         // Opaque pass-through -- moving a field we cannot justify would only
         // make a trace comparison diverge on the fields these do not touch.
         // Decoded in full (docs/disc-notes.md, Part 12) but not implemented:
         // each one either falls into a subroutine this crate does not carry
         // ($f306's aerial throw commit, or $aae8's parabola calculation) or
-        // -- states 14 and 24 -- hands over to state 31 with a draw hook.
+        // -- state 24 -- hands over to state 31 with a draw hook.
         // See bd discr-75o.
         // Depth movement -- see [`vertical`].
         STATE_UP => vertical(player, who, input, false),
         STATE_DOWN => vertical(player, who, input, true),
-        14 => {} // $106b2: Right+Fire windup. -> 31 when it completes.
         24 => {} // $10ac4: the hover atop a rise. -> 31 when it completes.
         STATE_WON => end_sequence(player),
         STATE_FALLING => falling(player),
@@ -3296,13 +3720,20 @@ mod tests {
         // reads it is further down the handler. p1_walk frame 100 is the frame
         // that tells the two models apart, and it says the player moves.
         //
-        // The destination cell here is 16, tile 8's walk copy.
+        // The destroyed cell here is 16, tile 8's walk copy, probed from a step
+        // that itself lands on cell 15.
         let mut tiles = FLOOR;
         tiles[16].tile_type = TILE_TYPE_DESTROYED;
+        let mut p = walking(2, 100);
+        run(&mut p, press(DirBits::RIGHT), &tiles);
+        assert_eq!(p.world_x, 103, "the step is not gated on the probe");
+        assert_eq!((p.facing, p.grid_cell), (FACING_RIGHT, 15));
+
+        // A step that would land ON it leaves the walk instead: state 14, the
+        // step taken back (tests/fixtures/gap_side.ndjson).
         let mut p = walking(2, 117);
         run(&mut p, press(DirBits::RIGHT), &tiles);
-        assert_eq!(p.world_x, 120, "the step is not gated on the probe");
-        assert_eq!((p.facing, p.grid_cell), (FACING_RIGHT, 16));
+        assert_eq!((p.world_x, p.state_index), (117, STATE_STUMBLE_RIGHT));
     }
 
     /// The probe itself, which nothing gates on but which is decoded exactly.
