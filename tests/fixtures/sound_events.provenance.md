@@ -52,11 +52,15 @@ same way (not committed: 150 MB of traces):
 with the same priority, with nothing extra. 888 also name the same sample; the
 other 16 are `patch_small_memory`, where `$88` = 0 makes the original start
 IMPACT for rebounds and strikes (the recreation plays the large-memory set).
-The other 56 records lie after a divergence of the state itself, which
-predates this work: `holds37` row 1375 (49), `patch_p1_wins` row 554 (3),
-`patch_p2_floor` row 1 (3, the generator), `rand9` row 468 (1).
-`hold_right` (row 442) and `leftright` (row 443) diverge after their last
-record.
+The other 56 records lay after a divergence of the state itself. Those were
+taken up in bd discr-1e1.1.1.13 and discr-1e1.2.1.13: `holds37` and
+`patch_p1_wins` now replay to their last row (`window_holds37`,
+`window_p1_wins`). `patch_p2_floor` still parts at row 1, and its patch is why:
+it zeroes player two's floor words and leaves the route masks at `$1556`,
+which the game clears as it breaks a cell (`$a07a`), a state play cannot
+reach. With the masks zeroed as well the run agrees to row 41, where one pass
+spans a VBL. `rand9`, `hold_right` and `leftright` part on a retired disc's
+count in an iteration of two frames (`reports/main-loop-pacing.md` section 6).
 
 Four sites are still not reached by any run: `$bf5e`, `$c01a`, `$c42a`,
 `$10bea`.

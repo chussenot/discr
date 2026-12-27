@@ -1868,7 +1868,6 @@ fn walk(
     if input.dir != held {
         player.pending_state = STATE_IDLE;
         enter_turn(player, who, facing);
-        player.grid_cell = grid_cell(player.world_x, player.world_y);
         return;
     }
 
@@ -1886,7 +1885,6 @@ fn walk(
     if walk_exit(player, who, facing, step_x, own_bank) {
         return;
     }
-    player.grid_cell = grid_cell(player.world_x, player.world_y);
 
     // The handler's own fall-through to the tail -- but only while `anim_base`
     // names this walk's own sequence; ticking an unrelated table would apply
@@ -2349,7 +2347,6 @@ fn struck_down(player: &mut Player, who: PlayerId) {
         // neighbourhood) does not contradict it.
         enter_anim(player, idle_anim(who));
     }
-    player.grid_cell = grid_cell(player.world_x, player.world_y);
 }
 
 /// The handler shape states 23, 26 and 31 share. ST `$10a72`, `$10c38`,
@@ -2477,7 +2474,6 @@ fn intercept(player: &mut Player, who: PlayerId, input: Input) {
         && player.discs_out != player.disc_cap
     {
         player.world_x -= INTERCEPT_STEP;
-        player.grid_cell = grid_cell(player.world_x, player.world_y);
         // $c1d4-$c1e2: the throw's own sequence, then the state, then $c1e8's
         // bra into the tail -- so the entering tick advances it once like
         // every other fresh dispatch.
@@ -2582,7 +2578,6 @@ fn struck_up(player: &mut Player, who: PlayerId) {
         // Same measured shape as `struck_down`'s ending: no discount.
         enter_anim(player, idle_anim(who));
     }
-    player.grid_cell = grid_cell(player.world_x, player.world_y);
 }
 
 /// Player 1's hit test. ST `$10fd8`, called from the disc loop at `$a652`
@@ -2682,9 +2677,10 @@ pub fn hit_test(
         return z_cand;
     }
 
-    // $11130: state $1a is a case of its own. // UNKNOWN: see bd discr-75o.
-    if player.state_index == 0x1a {
-        return z_cand;
+    // $11130 beq $110ee: in the victory sequence the disc only comes back --
+    // no damage, no point, no sound, no knock-down.
+    if player.state_index == STATE_WON {
+        return bounce(disc, z_cand);
     }
     events.push(Event::Sound(Cue::Struck)); // $1115e
 
@@ -2730,6 +2726,13 @@ pub fn hit_test(
         }
     }
     z
+}
+
+/// `$110ee` / `$c926`: the disc turns round off a body, and that is all.
+fn bounce(disc: &mut DiscSlot, z_cand: i16) -> i16 {
+    disc.dir_kind = disc.dir_kind.wrapping_neg();
+    disc.hook = SteerHook::None;
+    z_cand + disc.dir_kind
 }
 
 /// ST state 17: a four-byte stub, `$1089a bra $f1c4` / `$c192 bra $ac40`. Its
@@ -2965,9 +2968,9 @@ fn strike(
         return z_cand;
     }
 
-    // $c968: state $1a is a case of its own. // UNKNOWN: see bd discr-b6x.
-    if player.state_index == 0x1a {
-        return z_cand;
+    // $c968 beq $c926: player 1's $110ee, for player 2.
+    if player.state_index == STATE_WON {
+        return bounce(disc, z_cand);
     }
     events.push(Event::Sound(Cue::Struck)); // $c996
 
@@ -3070,7 +3073,6 @@ fn catch19(player: &mut Player, who: PlayerId, input: Input) {
         && player.discs_out != player.disc_cap
     {
         player.world_x += CATCH19_STEP;
-        player.grid_cell = grid_cell(player.world_x, player.world_y);
         player.state_index = STATE_THROW_LEFT;
         enter_anim(player, commit);
         anim_tick(player);
@@ -3345,12 +3347,12 @@ fn can_stand(player: &Player, who: PlayerId, probe_x: i16, own_bank: &[Tile; TIL
         return false;
     }
     let mut cell = usize::from(column(probe_x)) + GRID_CELL_BASE as usize;
-    // The far-row threshold, and the two sites disagree on the number the way
-    // the players' depths do: $cbf6/$cc6e test $6d26 against $3a (58) and
-    // $113ba/$11432 test $6ca6 against $e (14). Both are `greater than`.
+    // The far-row threshold, and the two players disagree on the number and on
+    // the direction: player 1 adds the row when `$6ca6 > 14` ($113ba `ble`
+    // skips), player 2 when `$6d26 <= 58` ($ade4, $cbf6 `bgt` skips).
     let far = match who {
         PlayerId::One => player.world_y > FAR_ROW_Y,
-        PlayerId::Two => player.world_y > 0x3a,
+        PlayerId::Two => player.world_y <= FAR_ROW_Y_P2,
     };
     if far {
         cell += GRID_CELL_FAR_ROW as usize;
@@ -3385,11 +3387,10 @@ pub const THROW_PROBE: i16 = 0x0d;
 /// one rule rather than two: probing right and finding nowhere to go means go
 /// left, and probing left and finding somewhere to go also means go left.
 ///
-/// The row threshold inside [`can_stand`] is `$3a` = 58 while a player's own
-/// `world_y` is 54, so the probe lands in the near row where `grid_cell` puts
-/// them in the far one -- which is what makes the cells differ and the bank
-/// lookup decide. Reading that threshold as the movement code's 14 made an
-/// earlier attempt at this disagree with the trace.
+/// The row threshold inside [`can_stand`] is `$3a` = 58, and `$ade4 bgt` skips
+/// the `+4`: at player 2's usual depth of 54 the probe looks at the cell
+/// `4` further on than `player+$10`. Reading that threshold as the movement
+/// code's 14 made an earlier attempt at this disagree with the trace.
 ///
 /// `$af50` (down+fire) is the shield, and a `$6d29` of 1 or 2 is the running
 /// smash (`$ae90`/`$aef0`).
@@ -3615,7 +3616,6 @@ fn smashing(player: &mut Player, who: PlayerId, step: i16, lunge_at: u32) {
             player.world_x += SMASH_LUNGE * step;
             player.facing = player.state_index;
         }
-        player.grid_cell = grid_cell(player.world_x, player.world_y);
     }
     run_out(player, who);
 }
@@ -3851,13 +3851,19 @@ mod tests {
 
     #[test]
     fn walking_steps_three_units_and_sets_facing() {
-        let mut p = walking(1, 117);
-        run(&mut p, press(DirBits::LEFT), &FLOOR);
-        assert_eq!((p.world_x, p.facing, p.grid_cell), (114, FACING_LEFT, 15));
-
-        let mut p = walking(2, 117);
-        run(&mut p, press(DirBits::RIGHT), &FLOOR);
-        assert_eq!((p.world_x, p.facing, p.grid_cell), (120, FACING_RIGHT, 16));
+        // The handler moves; only `$10f32`, in the floor check after the
+        // passes, stores the cell.
+        for (state, dir, x, facing, cell) in [
+            (1, DirBits::LEFT, 114, FACING_LEFT, 15),
+            (2, DirBits::RIGHT, 120, FACING_RIGHT, 16),
+        ] {
+            let mut p = walking(state, 117);
+            let before = p.grid_cell;
+            run(&mut p, press(dir), &FLOOR);
+            assert_eq!((p.world_x, p.facing, p.grid_cell), (x, facing, before));
+            floor_check(&mut p, PlayerId::One, &FLOOR);
+            assert_eq!(p.grid_cell, cell);
+        }
     }
 
     #[test]
@@ -3899,7 +3905,7 @@ mod tests {
         let mut p = walking(2, 100);
         run(&mut p, press(DirBits::RIGHT), &tiles);
         assert_eq!(p.world_x, 103, "the step is not gated on the probe");
-        assert_eq!((p.facing, p.grid_cell), (FACING_RIGHT, 15));
+        assert_eq!(p.facing, FACING_RIGHT);
 
         // A step that would land ON it leaves the walk instead: state 14, the
         // step taken back (tests/fixtures/gap_side.ndjson).

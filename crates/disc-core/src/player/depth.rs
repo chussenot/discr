@@ -196,10 +196,6 @@ pub(super) fn move_in_depth(
     } else {
         step_straight(player, who, down, own);
     }
-    // $10f16 rewrites $6cb0 after the passes; player 2's is left to it.
-    if who == PlayerId::One {
-        player.grid_cell = cell_at(who, player.world_x, player.world_y);
-    }
 }
 
 /// `$fdf6` / `$100c4`: the step straight ahead, or what is left of a diagonal

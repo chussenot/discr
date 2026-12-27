@@ -186,9 +186,9 @@ FARBANK_MIN_AGREE = "281"
 
 # A far-wall destroy and its collapse, from a poked seed (tests/fixtures/
 # farhit.provenance.md): far cell 16 is cleared at frame 51, near floor is not.
-# 114: players[0].world_y in state 18, unrelated to the floor.
+# The whole recording: 114 until player 1's moves in depth were transcribed.
 FARHIT = "tests/fixtures/farhit.ndjson"
-FARHIT_MIN_AGREE = "114"
+FARHIT_MIN_AGREE = "129"
 
 # A player whose floor is destroyed falls (state 31) and the match ends:
 # both recordings reproduce to their last row (falling-and-floor-loss, group 3).
@@ -205,7 +205,7 @@ MATCH_SCORE_MIN_AGREE = "232"
 # The same four with nothing waived, so that player 2 is compared too
 # (live-opponent-animation group 3 made that possible). match_score was 104
 # until the walk entries wrote the last side, $6d28.
-FARHIT_FULL_MIN_AGREE = "114"
+FARHIT_FULL_MIN_AGREE = "129"
 FALL_P1_FULL_MIN_AGREE = "321"
 FALL_P2_FULL_MIN_AGREE = "310"
 MATCH_SCORE_FULL_MIN_AGREE = "232"
@@ -242,7 +242,8 @@ BONUS_CODE1_FULL_MIN_AGREE = "46"
 # at frame 389 on players[0].state_index (18, the ST 17). The second number of
 # each pair takes $6c5d from the trace after each frame (--resync rng), under
 # recorded and under own pacing; own pacing is the limit, at frame 283.
-# bonus_code1 stops at an unexplained aim on frame 21.
+# bonus_code1 stopped at an unexplained aim on frame 21 until the walk stopped
+# storing a floor cell of its own (bd discr-1e1.1.1.13): 100 ticks since.
 MATCH_IDLE = "tests/fixtures/match_idle.ndjson"
 # Since player 1 catches its own disc (player-one-offense group 4) and the
 # powers take effect: 577 (388 before). Since the barrier turns discs back
@@ -250,8 +251,14 @@ MATCH_IDLE = "tests/fixtures/match_idle.ndjson"
 MATCH_IDLE_COMPUTED_MIN_AGREE = "928"
 MATCH_IDLE_DRAWS_MIN_AGREE = "928"
 MATCH_IDLE_OWN_MIN_AGREE = "282"
-BONUS_CODE1_COMPUTED_MIN_AGREE = "20"
-BONUS_CODE1_DRAWS_MIN_AGREE = "20"
+BONUS_CODE1_COMPUTED_MIN_AGREE = "100"
+BONUS_CODE1_DRAWS_MIN_AGREE = "100"
+# Two windows of the sound-log runs (their provenance files), computed
+# opponent, each to its last row: player two's floor probe and stored cell
+# (holds37, 39 ticks before), and a disc meeting a player in the victory
+# sequence (patched RAM; 19 before).
+WINDOW_HOLDS37_MIN_AGREE = "224"
+WINDOW_P1_WINS_MIN_AGREE = "65"
 # A barrier rolled, one of player 2's discs turned back by it and the barrier
 # gone, from a copy of the kept seed with another $6c5d (tests/fixtures/
 # barrier_match.provenance.md). The whole recording, the barrier's columns
@@ -407,6 +414,8 @@ run = [
   "cargo run -q -p disc-tools --bin tracecheck -- $BONUS_CODE1 --computed-opponent --resync rng --min-agree $BONUS_CODE1_DRAWS_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $RALLY --computed-opponent --min-agree $RALLY_COMPUTED_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $RALLY --computed-opponent --resync rng --min-agree $RALLY_DRAWS_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/window_holds37.ndjson --computed-opponent --min-agree $WINDOW_HOLDS37_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/window_p1_wins.ndjson --computed-opponent --min-agree $WINDOW_P1_WINS_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $BARRIER_MATCH --computed-opponent --min-agree $BARRIER_MATCH_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $DOUBLE_DAMAGE --computed-opponent --min-agree $DOUBLE_DAMAGE_COMPUTED_MIN_AGREE",
   # Tile breaker, shield and long reach, held and used in play, the opponent

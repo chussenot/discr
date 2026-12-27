@@ -51,8 +51,9 @@ json.dump(meta, open(dst + ".json", "w"))
 
 ## Gate
 
-`--skip-waived --min-agree 114`. disc-core without a far pool diverged at frame
-51 (`tiles[16].tile_type`: it cleared the near copy). The divergence at frame
-115 is `players[0].world_y` (ST 16, disc-core 15) with player 1 in state 18,
-which no collapse touches. Without `--skip-waived`, player 2's unhandled states
-stop the run at 25 ticks, before the collapse, so it is not gated.
+`--min-agree 129`, the whole recording, with and without `--skip-waived`.
+disc-core without a far pool diverged at frame 51 (`tiles[16].tile_type`: it
+cleared the near copy). It then stopped at frame 115 (`players[0].world_y`, ST
+16, disc-core 15, player 1 in state 18, which no collapse touches) until the
+moves in depth were transcribed (commit b90a6af); the gate stayed at 114 until
+bd discr-1e1.2.1.7.

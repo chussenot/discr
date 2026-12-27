@@ -138,3 +138,39 @@ are Musashi's: the ST rounds bus accesses up to four cycles, and Hatari's
 schedule already differs from the oracle's (section 3). A rule exact for the
 oracle would not be exact for the machine.
 
+
+## 6. A long iteration can show a retired disc's count one high for a row (bd discr-1e1.2.1.13, discr-1e1.4.2.10)
+
+The render pass counts a retired slot down as it draws it (`$9d9c` sorts the
+objects by depth; `$aa98` calls `$12582`). In an iteration of two frames the
+VBL falls inside that drawing, so the slots drawn before it read one lower on
+that row and the slots drawn after it do not until the next. disc-core counts
+every slot on the iteration's first row, so the later ones read 2 where the
+recording reads 3. It is one row: the next count agrees.
+
+`oracle --watch` on `disc+$10`, frames of the retiring write and of `$012588`'s
+first write after it (oracle only):
+
+| run | retired in frame | counted before the VBL | counted after it |
+|---|---|---|---|
+| `rand9` (row 468) | 467 | 1 of 4 slots | 3 |
+| `hold_right` (row 442) | 441 | 3 of 4 | 1 |
+| `leftright` (row 443) | 442 | 3 of 4 | 1 |
+| `input_latch` `busy` script, seed `two` (row 141) | 140 | 0 of 1 | 1 |
+
+All four are inside runs of two-frame iterations (2 passes, then `0, 0`). Over
+the first three, 22 first counts: 17 before the VBL, 5 after. With the eight
+`discs[n].active` resynced from the trace, all four runs agree to their last
+row (2999, 599, 599 and 189 ticks), every other column compared. So it is this
+pacing limit and no rule of the simulation: where the VBL cuts the drawing is
+a matter of cycles (section 5). Nothing was changed or waived; a gate cannot
+cross such a row.
+
+```sh
+python3 scripts/sound_log.py --seed seeds/match_challenge.seed \
+    --runs rand9,hold_right,leftright --full --traces DIR --out DIR/log
+cp tests/fixtures/match_idle.ai.json DIR/rand9.ai.json   # likewise the others
+tracecheck DIR/rand9.ndjson --computed-opponent \
+    --resync 'discs[0].active' --resync 'discs[1].active' \
+    --resync 'discs[2].active' --resync 'discs[3].active'
+```

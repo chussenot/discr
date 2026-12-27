@@ -175,6 +175,9 @@ pub struct Player {
     /// ST `player+$0e` (`$6cae`): index into the 32-entry jump table at `$10e2c`.
     pub state_index: u8,
     /// ST `player+$10` (`$6cb0`): grid cell index, observed 9..16.
+    ///
+    /// Written by the floor check alone (`$10f32` / `$c788`), once per main
+    /// loop iteration: the handlers that move a player read the last one.
     pub grid_cell: u16,
     /// ST `player+$3a` (`$6cda` / `$6d5a`): the animation sequence cursor.
     ///
