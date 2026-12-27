@@ -11,6 +11,7 @@ use crate::compose;
 use crate::flow::Session;
 use crate::frame::{Frame, HEIGHT, WIDTH};
 use crate::gfx::{Art, SpriteAtlas};
+use crate::menu::Setup;
 
 const FLAG: &str = "--dump-frame";
 
@@ -20,6 +21,13 @@ pub struct Request {
     path: String,
     ticks: u32,
 }
+
+/// The match a dumped frame shows: the first character against EAGLE.
+const CHALLENGE: Setup = Setup {
+    kind: GameType::Challenge,
+    seats: [0, 0],
+    opponent: 15,
+};
 
 impl Request {
     /// `None` if `args` does not ask for a dump.
@@ -37,7 +45,7 @@ impl Request {
     }
 
     pub fn write(&self, art: &Art, backdrops: &[Backdrop]) -> Result<(), String> {
-        let mut ms = MatchState::new(Session::default(), GameType::Challenge)
+        let mut ms = MatchState::new(Session::default(), CHALLENGE)
             .with_gfx(art.tiles.clone())
             .with_sprites(SpriteAtlas::load(art));
         for _ in 0..self.ticks {

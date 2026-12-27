@@ -31,7 +31,7 @@ Implements: game-modes / "Player count"; game-modes / "Character selection"; gam
 Depends on: 3
 Validation: `mise run app-check`
 
-- [ ] 4.1 Text menus: player count, character, continue/reset, type, ranked opponent list; tests for unavailable entries and back-out
+- [x] 4.1 Text menus: player count, character, continue/reset, type, ranked opponent list; tests for unavailable entries and back-out
 
 ## 5. Training
 

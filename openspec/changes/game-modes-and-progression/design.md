@@ -15,7 +15,7 @@ Read for this change (disassembly of `seeds/match_challenge.seed`): every addres
 above; tables `$6716`, `$6296` (EAGLE row matches the wall values seen in recorded
 matches), `$11542`, `$77de`, `$79be`, `$990a`; menu labels rendered from depacked
 OPTIONS.DAT. The progression and in-match training rules have since been run (see
-Findings); the menus are still code-read.
+Findings); the menus have since been checked on Hatari (Findings, task group 4).
 
 ## Goals / Non-Goals
 
@@ -124,13 +124,39 @@ Fixtures `tests/fixtures/modes{,_training}.ndjson`. Oracle only. The `$116ac`,
 - **Front-end choices**: one 50 Hz frame counter runs through menus and
   matches and seeds each match (`$968a`); a draw from the menu uses the byte
   the last match left, 0 before the first (what the ST holds there then is not
-  measured). Until group 4 there is no selection: the character is the first
-  and a challenge is against opponent 15. A two player series is not offered
-  (input-devices#5).
+  measured). The character and the opponent are the menus' (task group 4). A
+  two player series is not offered (input-devices#5).
+
+## Findings (task group 4)
+
+The menu rules were checked against the Hatari recordings of
+`match-hud-and-screens` 3.2 (`screens_menus`, `screens_opponents`,
+`screens_results`, `screens_two_players`) and the disassembly (`$8c10`-`$92b4`).
+None contradicts the requirements above; they add what is now "Moving through
+the menus" and the order of the ranked list.
+
+- ESC leaves the game type menu only. The row loop `$91ea` reads `$6c56` when
+  `D4` is set, which `$916c` alone does; the grid loop `$8dd0` never does. So a
+  challenge cannot be called off once chosen.
+- The ranked list is also shown, without a highlight, above the game types
+  (`$916c` calls `$8d32`).
+- The player stands before the first opponent not rated above them (`$8d60`):
+  at 128 MACDO is above NUT.
+- After a one player game the game types return with TRAINING highlighted;
+  after two players the credits and the player count.
+- The faces and the grid carry rank titles (`$11e68`, table `$11e9a`: the
+  strength thresholds), no numbers. Only NOVICE and APPRENTICE were seen. The
+  text menus show the rating number instead.
+- The front end (`disc-app/src/menu.rs`, pure; `menu_view.rs` draws) shows TWO
+  PLAYERS and does not let it be chosen: there is no second input device
+  (input-devices#5) and no exchange of sides (group 6). The two player path of
+  the menus is built and tested; group 6 turns it on.
+- The credits screen the original shows between these menus is left to
+  `match-hud-and-screens`.
 
 ## Risks / Trade-offs
 
-- The menus are code-read only: a branch could be misread.
+- Menu branches not reached by a recording are code-read and could be misread.
 - A copy of the game other than this dump (the original floppy) could differ.
 - `round-rules` also reads the strength table ("Fighter strength sets starting values");
   one constant, owned by whichever group lands first.

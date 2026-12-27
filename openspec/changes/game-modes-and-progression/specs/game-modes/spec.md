@@ -10,7 +10,7 @@ strength of each side. Rules inside one match and screen appearance are elsewher
 ### Requirement: Player count
 The game SHALL first offer one player or two players. Two players SHALL go straight to character selection with no game type choice.
 
-Evidence: code-read - $904a-$90ba, $8f8c, $916c; menu strings in OPTIONS.DAT
+Evidence: measured - the buttons and both paths (screens recordings); code-read - $904a-$90ba, $8f8c
 
 #### Scenario: Two players chosen
 - **WHEN** "two players" is chosen
@@ -19,7 +19,7 @@ Evidence: code-read - $904a-$90ba, $8f8c, $916c; menu strings in OPTIONS.DAT
 ### Requirement: Character selection
 Each player SHALL choose one of eight characters: MACDO, YEYE, ZAPPY, PILI, MAX, MORLO, ZOOM, GORGO. The second player MUST NOT be able to take the first player's character. A lone player's choice SHALL be kept until they back out of the game type menu.
 
-Evidence: code-read - $8c6a-$8c76, $8f10-$904a; records at $79be
+Evidence: measured - the grid, the second selection passing over MACDO, the choice kept after a match (screens recordings); code-read - $8c6a-$8c76, $8f10-$904a; records at $79be
 
 #### Scenario: Second selection
 - **WHEN** player one has taken MAX and player two selects
@@ -32,7 +32,7 @@ Evidence: code-read - $8c6a-$8c76, $8f10-$904a; records at $79be
 ### Requirement: Character rating
 Each character SHALL have a rating from 0 to 16383, or a champion's 16400, initially 0, kept while the program runs. Choosing a character whose rating is not 0 SHALL offer CONTINUE (keep it) or RESET (set it to 0).
 
-Evidence: code-read - $9810, $8fda-$8fec, $90c6-$9160; measured - $11960 writes 16400 (modes)
+Evidence: measured - CONTINUE and RESET, CONTINUE highlighted first (screens_results); $11960 writes 16400 (modes); code-read - $9810, $8fda-$8fec, $90c6-$9160, the second player's question
 
 #### Scenario: Returning character
 - **WHEN** a character with a non-zero rating is selected and RESET is chosen
@@ -50,11 +50,11 @@ Evidence: measured - $11512, $cd7c, table $11542, both sides at every threshold 
 ### Requirement: One-player game types
 A lone player SHALL choose among TRAINING, CHALLENGE, TOURNAMENT and CHAMPIONSHIP, and SHALL be able to go back to the player count choice. There SHALL be no other game type.
 
-Evidence: code-read - $916c-$91d8, $8cc0-$8cd8; menu strings in OPTIONS.DAT
+Evidence: measured - the four buttons, ESC, the credits screen and the player count after it (screens_menus); code-read - $916c-$91d8, $8cc0-$8cd8
 
 #### Scenario: Backing out
 - **WHEN** ESC is pressed on the game type menu
-- **THEN** the game returns to the opening pictures and the player count choice
+- **THEN** the game returns to the opening pictures and the player count choice, and the character is selected again
 
 ### Requirement: Training stages
 Training SHALL run three one-minute stages in order: target practice (player holds one disc, no opponent takes part), moving target (an opponent without a disc), dodging (only the opponent holds a disc). The next stage SHALL follow whatever the result of the one before, and the game type menu SHALL return after the third.
@@ -93,13 +93,31 @@ Evidence: measured - $110d6, every mode, stage and owner (modes); reached in a w
 - **THEN** the player's score rises by one
 
 ### Requirement: Challenge
-Challenge SHALL show the fifteen opponents and the player ranked by rating, let the player pick any opponent, and play exactly one match. The player's own entry MUST NOT be selectable.
+Challenge SHALL show the fifteen opponents and the player ranked by rating, strongest first and the player before an opponent of equal rating, let the player pick any opponent, and play exactly one match. The player's own entry MUST NOT be selectable.
 
-Evidence: code-read - $8cdc-$8f0e, $117d2-$11834
+Evidence: measured - the list at 0 and at 128, the highlight starting on EAGLE and passing over the player (screens_opponents, screens_results); code-read - $8cdc-$8f0e, $117d2-$11834
 
 #### Scenario: Picking the strongest
 - **WHEN** a player rated 0 selects EAGLE
 - **THEN** one match against EAGLE is played, then the game type menu returns
+
+### Requirement: Moving through the menus
+A row of buttons SHALL stop at its ends, ignore up and down, and open with its first button highlighted. A grid of faces SHALL wrap left and right, move up and down only between its two rows, and pass over what cannot be chosen.
+
+Evidence: measured - rows, the character grid's left wrap and rows, the opponent grid's right wrap (screens recordings); code-read - $91ea, $8dd0
+
+#### Scenario: Left of the first character
+- **WHEN** LEFT is pressed on MACDO
+- **THEN** GORGO is highlighted
+
+### Requirement: Escape in the menus
+ESC SHALL do nothing in the menus except on the game type menu: there is no other way back.
+
+Evidence: measured - the game type menu and the character grid (screens_menus); code-read - the other menus, $91ea, $8dd0
+
+#### Scenario: No way out of the opponent list
+- **WHEN** ESC is pressed on the opponent list
+- **THEN** the list stays
 
 ### Requirement: Tournament
 Tournament SHALL be a knockout of four matches (1/8, 1/4, 1/2 and final) against opponents drawn at random from the fifteen without repeats. A lost match SHALL end it. Winning the final SHALL add 1000 to the rating of a player who is not a champion.

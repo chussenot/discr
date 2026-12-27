@@ -1,18 +1,14 @@
 //! Pure HUD text formatting -- kept separate from `main.rs`'s drawing calls
 //! so it is testable without a macroquad context.
 
-use disc_core::career::opponent_name;
+use disc_core::career::{CHARACTERS, Career, character_name, opponent_name};
 use disc_core::career::{Game, GameType, Screen, Step, TOURNAMENT_MATCHES, TRAINING_STAGES};
 use disc_core::{MatchRecord, Outcome, PlayerId};
 
+use crate::menu::{GAME_TYPES, Menu, Page, Ranked, ranking};
+
 /// The most energy any strength gives (`$11542`), the full width of a bar.
 const FULL_ENERGY: i16 = 15;
-
-/// The mode-select menu's title line.
-#[must_use]
-pub fn menu_title() -> &'static str {
-    "DISC"
-}
 
 /// The original's name for a game type.
 #[must_use]
@@ -26,11 +22,115 @@ pub const fn label(kind: GameType) -> &'static str {
     }
 }
 
-/// One line per selectable mode, with a marker on the current selection.
+/// One face or button of a menu.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Entry {
+    pub name: &'static str,
+    /// A character's or opponent's rating, a stand-in for the original's
+    /// faces and rank titles.
+    pub rating: Option<u16>,
+    pub selected: bool,
+    /// Whether it can be chosen on this page.
+    pub available: bool,
+}
+
+/// The text of a menu page, laid out as the original's: faces above, then
+/// either a prompt or a row of buttons.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct MenuText {
+    pub faces: Vec<Entry>,
+    /// Faces in one row.
+    pub columns: usize,
+    pub prompt: Option<&'static str>,
+    pub buttons: Vec<Entry>,
+}
+
+fn button(name: &'static str, i: usize, cursor: usize, available: bool) -> Entry {
+    Entry {
+        name,
+        rating: None,
+        selected: i == cursor,
+        available,
+    }
+}
+
+fn character(i: u8, career: &Career) -> Entry {
+    Entry {
+        name: character_name(usize::from(i)).unwrap_or("?"),
+        rating: Some(Ranked::Player(i).rating(career)),
+        selected: false,
+        available: true,
+    }
+}
+
+/// The ranked list, the player's own entry unavailable.
+fn ranked(player: u8, career: &Career, cursor: Option<usize>) -> Vec<Entry> {
+    ranking(player, Ranked::Player(player).rating(career))
+        .into_iter()
+        .enumerate()
+        .map(|(i, e)| Entry {
+            name: e.name(),
+            rating: Some(e.rating(career)),
+            selected: cursor == Some(i),
+            available: !matches!(e, Ranked::Player(_)),
+        })
+        .collect()
+}
+
+/// What `menu` shows. The prompts and button labels are the original's.
 #[must_use]
-pub fn menu_option_line(kind: GameType, selected: GameType) -> String {
-    let marker = if kind == selected { ">" } else { " " };
-    format!("{marker} {}", label(kind))
+pub fn menu_text(menu: &Menu, career: &Career) -> MenuText {
+    let cursor = menu.cursor();
+    match menu.page() {
+        Page::PlayerCount => MenuText {
+            buttons: vec![
+                button("ONE PLAYER", 0, cursor, true),
+                button("TWO PLAYERS", 1, cursor, menu.two_available()),
+            ],
+            ..MenuText::default()
+        },
+        Page::Character { seat } => MenuText {
+            faces: (0..CHARACTERS as u8)
+                .map(|i| Entry {
+                    selected: usize::from(i) == cursor,
+                    available: seat == 0 || i != menu.character(0),
+                    ..character(i, career)
+                })
+                .collect(),
+            columns: 4,
+            prompt: Some(if seat == 0 {
+                "SELECT YOUR PLAYER"
+            } else {
+                "SELECT THE SECOND PLAYER"
+            }),
+            ..MenuText::default()
+        },
+        Page::KeepRating { seat } => MenuText {
+            faces: vec![character(menu.character(seat), career)],
+            columns: 1,
+            buttons: vec![
+                button("CONTINUE", 0, cursor, true),
+                button("RESET", 1, cursor, true),
+            ],
+            ..MenuText::default()
+        },
+        Page::GameType => MenuText {
+            faces: ranked(menu.character(0), career, None),
+            columns: 8,
+            buttons: GAME_TYPES
+                .into_iter()
+                .enumerate()
+                .map(|(i, kind)| button(label(kind), i, cursor, true))
+                .collect(),
+            ..MenuText::default()
+        },
+        Page::Opponent => MenuText {
+            faces: ranked(menu.character(0), career, Some(cursor)),
+            columns: 8,
+            prompt: Some("SELECT YOUR OPPONENT"),
+            ..MenuText::default()
+        },
+    }
 }
 
 /// Who the other side is: a roster name, none in training.
@@ -117,16 +217,41 @@ pub fn banner(record: &MatchRecord, step: &Step) -> String {
 mod tests {
     use super::*;
 
+    fn chosen(entries: &[Entry]) -> Vec<&str> {
+        entries
+            .iter()
+            .filter(|e| e.selected)
+            .map(|e| e.name)
+            .collect()
+    }
+
     #[test]
-    fn menu_marks_the_selected_mode() {
-        assert_eq!(
-            menu_option_line(GameType::Training, GameType::Training),
-            "> TRAINING"
-        );
-        assert_eq!(
-            menu_option_line(GameType::Challenge, GameType::Training),
-            "  CHALLENGE"
-        );
+    fn the_two_player_entry_shows_as_unavailable() {
+        let career = Career::default();
+        let text = menu_text(&Menu::new(false), &career);
+        assert_eq!(chosen(&text.buttons), ["ONE PLAYER"]);
+        assert!(!text.buttons[1].available);
+        assert!(menu_text(&Menu::new(true), &career).buttons[1].available);
+    }
+
+    #[test]
+    fn the_opponent_page_lists_the_player_as_unavailable() {
+        use crate::menu::Button::{Fire, Right};
+        let career = &mut Career::default();
+        let mut menu = Menu::new(false);
+        for b in [Fire, Fire] {
+            menu.press(b, career);
+        }
+        let types = menu_text(&menu, career);
+        assert_eq!(chosen(&types.buttons), ["TRAINING"]);
+        assert!(chosen(&types.faces).is_empty());
+        menu.press(Right, career);
+        menu.press(Fire, career);
+        let text = menu_text(&menu, career);
+        assert_eq!(chosen(&text.faces), ["EAGLE"]);
+        let unavailable: Vec<_> = text.faces.iter().filter(|e| !e.available).collect();
+        assert_eq!(unavailable.len(), 1);
+        assert_eq!(unavailable[0].name, "MACDO");
     }
 
     #[test]

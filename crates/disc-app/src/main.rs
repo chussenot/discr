@@ -39,6 +39,8 @@ mod frame;
 mod gfx;
 mod hud;
 mod marks;
+mod menu;
+mod menu_view;
 mod players;
 mod project;
 mod screen;
@@ -46,7 +48,9 @@ mod tiles;
 
 use std::mem;
 
-use disc_core::career::{GameType, Step};
+#[cfg(test)]
+use disc_core::career::GameType;
+use disc_core::career::Step;
 use disc_core::player::STATE_WON;
 use disc_core::{DirBits, Event, FireLatch, GameState, Input, MatchConfig, PlayerId};
 use macroquad::prelude::*;
@@ -56,6 +60,7 @@ use backdrop::Backdrop;
 use flow::{BANNER_VBLS, Session, WIPE_VBLS};
 use frame::Fade;
 use gfx::{Art, SpriteAtlas};
+use menu::{Menu, Setup};
 use screen::Canvas;
 use tiles::{TileArt, WallHits};
 
@@ -156,14 +161,9 @@ impl Pad {
     }
 }
 
-/// The game types the menu offers, in the original's order (`$916c`). Two
-/// players needs a second joystick.
-const GAME_TYPES: [GameType; 4] = [
-    GameType::Training,
-    GameType::Challenge,
-    GameType::Tournament,
-    GameType::Championship,
-];
+/// A two player match needs a second joystick (`input-devices`) and the series'
+/// exchange of sides (`game-modes-and-progression` group 6).
+const TWO_PLAYERS_AVAILABLE: bool = false;
 
 /// Where a game is between two ticks.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -186,7 +186,8 @@ struct MatchState {
     cur: GameState,
     prev: GameState,
     session: Session,
-    kind: GameType,
+    /// What the menus chose.
+    setup: Setup,
     phase: Phase,
     /// A match began since the drawing last looked, so it opens from black.
     opened: bool,
@@ -205,16 +206,16 @@ struct MatchState {
 }
 
 impl MatchState {
-    /// A new game of `kind`. A two player series is not offered, so every kind
-    /// in [`GAME_TYPES`] has a first match.
-    fn new(mut session: Session, kind: GameType) -> Self {
-        let config = session.start(kind).expect("a game type the menu offers");
+    /// The game the menus chose. A two player series is not offered, so every
+    /// choice has a first match.
+    fn new(mut session: Session, setup: Setup) -> Self {
+        let config = session.start(setup).expect("a game the menus offer");
         let cur = GameState::new_match(config, session.vbl);
         MatchState {
             prev: cur.clone(),
             cur,
             session,
-            kind,
+            setup,
             phase: Phase::Playing,
             opened: true,
             clock: Clock::default(),
@@ -401,7 +402,11 @@ fn draw_match(ms: &MatchState, canvas: &Canvas, backdrop: &Backdrop, opening: &F
     let left = at.x + 12.0;
     let record = &cur.match_record;
     draw_text(
-        hud::title_line(ms.session.career.game.as_ref(), ms.kind, record.opponent),
+        hud::title_line(
+            ms.session.career.game.as_ref(),
+            ms.setup.kind,
+            record.opponent,
+        ),
         left,
         at.y + 20.0,
         20.0,
@@ -461,37 +466,9 @@ fn draw_match(ms: &MatchState, canvas: &Canvas, backdrop: &Backdrop, opening: &F
     }
 }
 
-fn draw_menu(selected: GameType) {
-    clear_background(Color::new(0.05, 0.05, 0.08, 1.0));
-    let cx = screen_width() * 0.5;
-    draw_text(
-        hud::menu_title(),
-        cx - 40.0,
-        screen_height() * 0.35,
-        48.0,
-        WHITE,
-    );
-    for (i, kind) in GAME_TYPES.into_iter().enumerate() {
-        draw_text(
-            hud::menu_option_line(kind, selected),
-            cx - 70.0,
-            screen_height() * 0.5 + i as f32 * 32.0,
-            28.0,
-            if kind == selected { YELLOW } else { GRAY },
-        );
-    }
-    draw_text(
-        "up/down: select   space: start",
-        cx - 110.0,
-        screen_height() * 0.8,
-        16.0,
-        GRAY,
-    );
-}
-
 enum Screen {
     Menu {
-        selected: GameType,
+        menu: Menu,
         session: Session,
         clock: Clock,
     },
@@ -573,13 +550,13 @@ async fn run(assets: Assets) {
     let mut opening = Fade::from_black();
 
     let mut screen = Screen::Menu {
-        selected: GameType::Training,
+        menu: Menu::new(TWO_PLAYERS_AVAILABLE),
         session: Session::default(),
         clock: Clock::default(),
     };
-    let start = |session, kind| {
+    let start = |session, setup| {
         Screen::Match(Box::new(
-            MatchState::new(session, kind)
+            MatchState::new(session, setup)
                 .with_sfx(sfx.clone())
                 .with_gfx(gfx.clone())
                 .with_sprites(sprites.clone()),
@@ -590,27 +567,20 @@ async fn run(assets: Assets) {
         let mut next_screen = None;
         match &mut screen {
             Screen::Menu {
-                selected,
+                menu,
                 session,
                 clock,
             } => {
                 session.vbl = session
                     .vbl
                     .wrapping_add(clock.feed(f64::from(get_frame_time())));
-                let at = GAME_TYPES
-                    .iter()
-                    .position(|k| k == selected)
-                    .unwrap_or_default();
-                if is_key_pressed(KeyCode::Up) {
-                    *selected = GAME_TYPES[(at + GAME_TYPES.len() - 1) % GAME_TYPES.len()];
+                for button in menu_view::pressed(menu) {
+                    if let Some(setup) = menu.press(button, &mut session.career) {
+                        next_screen = Some(start(*session, setup));
+                        break;
+                    }
                 }
-                if is_key_pressed(KeyCode::Down) {
-                    *selected = GAME_TYPES[(at + 1) % GAME_TYPES.len()];
-                }
-                if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) {
-                    next_screen = Some(start(*session, *selected));
-                }
-                draw_menu(*selected);
+                menu_view::draw(menu, &session.career);
             }
             Screen::Match(ms) => {
                 ms.pad.poll();
@@ -624,7 +594,7 @@ async fn run(assets: Assets) {
                     ms.toggle_pause();
                 }
                 if is_key_pressed(KeyCode::R) {
-                    next_screen = Some(start(ms.session, ms.kind));
+                    next_screen = Some(start(ms.session, ms.setup));
                 } else {
                     if mem::take(&mut ms.opened) {
                         opening = Fade::from_black();
@@ -641,7 +611,7 @@ async fn run(assets: Assets) {
                     draw_match(ms, &canvas, backdrop, &opening);
                     if ms.phase == Phase::Menu {
                         next_screen = Some(Screen::Menu {
-                            selected: ms.kind,
+                            menu: Menu::after(ms.setup, TWO_PLAYERS_AVAILABLE),
                             session: ms.session,
                             clock: Clock::default(),
                         });
@@ -770,8 +740,21 @@ mod tests {
     use disc_core::career::{CHAMPION, RATING_CAP, Screen as AfterScreen, opponent_rating};
     use disc_core::{Mode, Outcome};
 
+    /// The opponent of the tests' challenges: EAGLE, whose AI table the
+    /// committed traces were recorded against.
+    const CHALLENGED: u8 = 15;
+
+    /// The first character's game of `kind`.
+    fn setup(kind: GameType) -> Setup {
+        Setup {
+            kind,
+            seats: [0, 0],
+            opponent: CHALLENGED,
+        }
+    }
+
     fn game(kind: GameType) -> MatchState {
-        MatchState::new(Session::default(), kind)
+        MatchState::new(Session::default(), setup(kind))
     }
 
     /// Tick until the match has a result. The longest clock is five minutes.
@@ -861,7 +844,7 @@ mod tests {
     #[test]
     fn a_challenge_is_played_to_its_end() {
         let mut ms = game(GameType::Challenge);
-        assert_eq!(ms.cur.match_record.opponent, flow::CHALLENGE_OPPONENT);
+        assert_eq!(ms.cur.match_record.opponent, CHALLENGED);
         let start_x = ms.cur.players[1].world_x;
         let (mut moved, mut thrown) = (false, 0);
         for _ in 0..20_000 {
@@ -905,7 +888,7 @@ mod tests {
                 vbl,
                 ..Session::default()
             };
-            let mut ms = MatchState::new(session, GameType::Challenge);
+            let mut ms = MatchState::new(session, setup(GameType::Challenge));
             for _ in 0..budget {
                 ms.step_tick();
                 if ms.cur.result().is_some() {
@@ -1045,5 +1028,28 @@ mod tests {
         win_and_go_on(&mut ms);
         assert!(ms.cur.frame > u32::from(WIPE_VBLS) + u32::from(BANNER_VBLS));
         assert_eq!(ms.cur.rng, ms.cur.frame as u8);
+    }
+
+    /// The menus' choice is what is played: the character's rating and the
+    /// named opponent reach the match.
+    #[test]
+    fn the_chosen_character_and_opponent_are_played() {
+        use menu::Button::{Fire, Right};
+        let mut session = Session::default();
+        session.career.ratings[1] = 300;
+        let mut menu = Menu::new(TWO_PLAYERS_AVAILABLE);
+        // YEYE, CONTINUE, CHALLENGE, and eight along from EAGLE: DOUGH.
+        let mut presses = vec![Fire, Right, Fire, Fire, Right, Fire];
+        presses.extend([Right; 8]);
+        presses.push(Fire);
+        let chosen: Vec<Setup> = presses
+            .into_iter()
+            .filter_map(|b| menu.press(b, &mut session.career))
+            .collect();
+        let ms = MatchState::new(session, chosen[0]);
+        assert_eq!(ms.cur.match_record.opponent, 7);
+        let game = ms.session.career.game.expect("a game in progress");
+        assert_eq!(game.seats[0], 1);
+        assert_eq!(ms.session.career.config().map(|c| c.strength[0]), Some(300));
     }
 }

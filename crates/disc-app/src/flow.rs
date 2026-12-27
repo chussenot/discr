@@ -8,6 +8,8 @@
 use disc_core::career::{Career, GameType, MatchResult, Step, TOURNAMENT_MATCHES};
 use disc_core::{GameState, MatchConfig};
 
+use crate::menu::Setup;
+
 /// Video frames from the match loop's exit (`$97ea`) to `$11782`: the screen
 /// wipe and one more VBL (`$97ee`-`$980e`). Measured on the idle match:
 /// `$6ab4` is `$1fa9` at `$97ea` and `$1fbd` at `$11782`, `$6c5d` unchanged.
@@ -16,14 +18,6 @@ pub const WIPE_VBLS: u8 = 20;
 /// How long a result is shown before the next match starts by itself. The
 /// original goes straight on; the pause is the front end's.
 pub const BANNER_VBLS: u16 = 100;
-
-/// The character a lone player has until there is a selection screen
-/// (`game-modes-and-progression` group 4).
-pub const CHARACTER: u8 = 0;
-
-/// The challenge opponent until there is a ranked list to pick from: EAGLE,
-/// whose AI table the committed traces were recorded against.
-pub const CHALLENGE_OPPONENT: u8 = 15;
 
 /// What the front end keeps from one match to the next, menus included: the
 /// ratings, the frame counter `$6ab4` and the random byte `$6c5d`.
@@ -42,17 +36,19 @@ pub struct Session {
 }
 
 impl Session {
-    /// Begin a game of `kind` and return its first match. `None` for a two
-    /// player series, which needs a second joystick the front end has not.
-    pub fn start(&mut self, kind: GameType) -> Option<MatchConfig> {
-        match kind {
-            GameType::Training => self.career.start_training(CHARACTER),
-            GameType::Challenge => self.career.start_challenge(CHARACTER, CHALLENGE_OPPONENT),
-            GameType::Championship => self.career.start_championship(CHARACTER),
+    /// Begin the game the menus chose and return its first match. `None` for
+    /// a two player series, which needs a second joystick the front end has
+    /// not.
+    pub fn start(&mut self, setup: Setup) -> Option<MatchConfig> {
+        let character = setup.seats[0];
+        match setup.kind {
+            GameType::Training => self.career.start_training(character),
+            GameType::Challenge => self.career.start_challenge(character, setup.opponent),
+            GameType::Championship => self.career.start_championship(character),
             GameType::Tournament => {
                 let (career, rng) = (&mut self.career, &mut self.rng);
                 draw_until_free(self.vbl as u8, |stride| {
-                    career.start_tournament(CHARACTER, rng, stride)
+                    career.start_tournament(character, rng, stride)
                 })
             }
             GameType::TwoPlayers => None,

@@ -131,12 +131,14 @@ factor. Floors and the far wall are the original's; discs and the players'
 positions are still placeholders.
 
 A match is the simulation's from setup to result, and what follows it is the
-original's progression: the menu offers training (three stages), a challenge
-(against EAGLE until there is a list to pick from), a tournament of four and the
-championship of fifteen. Clock, scores and result are plain text. Arrows move,
-space fires, `P` pauses, `Esc` abandons the game, `R` starts it again. There is
-no two player mode yet. `disc-app --dump-frame <file.ppm> [ticks]` writes one
-frame to a file without opening a window.
+original's progression. The menus offer the original's choices as text: one
+player, one of eight characters, then training (three stages), a challenge
+against any of the fifteen opponents, a tournament of four or the championship
+of fifteen. Clock, scores and result are plain text. Arrows move, space fires,
+`P` pauses, `Esc` abandons a game (in the menus it leaves the game types only, as
+in the original), `R` starts the game again. There is no two player mode yet.
+`disc-app --dump-frame <file.ppm> [ticks]` writes one frame to a file without
+opening a window.
 `mise run app-check` lints and tests it.
 
 ## Working here
