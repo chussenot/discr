@@ -18,9 +18,9 @@
 //! $f842  addq.w #$04,d0          -- ... which adds 4 to the cell
 //! ```
 //!
-//! Fire is not read here. `$f606` / `$f81a` `bclr #7,(a0)` *consumes* the fire
-//! bit at the top of each walk handler, so [`Input::fire_edge`] arrives already
-//! consumed; what the walk handlers then do with it is not in the notes.
+//! Fire is a latch. The walk and depth handlers `bclr #7,(a0)` it when there is
+//! no disc to throw, which [`step_on`] reports as [`Event::FireUsed`] so that
+//! the controller's byte ([`crate::FireLatch`]) loses it too.
 //!
 //! # The state machine (Part 10)
 //!
@@ -3589,7 +3589,7 @@ fn smashing(player: &mut Player, who: PlayerId, step: i16, lunge_at: u32) {
 /// `tiles` is read-only here: the movement code only `tst.w`s `tile+$00` as a
 /// walkability gate. Only the disc loop writes tiles.
 ///
-/// No player event exists, so `events` is never pushed to.
+/// The one event it pushes is [`Event::FireUsed`].
 ///
 /// Part 10 made `state_index` an **output** for the four states the fixtures
 /// exercise on player 1 -- idle, the turn transient, and the two walks. The
@@ -3614,7 +3614,7 @@ pub fn step_on(
     input: Input,
     own_bank: &[Tile; TILE_CELLS],
     other_bank: &[Tile],
-    _events: &mut Vec<Event>,
+    events: &mut Vec<Event>,
 ) {
     // $10eb2 / $10ec0: `tst.b $6cab; bpl` -- a player whose end sequence has
     // finished is not dispatched again.
@@ -3640,6 +3640,23 @@ pub fn step_on(
     //   such stub per player, and it is state 17 in both.
     if stamps_facing(player.state_index) {
         player.facing = player.state_index;
+    }
+
+    // $f5ea-$f606, $f802-$f81a, $fb74-$fb90, $fe38-$fe54 and player 2's
+    // $afca-$afe6, $b1e0-$b1fc, $b556-$b572, $b7fc-$b818: a walk or depth
+    // handler with fire present, DOWN clear and no disc to throw clears the
+    // fire bit before anything reads it. The only `bclr #7` on either byte.
+    let mut input = input;
+    if input.fire_held
+        && matches!(
+            player.state_index,
+            STATE_WALK_LEFT | STATE_WALK_RIGHT | STATE_UP | STATE_DOWN
+        )
+        && !input.dir.has(DirBits::DOWN)
+        && player.discs_out == player.disc_cap
+    {
+        input.fire_held = false;
+        events.push(Event::FireUsed { player: who });
     }
 
     // ST $f108: `tst.b $6cae; bne $f5d0` -- state 0 is the inline idle path and
@@ -3760,7 +3777,6 @@ mod tests {
     fn press(dir: DirBits) -> Input {
         Input {
             dir,
-            fire_edge: false,
             fire_held: false,
         }
     }
@@ -3941,7 +3957,6 @@ mod tests {
             PlayerId::One,
             Input {
                 dir: DirBits::LEFT,
-                fire_edge: true,
                 fire_held: true,
             },
             &FLOOR,
@@ -3991,7 +4006,6 @@ mod tests {
         let mut p = before;
         let fire = Input {
             dir: DirBits::NONE,
-            fire_edge: false,
             fire_held: true,
         };
         run(&mut p, fire, &FLOOR);
@@ -4021,7 +4035,6 @@ mod tests {
             };
             let fire = Input {
                 dir: DirBits::NONE,
-                fire_edge: false,
                 fire_held: true,
             };
             run(&mut p, fire, &FLOOR);
@@ -4040,7 +4053,6 @@ mod tests {
         };
         let fire = Input {
             dir: DirBits::NONE,
-            fire_edge: false,
             fire_held: true,
         };
         run(&mut p, fire, &FLOOR);

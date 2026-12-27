@@ -38,6 +38,7 @@ RUNS = [  # fixture, script, seed, frames
     ("input_latch_disc", "input_latch_disc", "two", 50),
     ("input_latch_ports", "input_latch_ports", "two", 42),
     ("input_latch_swapped", "input_latch_ports", "two-swapped", 42),
+    ("input_latch_busy", "input_latch_busy", "two", 190),
 ]
 # INSTRUCT.TXT's two key maps (without P, checked apart), arrows and space.
 KEYS = {
@@ -72,15 +73,19 @@ def oracle(args, seed, script, frames, tmp, extra=()):
 def record(args, seed, script, frames, tmp):
     probes = tmp / "probes.ndjson"
     rows = oracle(args, seed, script, frames, tmp, (
-        "--probe", "0x96c2", "0x6c58", "0x6c5a",
+        "--probe", "0x96c2", "0x6c58", "0x6c98",
         "--probe", "0x96c6", "0x6c58", "0x6c5a", "--probe-out", probes))
     passes = collections.defaultdict(lambda: ([], []))
     for line in probes.open():
         e = json.loads(line)
-        pair = list(bytes.fromhex(e["mem"]))
+        mem = bytes.fromhex(e["mem"])
+        pair = list(mem[:2])
+        if e["pc"] == 0x96C2:
+            swapped = mem[0x6C97 - 0x6C58]
         # What happens after sample f is counted in row f + 1.
         passes[e["frame"] + 1][e["pc"] == 0x96C6].append(pair)
     for row in rows:
+        row["swap_6c97"] = swapped
         row["pass_in"], row["pass_out"] = passes.get(row["frame"], ([], []))
     return rows
 
@@ -115,6 +120,22 @@ def check_latch(runs):
     disc = runs["input_latch_disc"]
     assert any(a != b for _, b, a, _ in passes(disc, 1))
     assert all(a == b for _, b, a, _ in passes(disc, 0))
+
+
+def check_two_passes(runs):
+    """A fire used up in a frame's first pass is absent in its second."""
+    seen = [row for row in runs["input_latch_busy"]
+            if len(row["pass_in"]) == 2
+            and any(a & 0x80 and not b & 0x80
+                    for a, b in zip(row["pass_in"][0], row["pass_out"][0]))]
+    assert seen
+    for row in seen:
+        assert row["pass_in"][1] == row["pass_out"][0], row["frame"]
+    # A report that landed during a dispatch would leave it open which byte a
+    # player read, so this recording has none.
+    for row in runs["input_latch_busy"]:
+        for found, left in zip(row["pass_in"], row["pass_out"]):
+            assert all(b in (a, a & 0x7F) for a, b in zip(found, left)), row["frame"]
 
 
 def check_ports(runs):
@@ -191,6 +212,7 @@ def main():
             print(f"{out.name}: {len(runs[name])} rows, {out.stat().st_size} bytes")
         check_latch(runs)
         check_ports(runs)
+        check_two_passes(runs)
         check_keys(args, args.seed, tmp)
         print("all checks passed")
 

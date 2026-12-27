@@ -100,7 +100,7 @@ impl PlayerId {
 ///
 /// ST `$6c58` `joystick_decoded` (byte), ORed: `$01` up, `$02` down, `$04`
 /// left, `$08` right, `$80` fire. The fire bit is deliberately NOT part of this
-/// type -- see [`Input::fire_edge`].
+/// type -- see [`Input::fire_held`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DirBits(pub u8);
@@ -132,21 +132,17 @@ impl DirBits {
 
 /// One frame of input for one player.
 ///
-/// ST `$6c58`: fire is bit `$80`, and it is *consumed*: `bclr #7,(a0)` at
-/// `$f606` / `$f81a` / `$fb90` clears it on use. So fire is an EDGE, not a
-/// level, and the caller is responsible for presenting it as one.
+/// The byte as the dispatcher reads it, ST `$6c58` (`$6c59` for the other
+/// port). Fire is bit `$80`, a latch: see [`Input::fire_held`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Input {
     /// ST `$6c58` bits `$01`/`$02`/`$04`/`$08`.
     pub dir: DirBits,
-    /// ST `$6c58` bit `$80`, as a one-frame edge (cleared by `bclr #7`).
-    pub fire_edge: bool,
-    /// The same bit as a **level**, which some handlers want instead: `$c1b4
-    /// btst #$7,(a0)` in state 18 commits to a throw only while fire is still
-    /// held. The two differ because `$f606`/`$f81a` consume the bit inside the
-    /// walk handlers, so an edge is what those see and a level is what a state
-    /// reading the byte directly sees.
+    /// ST `$6c58` bit `$80`, as the byte holds it: not the button. A walk or
+    /// depth handler with no disc to throw clears it
+    /// ([`crate::Event::FireUsed`]) until the controller next reports, see
+    /// [`crate::FireLatch`].
     pub fire_held: bool,
 }
 
@@ -556,6 +552,14 @@ pub enum Event {
     /// ST `$10f16` / `$c76c`: state 31.
     PlayerFell {
         /// Who is falling.
+        player: PlayerId,
+    },
+    /// A walk or depth handler cleared a player's fire bit, having no disc to
+    /// throw. ST `bclr #7,(a0)`: `$f606`, `$f81a`, `$fb90`, `$fe54` (player 1),
+    /// `$afe6`, `$b1fc`, `$b572`, `$b818` (player 2). Whoever keeps that
+    /// controller's byte clears it too ([`crate::FireLatch::used`]).
+    FireUsed {
+        /// Whose controller.
         player: PlayerId,
     },
     /// A shield turned a disc back: the block.

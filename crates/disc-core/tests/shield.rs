@@ -117,10 +117,9 @@ fn disc(c: &[i64]) -> DiscSlot {
     }
 }
 
-fn input(byte: u8, previous: u8) -> Input {
+fn input(byte: u8) -> Input {
     Input {
         dir: DirBits(byte & 0x0f),
-        fire_edge: byte & 0x80 != 0 && previous & 0x80 == 0,
         fire_held: byte & 0x80 != 0,
     }
 }
@@ -164,14 +163,9 @@ fn replay(rows: &[Row]) {
         first.b.as_deref().expect("banks"),
     );
 
-    let (mut one, mut two) = (0, 0);
     for row in &rows[1..] {
         let passes: Vec<[Input; 2]> = (0..row.u)
-            .map(|k| {
-                let both = [input(row.j[k], one), input(row.k[k], two)];
-                (one, two) = (row.j[k], row.k[k]);
-                both
-            })
+            .map(|k| [input(row.j[k]), input(row.k[k])])
             .collect();
         st.tick_frame(&passes, row.o);
 
@@ -253,12 +247,12 @@ fn replay_player_one(text: &str) -> usize {
     let stance = |state: i64| (7..=10).contains(&state);
     let mut floors = GameState::default();
     let mut carry: Option<Player> = None;
-    let (mut one, mut two, mut compared) = (0, 0, 0);
+    let mut compared = 0;
     for pair in rows.windows(2) {
         let (prev, row) = (&pair[0], &pair[1]);
         // A file holds several recordings, each from frame 0.
         if row.f == 0 {
-            (carry, one, two) = (None, 0, 0);
+            carry = None;
             continue;
         }
         if let Some(g) = &prev.g {
@@ -286,11 +280,7 @@ fn replay_player_one(text: &str) -> usize {
             st.discs[d[0] as usize] = disc(&d2);
         }
         let passes: Vec<[Input; 2]> = (0..row.u)
-            .map(|k| {
-                let both = [input(row.j[k], one), input(row.a[k], two)];
-                (one, two) = (row.j[k], row.a[k]);
-                both
-            })
+            .map(|k| [input(row.j[k]), input(row.a[k])])
             .collect();
         st.tick_frame(&passes, row.o);
 

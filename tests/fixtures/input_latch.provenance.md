@@ -6,7 +6,7 @@ latch and which joystick port drives which player.
     make -C oracle
     python3 scripts/input_latch.py --seed seeds/match_challenge.seed
 
-The command rewrites the five `.ndjson` files from the four `.script` files
+The command rewrites the six `.ndjson` files from the five `.script` files
 here, byte for byte on a second run, and asserts every statement below.
 
 * **Seed**: `seeds/match_challenge.seed`, sha256
@@ -25,6 +25,11 @@ here, byte for byte on a second run, and asserts every statement below.
 Player one has `disc_cap` 0 and `discs_out` 0 in the seed, so it never has a
 disc to throw.
 
+* **Re-recorded** for task group 2 with the oracle that emits `pass_joy2`
+  (`$6c59` per pass), from the same seed. The first recording lacked the column,
+  so a replay drove player two from `$6da1` and left the recording on frame 30
+  (bead discr-1e1.4.2.9). The frame-19 `discs[1].vel_x` divergence of bead
+  discr-1e1.4.2.7 no longer showed with either recording when group 2 started.
 * **Columns**: the oracle's trace row plus `pass_in` and `pass_out`, one
   `[$6c58, $6c59]` pair per pass, taken with `--probe` before (`$96c2`) and
   after (`$96c6`) the player dispatcher `$10eac`. The trace's `pass_joy` is
@@ -38,10 +43,17 @@ disc to throw.
 | `input_latch_disc` | `disc` | `two` | 50 | same press: used on player one (no disc), kept on player two (has a disc, throws) |
 | `input_latch_ports` | `ports` | `two` | 42 | port 1 moves player one, port 0 player two |
 | `input_latch_swapped` | `ports` | `two-swapped` | 42 | the same script, sides exchanged |
+| `input_latch_busy` | `busy` | `two` | 190 | frames with two passes: fire used by the first is absent in the second |
 
 A report scripted for frame `f` reaches the game half a frame into the next
 run, after that frame's pass, so the first row whose passes see it is `f + 2`
-(oracle IKBD delay, see `oracle/README.md`). No row here has two passes.
+(oracle IKBD delay, see `oracle/README.md`). Only `input_latch_busy` has rows with two
+passes. A report can also land during a dispatch; the busy script (random
+reports, one of many tried) was chosen so that none does.
+
+`swap_6c97` is `$6c97` at the last pass, for replay. `tracecheck --latch`
+feeds these recordings' `pass_in` reports into a latch and leaves the clearing
+of fire to disc-core (`crates/disc-tools/tests/two_player.rs`).
 
 ## Checks that leave no fixture
 

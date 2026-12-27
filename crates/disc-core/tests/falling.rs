@@ -64,7 +64,6 @@ fn a_fall_cannot_be_steered_and_counts_once() {
     }
     let push = Input {
         dir: DirBits::LEFT,
-        fire_edge: true,
         fire_held: true,
     };
     let events = st.tick([Input::default(); 2]);

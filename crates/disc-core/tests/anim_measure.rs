@@ -151,36 +151,18 @@ where
 }
 
 impl Frame {
-    fn passes(&self, prev_joy: u8, prev_ai: u8) -> Vec<[Input; 2]> {
-        let n = usize::from(self.updates);
-        let mut out = Vec::with_capacity(n);
-        let (mut pj, mut pa) = (prev_joy, prev_ai);
-        for k in 0..n {
-            let j = self.pass_joy.get(k).copied().unwrap_or(self.joy_6c58);
-            let a = self.pass_ai.get(k).copied().unwrap_or(self.ai_6da1);
-            out.push([
-                Input {
-                    dir: DirBits(j & 0x0f),
-                    fire_edge: j & 0x80 != 0 && pj & 0x80 == 0,
-                    fire_held: j & 0x80 != 0,
-                },
-                Input {
-                    dir: DirBits(a & 0x0f),
-                    fire_edge: a & 0x80 != 0 && pa & 0x80 == 0,
-                    fire_held: a & 0x80 != 0,
-                },
-            ]);
-            pj = j;
-            pa = a;
-        }
-        out
-    }
-
-    fn last_bytes(&self, prev_joy: u8, prev_ai: u8) -> (u8, u8) {
-        (
-            self.pass_joy.last().copied().unwrap_or(prev_joy),
-            self.pass_ai.last().copied().unwrap_or(prev_ai),
-        )
+    fn passes(&self) -> Vec<[Input; 2]> {
+        let stick = |byte: u8| Input {
+            dir: DirBits(byte & 0x0f),
+            fire_held: byte & 0x80 != 0,
+        };
+        (0..usize::from(self.updates))
+            .map(|k| {
+                let j = self.pass_joy.get(k).copied().unwrap_or(self.joy_6c58);
+                let a = self.pass_ai.get(k).copied().unwrap_or(self.ai_6da1);
+                [stick(j), stick(a)]
+            })
+            .collect()
     }
 
     /// Identical to `disc-tools`' `Frame::seed`, field for field.
@@ -416,8 +398,6 @@ fn measure(path: &str) -> Result_ {
             p.anim_hold = run as u16;
         }
     }
-    let mut prev_joy = first.joy_6c58;
-    let mut prev_ai = first.ai_6da1;
     let mut prev = first;
 
     let mut first_divergence = None;
@@ -425,7 +405,7 @@ fn measure(path: &str) -> Result_ {
 
     for expected in rest {
         feed_disc_inputs(&mut state, &prev.seed());
-        let passes = expected.passes(prev_joy, prev_ai);
+        let passes = expected.passes();
         state.tick_frame(&passes, usize::from(expected.outer));
         ticks_run += 1;
 
@@ -447,7 +427,6 @@ fn measure(path: &str) -> Result_ {
             break;
         }
 
-        (prev_joy, prev_ai) = expected.last_bytes(prev_joy, prev_ai);
         prev = expected;
     }
 
@@ -516,13 +495,9 @@ fn player_one_holds_its_walk_cell_beside_the_edge() {
         .iter()
         .take_while(|f| f.player[0].anim == first.player[0].anim)
         .count() as u16;
-    let (mut prev_joy, mut prev_ai) = (first.joy_6c58, first.ai_6da1);
 
     for expected in &frames[1..] {
-        state.tick_frame(
-            &expected.passes(prev_joy, prev_ai),
-            usize::from(expected.outer),
-        );
+        state.tick_frame(&expected.passes(), usize::from(expected.outer));
         let (want, got) = (&expected.player[0], &state.players[0]);
         assert_eq!(
             (got.anim_cursor, got.hit_box, got.world_x, got.state_index),
@@ -536,7 +511,6 @@ fn player_one_holds_its_walk_cell_beside_the_edge() {
         state.discs = truth.discs;
         state.tiles = truth.tiles;
         state.tiles_far = truth.tiles_far;
-        (prev_joy, prev_ai) = expected.last_bytes(prev_joy, prev_ai);
     }
     assert_eq!(frames.len(), 169);
 }
@@ -556,13 +530,9 @@ fn replay_player_one(name: &str, end: usize) -> (Vec<Frame>, GameState) {
         .iter()
         .take_while(|f| f.player[0].anim == first.player[0].anim)
         .count() as u16;
-    let (mut prev_joy, mut prev_ai) = (first.joy_6c58, first.ai_6da1);
 
     for expected in &frames[1..end] {
-        state.tick_frame(
-            &expected.passes(prev_joy, prev_ai),
-            usize::from(expected.outer),
-        );
+        state.tick_frame(&expected.passes(), usize::from(expected.outer));
         let (w, g) = (&expected.player[0], &state.players[0]);
         assert_eq!(
             (
@@ -587,7 +557,6 @@ fn replay_player_one(name: &str, end: usize) -> (Vec<Frame>, GameState) {
         state.discs = truth.discs;
         state.tiles = truth.tiles;
         state.tiles_far = truth.tiles_far;
-        (prev_joy, prev_ai) = expected.last_bytes(prev_joy, prev_ai);
     }
     (frames, state)
 }
@@ -612,11 +581,8 @@ fn player_one_stops_at_the_depth_limits() {
     ] {
         let (frames, mut state) = replay_player_one(name, rows - 1);
         assert_eq!(frames.len(), rows, "{name}");
-        let (prev, last) = (&frames[rows - 2], &frames[rows - 1]);
-        state.tick_frame(
-            &last.passes(prev.joy_6c58, prev.ai_6da1),
-            usize::from(last.outer),
-        );
+        let last = &frames[rows - 1];
+        state.tick_frame(&last.passes(), usize::from(last.outer));
         let (w, g) = (&last.player[0], &state.players[0]);
         assert_eq!(w.state, state_there, "{name}: the recording's own state");
         assert_eq!((g.world_x, g.world_y), (w.x, w.y), "{name}");

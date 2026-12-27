@@ -1508,7 +1508,6 @@ mod tests {
         let mut events = Vec::new();
         let input = Input {
             dir: DirBits::RIGHT,
-            fire_edge: false,
             fire_held: false,
         };
 
@@ -1548,7 +1547,6 @@ mod tests {
         let mut events = Vec::new();
         let input = Input {
             dir: DirBits::RIGHT,
-            fire_edge: false,
             fire_held: false,
         };
 
@@ -1587,7 +1585,6 @@ mod tests {
                 &thrower,
                 Input {
                     dir: DirBits::LEFT,
-                    fire_edge: false,
                     fire_held: false,
                 },
                 0,
@@ -1612,7 +1609,6 @@ mod tests {
             &thrower,
             Input {
                 dir: DirBits::UP,
-                fire_edge: false,
                 fire_held: false,
             },
             0,

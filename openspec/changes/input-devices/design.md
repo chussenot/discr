@@ -64,6 +64,27 @@ Measured on the oracle only, with poked two-player states; see
 - A report that arrives after a frame's pass is first used by the next pass. No frame of
   the new fixtures has two passes; that case is still for group 2 to check.
 
+## Findings (group 2)
+
+* `player::step_on` clears fire and pushes `Event::FireUsed`; `FireLatch` keeps the
+  byte between controller and simulation. `tracecheck --latch` replays the latch
+  recordings from the reports, and all six match, the latch byte included.
+* Two passes in one frame (`input_latch_busy`): fire used up by the first pass is
+  absent in the second.
+* A report can land while the dispatcher runs, mostly on a second pass. The bytes
+  before and after a dispatch then do not say which one a player read, so
+  `input_latch_busy` was chosen to have none. The other traces feed the byte as
+  it stood after the dispatch and can be wrong on such a pass.
+* A two-player replay has to roll bonuses itself (no AI draws from `$6c5d`):
+  `input_latch_walk` frame 57 places one.
+* The swapped recordings carry `swap_6c97`; the oracle's own trace has no such
+  column.
+* `FireLatch::report` writes the byte even if the controller's state is what it
+  was, which is how a release and a new press between two ticks re-arm fire in
+  `disc-app`.
+* Not measured: a frame with two passes in which a report arrives between them,
+  `discs_out > disc_cap` (code-read: no clearing).
+
 ## Risks / Trade-offs
 
 - The latch changes behaviour of existing states in the app; fixtures must still pass.

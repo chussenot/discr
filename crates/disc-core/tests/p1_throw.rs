@@ -13,7 +13,6 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 struct Row {
     frame: u32,
-    joy_6c58: u8,
     updates: usize,
     outer: usize,
     #[serde(default)]
@@ -116,10 +115,9 @@ impl Disc {
     }
 }
 
-fn input(byte: u8, previous: u8) -> Input {
+fn input(byte: u8) -> Input {
     Input {
         dir: DirBits(byte & 0x0f),
-        fire_edge: byte & 0x80 != 0 && previous & 0x80 == 0,
         fire_held: byte & 0x80 != 0,
     }
 }
@@ -150,7 +148,6 @@ fn player_one_throws_as_the_original_does() {
         *slot = d.slot();
     }
 
-    let (mut joy, mut ai) = (rows[0].joy_6c58, 0);
     let mut releases = Vec::new();
     for pair in rows.windows(2) {
         let (prev, row) = (&pair[0], &pair[1]);
@@ -167,12 +164,7 @@ fn player_one_throws_as_the_original_does() {
             }
         }
         let passes: Vec<[Input; 2]> = (0..row.updates)
-            .map(|k| {
-                let (one, two) = (row.pass_joy[k], row.pass_ai[k]);
-                let both = [input(one, joy), input(two, ai)];
-                (joy, ai) = (one, two);
-                both
-            })
+            .map(|k| [input(row.pass_joy[k]), input(row.pass_ai[k])])
             .collect();
         st.tick_frame(&passes, row.outer);
 

@@ -11,7 +11,7 @@
 //!
 //! # What is taken from the recording, once, to start
 //!
-//! The first row's `rng_6c5d`, `$6da1` (for the fire edge), latch (`latch_id`,
+//! The first row's `rng_6c5d`, `$6da1`, latch (`latch_id`,
 //! `latch_prio`), `opp_6c60` and `$6d2b` (`end_flags`). The latched plan
 //! (`$6dac`, its cursor and the watched disc) has no trace column: a trace that
 //! starts in a manoeuvre needs it in a file beside it, `<trace>.ai.json`, whose
@@ -238,10 +238,9 @@ mod tests {
         Computed::load(Path::new(PATH), text)
             .expect("mode loads")
             .seed(&mut state);
-        let mut bytes = (frames[0].joy_6c58, frames[0].ai_6da1);
         for w in frames.windows(2) {
             feed_disc_inputs(&mut state, &w[0].seed());
-            drive(&mut state, &w[1], false, &mut bytes).expect("pacing");
+            drive(&mut state, &w[1], false).expect("pacing");
         }
         state
     }

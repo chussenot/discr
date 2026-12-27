@@ -11,7 +11,6 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 pub struct Row {
     pub frame: u32,
-    joy_6c58: u8,
     updates: usize,
     outer: usize,
     #[serde(default)]
@@ -114,10 +113,9 @@ impl Disc {
     }
 }
 
-fn input(byte: u8, previous: u8) -> Input {
+fn input(byte: u8) -> Input {
     Input {
         dir: DirBits(byte & 0x0f),
-        fire_edge: byte & 0x80 != 0 && previous & 0x80 == 0,
         fire_held: byte & 0x80 != 0,
     }
 }
@@ -136,15 +134,13 @@ pub fn replay(text: &str, mut seen: impl FnMut(&Row, &Row)) -> usize {
         .map(|l| serde_json::from_str(l).expect("row"))
         .collect();
     let mut st = GameState::default();
-    let (mut joy, mut ai) = (0, 0);
     for (n, row) in rows.iter().enumerate() {
         let prev = n.checked_sub(1).map(|p| &rows[p]);
         let Some(prev) = prev.filter(|p| p.frame + 1 == row.frame) else {
             st = start(&rows[n..]);
-            (joy, ai) = (row.joy_6c58, 0);
             continue;
         };
-        step(&mut st, prev, row, &mut joy, &mut ai);
+        step(&mut st, prev, row);
         seen(prev, row);
     }
     rows.len()
@@ -166,7 +162,7 @@ fn start(rows: &[Row]) -> GameState {
     st
 }
 
-fn step(st: &mut GameState, prev: &Row, row: &Row, joy: &mut u8, ai: &mut u8) {
+fn step(st: &mut GameState, prev: &Row, row: &Row) {
     tiles(&mut st.tiles, &prev.grid);
     tiles(&mut st.tiles_far, &prev.banks);
     st.players[1] = prev.player[1].player();
@@ -176,12 +172,7 @@ fn step(st: &mut GameState, prev: &Row, row: &Row, joy: &mut u8, ai: &mut u8) {
         }
     }
     let passes: Vec<[Input; 2]> = (0..row.updates)
-        .map(|k| {
-            let (one, two) = (row.pass_joy[k], row.pass_ai[k]);
-            let both = [input(one, *joy), input(two, *ai)];
-            (*joy, *ai) = (one, two);
-            both
-        })
+        .map(|k| [input(row.pass_joy[k]), input(row.pass_ai[k])])
         .collect();
     st.tick_frame(&passes, row.outer);
 

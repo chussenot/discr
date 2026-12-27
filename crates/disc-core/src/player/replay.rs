@@ -81,10 +81,9 @@ fn disc(c: &[i64]) -> DiscSlot {
     }
 }
 
-fn input(byte: u8, previous: u8) -> Input {
+fn input(byte: u8) -> Input {
     Input {
         dir: DirBits(byte & 0x0f),
-        fire_edge: byte & 0x80 != 0 && previous & 0x80 == 0,
         fire_held: byte & 0x80 != 0,
     }
 }
@@ -140,7 +139,6 @@ fn replay(text: &str) -> Result<Seen, String> {
         .count() as u16;
 
     let mut tiles = GameState::default();
-    let (mut joy, mut ai) = (0, rows[1].a[0]);
     for pair in rows.windows(2) {
         let (prev, row) = (&pair[0], &pair[1]);
         let fill = |bank: &mut [Tile], cells: &[(u16, i16)]| {
@@ -172,12 +170,7 @@ fn replay(text: &str) -> Result<Seen, String> {
         }
 
         let passes: Vec<[Input; 2]> = (0..usize::from(row.u))
-            .map(|k| {
-                let one = input(row.j[k], joy);
-                let two = input(row.a[k], ai);
-                (joy, ai) = (row.j[k], row.a[k]);
-                [one, two]
-            })
+            .map(|k| [input(row.j[k]), input(row.a[k])])
             .collect();
         let events = st.tick_frame(&passes, row.o);
         p2 = st.players[1];

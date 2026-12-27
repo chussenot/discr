@@ -46,7 +46,7 @@ use std::mem;
 
 use disc_core::career::{GameType, Step};
 use disc_core::player::STATE_WON;
-use disc_core::{DirBits, GameState, Input, MatchConfig, PlayerId};
+use disc_core::{DirBits, Event, FireLatch, GameState, Input, MatchConfig, PlayerId};
 use macroquad::prelude::*;
 
 use audio::{Cue, Sfx};
@@ -90,25 +90,22 @@ impl Clock {
     }
 }
 
-/// Keyboard state for player 1, latched between ticks.
+/// Keyboard state for player 1, between render frames and ticks.
 ///
-/// Fire is an EDGE, mirroring the ST's `bclr #7,(a0)` at `$f606`/`$f81a`/
-/// `$fb90`: it is true for exactly one tick per physical key press. The latch
-/// is what makes that survive a render frame rate that differs from 50 Hz --
-/// a press during a render frame that runs no tick is remembered, and a render
-/// frame that runs three ticks spends the edge on the first of them only.
+/// What the game reads is a [`FireLatch`], as on the ST: the keys report when
+/// they change, a walk with no disc to throw uses fire up, and any change with
+/// the key still down brings it back. A press that is over before a tick runs
+/// still reaches one tick.
 #[derive(Default)]
 struct Pad {
-    /// Direction bits as of the last poll; a level, not an edge.
+    /// Direction bits as of the last poll.
     dir: DirBits,
     /// A key-down seen since the last tick consumed one.
     fire_pending: bool,
-    /// Fire as of the last poll: a **level**, not an edge.
-    ///
-    /// The ST reads the bit both ways. The walk handlers consume it with `bclr`
-    /// and so see an edge; `$c1b4 btst #$7,(a0)` in player 2's intercept wants
-    /// it still held, so it sees a level. `Input` carries both.
+    /// Fire as of the last poll.
     fire_held: bool,
+    /// The byte the simulation reads.
+    latch: FireLatch,
 }
 
 impl Pad {
@@ -137,17 +134,23 @@ impl Pad {
         self.fire_held = is_key_down(KeyCode::Space);
     }
 
-    /// Consumes one tick's worth of input, clearing the fire edge.
+    /// One tick's input.
     ///
     /// Reads only fields [`Pad::poll`] set, so it stays callable outside the
     /// macroquad runtime -- which is what the tests below need.
     fn take(&mut self) -> Input {
-        let held = self.fire_held;
-        Input {
+        let pressed = mem::take(&mut self.fire_pending);
+        let device = Input {
             dir: self.dir,
-            fire_edge: mem::take(&mut self.fire_pending),
-            fire_held: held,
+            fire_held: self.fire_held || pressed,
+        };
+        // A new press is a report even if the last tick saw the key down too.
+        if pressed {
+            self.latch.report(device);
+        } else {
+            self.latch.poll(device);
         }
+        self.latch.byte()
     }
 }
 
@@ -258,6 +261,11 @@ impl MatchState {
                 let p1 = self.pad.take();
                 // The simulation decides for player 2 itself.
                 let events = self.cur.tick([p1, Input::default()]);
+                if events.contains(&Event::FireUsed {
+                    player: PlayerId::One,
+                }) {
+                    self.pad.latch.used();
+                }
                 self.wall_hits
                     .observe(&self.prev.tiles_far, &self.cur.tiles_far, 1);
                 let cues = events.iter().filter_map(audio::event_cue);
@@ -675,7 +683,6 @@ mod tests {
             } else {
                 DirBits::LEFT
             },
-            fire_edge: n.is_multiple_of(7),
             fire_held: n.is_multiple_of(7),
         };
 
@@ -704,24 +711,50 @@ mod tests {
         assert_eq!(headless, through);
     }
 
-    /// Fire mirrors `bclr #7`: one edge per press, however long it is held and
-    /// however the render frames line up against the ticks.
+    /// The latch of `$6c58` (`input-devices`): a level until a walk uses it,
+    /// back on any change, and a tap is not lost between ticks.
     #[test]
-    fn fire_is_an_edge_not_a_level() {
-        // Held down across many polls -- `is_key_pressed` only latches once.
+    fn fire_is_a_latch_until_a_walk_uses_it() {
         let mut pad = Pad {
+            fire_held: true,
             fire_pending: true,
             ..Default::default()
         };
-        assert!(pad.take().fire_edge, "the press frame fires");
-        assert!(!pad.take().fire_edge, "holding must not fire again");
-        assert!(!pad.take().fire_edge);
-
-        // A press landing on a render frame that runs three catch-up ticks is
-        // spent on the first of them only.
+        assert!(pad.take().fire_held);
+        assert!(pad.take().fire_held, "held stays held until used");
+        pad.latch.used();
+        assert!(!pad.take().fire_held, "no change, no report");
+        pad.dir = DirBits::LEFT;
+        assert!(pad.take().fire_held, "any change brings it back");
+        pad.latch.used();
         pad.fire_pending = true;
-        let edges = [pad.take(), pad.take(), pad.take()];
-        assert_eq!(edges.iter().filter(|i| i.fire_edge).count(), 1);
+        assert!(pad.take().fire_held, "and so does a new press");
+
+        // Pressed and released before the tick: one tick sees it.
+        pad.fire_held = false;
+        pad.fire_pending = true;
+        assert!(pad.take().fire_held);
+        assert!(!pad.take().fire_held);
+    }
+
+    /// `$f606`: walking with no disc to throw uses the fire up.
+    #[test]
+    fn walking_with_no_disc_uses_the_pads_fire() {
+        let mut ms = game(GameType::Training);
+        for _ in 0..100 {
+            ms.step_tick();
+        }
+        ms.cur.players[0].disc_cap = 0;
+        ms.cur.players[0].discs_out = 0;
+        ms.pad.dir = DirBits::RIGHT;
+        for _ in 0..8 {
+            ms.step_tick();
+        }
+        assert_eq!(ms.cur.players[0].state_index, 2, "walking right");
+        ms.pad.fire_held = true;
+        ms.pad.fire_pending = true;
+        ms.step_tick();
+        assert!(!ms.pad.latch.byte().fire_held);
     }
 
     #[test]

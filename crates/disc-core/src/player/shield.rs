@@ -340,7 +340,6 @@ mod tests {
     fn byte(value: u8) -> Input {
         Input {
             dir: DirBits(value & 0x0f),
-            fire_edge: false,
             fire_held: value & 0x80 != 0,
         }
     }

@@ -12,8 +12,8 @@ Implements: input / "Fire is used up by walking"; input / "Fire re-arms on any c
 Depends on: 1
 Validation: `mise run core-check`; `mise run app-check`
 
-- [ ] 2.1 Report consumption from the handlers; add the latch; compare the 1.1 fixtures with fire not pre-cleared in the input
-- [ ] 2.2 Use it in `disc-app`; drop `fire_edge`; all floors unchanged
+- [x] 2.1 Report consumption from the handlers; add the latch; compare the 1.1 fixtures with fire not pre-cleared in the input
+- [x] 2.2 Use it in `disc-app`; drop `fire_edge`; all floors unchanged
 
 ## 3. Two keyboard players
 

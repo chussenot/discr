@@ -71,7 +71,6 @@ fn the_generator_starts_from_the_low_byte_of_the_frame_counter() {
 fn the_computer_takes_no_player_2_input_from_outside() {
     let pushed = Input {
         dir: DirBits::LEFT,
-        fire_edge: true,
         fire_held: true,
     };
     let (mut a, mut b) = (start(7), start(7));

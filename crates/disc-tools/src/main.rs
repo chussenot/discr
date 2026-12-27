@@ -45,14 +45,13 @@
 //!
 //! # Input decoding (ST `$6c58`)
 //!
-//! Direction bits are levels -- `$01` up, `$02` down, `$04` left, `$08` right.
-//! Fire (`$80`) is **edge**-consumed: `bclr #7,(a0)` at `$f606` / `$f81a` /
-//! `$fb90` clears it on use, so `fire_edge` is true only on the frame the bit
-//! goes 0 -> 1, never while it is held.
+//! Direction bits are `$01` up, `$02` down, `$04` left, `$08` right, fire
+//! `$80`, and a pass is fed the recorded byte as the original's dispatcher left
+//! it: a fire that a walk used up (`bclr #7`) is already gone. `--latch` leaves
+//! that to the simulation.
 //!
-//! Player 2 is waived (`discr-b6x`): `disc-core` takes both players' input from its
-//! caller and the trace carries no `$6c59`, so p2 is driven with no input and
-//! a p2-only divergence is expected rather than a bug.
+//! Player 2 in a two-player trace is the other joystick (`pass_joy2`); against
+//! the computer it is `$6da1`, or `--computed-opponent`.
 
 mod computed;
 
@@ -62,7 +61,10 @@ use std::process::ExitCode;
 
 use clap::Parser;
 use disc_core::bonus::{self, Bonus, Held};
-use disc_core::{DISC_SLOTS, DirBits, DiscSlot, GameState, Input, Mode, Player, TILE_CELLS, Tile};
+use disc_core::{
+    DISC_SLOTS, DirBits, DiscSlot, Event, FireLatch, GameState, Input, Mode, Player, TILE_CELLS,
+    Tile,
+};
 use serde::Deserialize;
 
 /// `docs/state-schema.md`, "Compared fields": 39 rows marked `compared`.
@@ -198,6 +200,12 @@ struct Cli {
     /// `latch_id`, and `<trace>.ai.json` when the trace starts in a manoeuvre.
     #[arg(long)]
     computed_opponent: bool,
+    /// Feed the two controller bytes as reports into a latch and leave the
+    /// clearing of fire to the simulation, instead of taking the recorded
+    /// byte with fire already cleared. Needs `pass_in` and `pass_out`, and a
+    /// two-player trace.
+    #[arg(long, conflicts_with_all = ["computed_opponent", "own_pacing"])]
+    latch: bool,
     /// Stop after this many ticks instead of running the whole trace.
     #[arg(long, value_name = "N")]
     frames: Option<usize>,
@@ -272,6 +280,16 @@ struct Frame {
     /// player 2's byte is the second joystick, not `$6da1`.
     #[serde(default)]
     pass_joy2: Vec<u8>,
+    /// ST `$6c97`: nonzero in a two-player match whose ports are exchanged,
+    /// player 1 then reading `$6c59` (`$10ed4`).
+    #[serde(default)]
+    swap_6c97: u8,
+    /// `[$6c58, $6c59]` before and after each pass's player dispatcher: only
+    /// the `input_latch_*` recordings carry them. See `--latch`.
+    #[serde(default)]
+    pass_in: Vec<[u8; 2]>,
+    #[serde(default)]
+    pass_out: Vec<[u8; 2]>,
     #[serde(default)]
     joy_6c59: u8,
     #[serde(default = "one_player")]
@@ -497,57 +515,43 @@ impl Frame {
     /// The inputs for each of this frame's update passes, in order.
     ///
     /// A frame holds `n` passes and **each has its own pair of joystick
-    /// bytes**, because `$d2cc` rewrites `$6da1` inside the repeat loop. The
-    /// fire edge is computed across the flattened pass sequence, not per frame,
-    /// since that is the sequence the ST saw.
+    /// bytes**, because `$d2cc` rewrites `$6da1` inside the repeat loop.
     ///
     /// A trace recorded before Part 11g has no per-pass columns; it falls back to
     /// one pass carrying the frame's own bytes, which is what those traces did.
-    fn passes(&self, n: usize, prev_joy: u8, prev_ai: u8) -> Vec<[Input; 2]> {
+    fn passes(&self, n: usize) -> Vec<[Input; 2]> {
         // The bytes come from the arrays where they exist and from the frame's
         // own sample where they do not. How many passes there are is `n`, the
         // caller's: an empty array alone cannot say "zero passes".
-        let mut out = Vec::with_capacity(n);
-        let (mut pj, mut pa) = (prev_joy, prev_ai);
-        for k in 0..n {
-            let j = self.pass_joy.get(k).copied().unwrap_or(self.joy_6c58);
-            let a = self.p2_byte(k);
-            out.push([
-                Input {
-                    dir: DirBits(j & JOY_DIR_MASK),
-                    fire_edge: j & JOY_FIRE_BIT != 0 && pj & JOY_FIRE_BIT == 0,
-                    fire_held: j & JOY_FIRE_BIT != 0,
-                },
-                Input {
-                    dir: DirBits(a & JOY_DIR_MASK),
-                    fire_edge: a & JOY_FIRE_BIT != 0 && pa & JOY_FIRE_BIT == 0,
-                    fire_held: a & JOY_FIRE_BIT != 0,
-                },
-            ]);
-            pj = j;
-            pa = a;
-        }
-        out
+        (0..n)
+            .map(|k| [stick(self.p1_byte(k)), stick(self.p2_byte(k))])
+            .collect()
     }
 
-    /// The bytes of the last of `n` passes, which is what the next frame's
-    /// edges compare against.
-    fn last_bytes(&self, n: usize, prev_joy: u8, prev_ai: u8) -> (u8, u8) {
-        // A frame with no passes consumed nothing, so the previous bytes stand.
-        let last = |pass: &[u8], sample: u8, prev: u8| match n.checked_sub(1) {
-            Some(k) => pass.get(k).copied().unwrap_or(sample),
-            None => prev,
+    /// Which of `[$6c58, $6c59]` player 1 reads: `$10ed4` exchanges them in
+    /// a two-player match while `$6c97` is nonzero.
+    fn p1_port(&self) -> usize {
+        usize::from(self.mode_6da0 == 0 && self.swap_6c97 != 0)
+    }
+
+    /// The byte of joystick port `port` in pass `k`.
+    fn port_byte(&self, port: usize, k: usize) -> u8 {
+        let (pass, sample) = match port {
+            0 => (&self.pass_joy, self.joy_6c58),
+            _ => (&self.pass_joy2, self.joy_6c59),
         };
-        (
-            last(&self.pass_joy, self.joy_6c58, prev_joy),
-            n.checked_sub(1).map_or(prev_ai, |k| self.p2_byte(k)),
-        )
+        pass.get(k).copied().unwrap_or(sample)
+    }
+
+    /// Player 1's byte in pass `k`.
+    fn p1_byte(&self, k: usize) -> u8 {
+        self.port_byte(self.p1_port(), k)
     }
 
     /// Player 2's byte in pass `k`.
     fn p2_byte(&self, k: usize) -> u8 {
         if self.mode_6da0 == 0 {
-            return self.pass_joy2.get(k).copied().unwrap_or(self.joy_6c59);
+            return self.port_byte(1 - self.p1_port(), k);
         }
         self.pass_ai.get(k).copied().unwrap_or(self.ai_6da1)
     }
@@ -716,9 +720,10 @@ impl Frame {
         st.match_record.in_match = self.in_match.is_some_and(|m| m != 0);
         st.bonus = Bonus {
             code: self.mint_6e3a.unwrap_or(0),
-            // Player 2's byte is fed, so the opponent's draws from `$6c5d`
-            // never happen and a roll could not give the original's outcome.
-            no_placement: true,
+            // The computer's byte is fed, so its draws from `$6c5d` never
+            // happen and a roll could not give the original's outcome. Two
+            // players draw nothing, so there the roll is the simulation's.
+            no_placement: self.mode_6da0 != 0,
             ..Bonus::new_match(st.match_record.mode)
         };
         st.bonus.countdown = self.gate_6e3c.unwrap_or(st.bonus.countdown);
@@ -808,7 +813,7 @@ fn seed_from(frames: &[Frame]) -> GameState {
 
 /// Drive the frame that produces `expected`, returning what each of its passes
 /// was given. `prev` holds the last consumed `$6c58`/`$6da1` bytes, which
-/// fire edges are computed against.
+/// compares against.
 ///
 /// Recorded timing declares which frames start a loop iteration (`outer`) and
 /// lets the simulation derive the pass count, which must then match the
@@ -817,7 +822,6 @@ fn drive(
     state: &mut GameState,
     expected: &Frame,
     own_pacing: bool,
-    prev: &mut (u8, u8),
 ) -> Result<Vec<[Input; 2]>, String> {
     let n = if own_pacing {
         // A fresh or unloaded loop; never anything else on this path.
@@ -836,14 +840,94 @@ fn drive(
         }
         due
     };
-    let passes = expected.passes(n, prev.0, prev.1);
+    let passes = expected.passes(n);
     if own_pacing {
         state.tick(passes[0]);
     } else {
         state.tick_timed(expected.outer != 0, |k| passes[k]);
     }
-    *prev = expected.last_bytes(n, prev.0, prev.1);
     Ok(passes)
+}
+
+/// `--latch`: the two controllers, fed from what the dispatcher found.
+struct Latches {
+    /// Indexed by player.
+    pads: [FireLatch; 2],
+    /// Each port's byte as the last pass left it. A pass that finds another
+    /// value was preceded by a report, which wrote it.
+    left: [u8; 2],
+}
+
+impl Latches {
+    fn new(first: &Frame) -> Self {
+        let left = [first.joy_6c58, first.joy_6c59];
+        let mut pads = [FireLatch::default(); 2];
+        for (i, pad) in pads.iter_mut().enumerate() {
+            pad.report(stick(left[i ^ first.p1_port()]));
+        }
+        Self { pads, left }
+    }
+
+    /// One frame: the reports go into the latches, the simulation reads them
+    /// and says which fire it used. Returns the passes' inputs and one check
+    /// per player, the latch against the byte the ST was left with.
+    fn drive(
+        &mut self,
+        state: &mut GameState,
+        expected: &Frame,
+    ) -> Result<(Vec<[Input; 2]>, Vec<Check>), String> {
+        let n = if expected.outer == 0 {
+            0
+        } else {
+            state.passes_due()
+        };
+        if expected.mode_6da0 != 0
+            || n != usize::from(expected.updates)
+            || expected.pass_in.len() != n
+            || expected.pass_out.len() != n
+        {
+            return Err(format!(
+                "frame {}: --latch needs a two-player trace with pass_in and pass_out for each of the {n} pass(es)",
+                expected.frame
+            ));
+        }
+        let port = expected.p1_port();
+        let mut passes = Vec::with_capacity(n);
+        for (found, left) in expected.pass_in.iter().zip(&expected.pass_out) {
+            for (i, pad) in self.pads.iter_mut().enumerate() {
+                if found[i ^ port] != self.left[i ^ port] {
+                    pad.report(stick(found[i ^ port]));
+                }
+            }
+            self.left = *left;
+            passes.push([self.pads[0].byte(), self.pads[1].byte()]);
+        }
+        for event in state.tick_timed(expected.outer != 0, |k| passes[k]) {
+            if let Event::FireUsed { player } = event {
+                self.pads[player.index()].used();
+            }
+        }
+        let checks = (0..2)
+            .map(|i| {
+                let byte = self.pads[i].byte();
+                let fire = if byte.fire_held { JOY_FIRE_BIT } else { 0 };
+                Check {
+                    field: format!("latch[{i}]"),
+                    expected: self.left[i ^ port].into(),
+                    got: (byte.dir.0 | fire).into(),
+                }
+            })
+            .collect();
+        Ok((passes, checks))
+    }
+}
+
+/// A recorded joystick byte as the simulation reads it.
+fn stick(byte: u8) -> Input {
+    Input {
+        dir: DirBits(byte & JOY_DIR_MASK),
+        fire_held: byte & JOY_FIRE_BIT != 0,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1311,8 +1395,8 @@ fn report(prev: &Frame, expected: &Frame, input: Input, cs: &[Check]) -> Option<
     block(&mut s, prev, d);
     let _ = writeln!(
         s,
-        "  tick      frame {} -> {}, driven with p1 dir=${:02x} fire_edge={}",
-        prev.frame, expected.frame, input.dir.0, input.fire_edge
+        "  tick      frame {} -> {}, driven with p1 dir=${:02x} fire={}",
+        prev.frame, expected.frame, input.dir.0, input.fire_held
     );
 
     if is_player_two(&d.field) {
@@ -1443,7 +1527,7 @@ fn run(cli: &Cli) -> Result<bool, String> {
     if cli.own_pacing {
         state.loop_frames = 0;
     }
-    let mut bytes = (first.joy_6c58, first.ai_6da1);
+    let mut latches = cli.latch.then(|| Latches::new(first));
     let mut prev = first;
 
     for (tick, expected) in rest[..ticks].iter().enumerate() {
@@ -1467,7 +1551,10 @@ fn run(cli: &Cli) -> Result<bool, String> {
         // input; the first pass's is the one a reader wants.
         feed_keys(&mut state, prev, expected);
         let before = opponent.is_some().then(|| state.clone());
-        let passes = drive(&mut state, expected, cli.own_pacing, &mut bytes)?;
+        let (passes, latched) = match &mut latches {
+            Some(latches) => latches.drive(&mut state, expected)?,
+            None => (drive(&mut state, expected, cli.own_pacing)?, Vec::new()),
+        };
         let input = passes.first().map_or_else(Input::default, |p| p[0]);
         // Before the resync, so that the pass bytes come from the same run.
         let mut cs = match (&opponent, &before) {
@@ -1482,6 +1569,7 @@ fn run(cli: &Cli) -> Result<bool, String> {
             cs.retain(|c| c.field != "rng");
         }
         cs.extend(checks(expected, &state));
+        cs.extend(latched);
 
         if let Some(r) = report(prev, expected, input, &cs) {
             let matched = expected.frame.saturating_sub(first.frame + 1) as usize;
@@ -1603,31 +1691,16 @@ mod tests {
     }
 
     #[test]
-    fn fire_is_an_edge_not_a_level() {
+    fn a_pass_is_fed_its_own_byte() {
         let mut f: Frame = serde_json::from_str(F0.lines().next().unwrap()).unwrap();
-        f.joy_6c58 = 0x84;
-        f.pass_joy.clear();
-        f.pass_ai.clear();
-        let p1 = |prev| f.passes(1, prev, 0)[0][0];
-        assert!(p1(0x00).fire_edge, "0 -> 1 on bit 7 is an edge");
-        assert!(!p1(0x80).fire_edge, "held fire is consumed, not an edge");
-        assert!(p1(0x80).fire_held, "...but it is still HELD");
-        assert_eq!(p1(0x00).dir, DirBits::LEFT, "$04 is Left");
-    }
-
-    /// The edge is computed across the flattened pass sequence, because that is
-    /// the sequence the ST saw: `$d2cc` rewrites `$6da1` once per pass.
-    #[test]
-    fn fire_edges_run_across_passes_not_frames() {
-        let mut f: Frame = serde_json::from_str(F0.lines().next().unwrap()).unwrap();
-        f.pass_ai = vec![0x80, 0x80];
-        f.pass_joy = vec![0x00, 0x80];
-        let p = f.passes(2, 0x00, 0x00);
+        f.pass_ai = vec![0x84, 0x80];
+        f.pass_joy = vec![0x00, 0x08];
+        let p = f.passes(2);
         assert_eq!(p.len(), 2, "two passes");
-        assert!(p[0][1].fire_edge, "player 2's first pass is the edge");
-        assert!(!p[1][1].fire_edge, "the second pass is the same press held");
-        assert!(!p[0][0].fire_edge, "player 1 had not pressed yet");
-        assert!(p[1][0].fire_edge, "and its edge lands on the second pass");
+        assert_eq!(p[0][1].dir, DirBits::LEFT, "$04 is Left");
+        assert!(p[0][1].fire_held && p[1][1].fire_held);
+        assert_eq!(p[1][0].dir, DirBits::RIGHT);
+        assert!(!p[1][0].fire_held);
     }
 
     #[test]
@@ -1679,12 +1752,11 @@ mod tests {
         let f = golden();
         let skip = |field: &str| WAIVED.iter().any(|(p, _)| field.starts_with(p));
         let mut state = seed_from(&f);
-        let mut bytes = (f[0].joy_6c58, f[0].ai_6da1);
 
         for (matched, w) in f.windows(2).enumerate() {
             let (prev, expected) = (&w[0], &w[1]);
             feed_disc_inputs(&mut state, &prev.seed());
-            drive(&mut state, expected, false, &mut bytes).unwrap();
+            drive(&mut state, expected, false).unwrap();
             resync(&mut state, &expected.seed(), &skip);
             assert!(
                 first_divergence(expected, &state).is_none(),
@@ -1711,11 +1783,10 @@ mod tests {
             let cli = Cli::parse_from(["tracecheck", "--skip-waived"]);
             let skip = |field: &str| cli.waiver(field).is_some();
             let mut state = seed_from(&frames);
-            let mut bytes = (frames[0].joy_6c58, frames[0].ai_6da1);
             for w in frames.windows(2) {
                 let (prev, expected) = (&w[0], &w[1]);
                 feed_disc_inputs(&mut state, &prev.seed());
-                drive(&mut state, expected, false, &mut bytes).expect("pacing");
+                drive(&mut state, expected, false).expect("pacing");
                 resync(&mut state, &expected.seed(), &skip);
                 if let Some(c) = first_divergence(expected, &state) {
                     panic!(
@@ -1739,12 +1810,11 @@ mod tests {
             .map(|l| serde_json::from_str(l).expect("fixture line"))
             .collect();
         let mut state = seed_from(&frames);
-        let mut bytes = (frames[0].joy_6c58, frames[0].ai_6da1);
         for w in frames.windows(2) {
             let (prev, expected) = (&w[0], &w[1]);
             feed_disc_inputs(&mut state, &prev.seed());
             feed_keys(&mut state, prev, expected);
-            drive(&mut state, expected, false, &mut bytes).expect("pacing");
+            drive(&mut state, expected, false).expect("pacing");
             if let Some(c) = first_divergence(expected, &state) {
                 panic!(
                     "frame {}: {} expected {} got {}",
@@ -1786,11 +1856,10 @@ mod tests {
                 .map(|l| serde_json::from_str(l).expect("fixture line"))
                 .collect();
             let mut state = seed_from(&frames);
-            let mut bytes = (frames[0].joy_6c58, frames[0].p2_byte(0));
             for w in frames.windows(2) {
                 let (prev, expected) = (&w[0], &w[1]);
                 feed_disc_inputs(&mut state, &prev.seed());
-                drive(&mut state, expected, false, &mut bytes).expect("pacing");
+                drive(&mut state, expected, false).expect("pacing");
                 if let Some(c) = first_divergence(expected, &state) {
                     panic!(
                         "fixture {n}, frame {}: {} expected {} got {}",
@@ -1812,12 +1881,11 @@ mod tests {
     fn nothing_waived_reproduces_the_whole_golden_fixture() {
         let f = golden();
         let mut state = seed_from(&f);
-        let mut bytes = (f[0].joy_6c58, f[0].ai_6da1);
 
         for (matched, w) in f.windows(2).enumerate() {
             let (prev, expected) = (&w[0], &w[1]);
             feed_disc_inputs(&mut state, &prev.seed());
-            drive(&mut state, expected, false, &mut bytes).unwrap();
+            drive(&mut state, expected, false).unwrap();
             assert!(
                 first_divergence(expected, &state).is_none(),
                 "diverged after {matched} tick(s): {:?}",
@@ -1846,9 +1914,8 @@ mod tests {
                 .map(|l| serde_json::from_str(l).unwrap())
                 .collect();
             let mut state = seed_from(&frames);
-            let mut bytes = (0, 0);
             for f in &frames[1..] {
-                drive(&mut state, f, false, &mut bytes).unwrap();
+                drive(&mut state, f, false).unwrap();
             }
         }
     }
@@ -1873,10 +1940,9 @@ mod tests {
             assert_eq!(frames.len() - 1, ticks, "{name}");
             let mut state = seed_from(&frames);
             state.loop_frames = 0;
-            let mut bytes = (frames[0].joy_6c58, frames[0].ai_6da1);
             for w in frames.windows(2) {
                 feed_disc_inputs(&mut state, &w[0].seed());
-                drive(&mut state, &w[1], true, &mut bytes).unwrap();
+                drive(&mut state, &w[1], true).unwrap();
                 let d = first_divergence(&w[1], &state).map(|d| d.field);
                 assert_eq!(d, None, "{name}: frame {}", w[1].frame);
             }

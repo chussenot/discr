@@ -42,6 +42,7 @@ pub mod ai;
 pub mod bonus;
 pub mod career;
 pub mod disc;
+mod latch;
 pub mod match_setup;
 pub mod player;
 pub mod powers;
@@ -52,6 +53,7 @@ mod types;
 
 pub use ai::{Ai, Opponent};
 pub use bonus::{Bonus, Held};
+pub use latch::FireLatch;
 pub use match_setup::{MatchConfig, MatchRecord, Mode};
 pub use round::Outcome;
 pub use tile::{COLLAPSE_SLOTS, Collapse};
@@ -171,7 +173,6 @@ impl GameState {
         let fire = stick & 0x80 != 0;
         let input = Input {
             dir: DirBits(stick & 0x0f),
-            fire_edge: fire && opponent.stick & 0x80 == 0,
             fire_held: fire,
         };
         opponent.stick = stick;
@@ -299,7 +300,15 @@ impl GameState {
         };
         if let Some(input) = p2_input {
             let before = self.players[1];
+            let seen = events.len();
             self.dispatch(PlayerId::Two, input, &far, events);
+            // The computer's byte, `$6da1`, is cleared like a human's.
+            if events[seen..].contains(&Event::FireUsed {
+                player: PlayerId::Two,
+            }) && let Some(opponent) = &mut self.opponent
+            {
+                opponent.stick &= 0x7f;
+            }
             self.release(PlayerId::Two, input, before, events);
         }
 
@@ -387,9 +396,25 @@ impl GameState {
             return events;
         }
 
-        // ST $96be-$96c6, once per pass.
-        for inputs in passes {
-            self.update(*inputs, &mut events);
+        // ST $96be-$96c6, once per pass. A fire used up in one pass is absent
+        // from the next: the byte was cleared, and only a report writes it
+        // again, which is a pass whose input differs from the one before.
+        let mut used = [false; 2];
+        let mut last = passes.first().copied().unwrap_or_default();
+        for &inputs in passes {
+            let mut read = inputs;
+            for i in 0..2 {
+                used[i] &= inputs[i] == last[i];
+                read[i].fire_held &= !used[i];
+            }
+            last = inputs;
+            let before = events.len();
+            self.update(read, &mut events);
+            for event in &events[before..] {
+                if let Event::FireUsed { player } = event {
+                    used[player.index()] = true;
+                }
+            }
         }
 
         // ST $14ba4: the tile-collapse effect, LAST -- it lives in the render
