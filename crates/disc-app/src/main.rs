@@ -477,8 +477,12 @@ struct Menus {
     session: Session,
     clock: Clock,
     pads: Controllers,
-    /// Escape was pressed since the last tick.
+    /// Escape was pressed since the last tick (on the credits: any key).
     escape: bool,
+    /// A key is down, as the original's handler keeps `$6c56`: stored when a
+    /// key goes down, cleared when any key comes up (`$8378`, `$83aa`). The
+    /// credits look at it, once a VBL, while a card is held.
+    key_down: bool,
     /// The screen on show, its fade and its animation.
     show: FrontShow,
     /// The game chosen, while its last screen fades out.
@@ -495,14 +499,25 @@ impl Menus {
             clock: Clock::default(),
             pads: Controllers::menus(),
             escape: false,
+            key_down: false,
         }
+    }
+
+    /// This render frame's keyboard: whether any key went down or came up,
+    /// and whether Escape went down.
+    fn keyboard(&mut self, pressed: bool, released: bool, escape: bool) {
+        self.key_down |= pressed;
+        self.key_down &= !released;
+        // Any key leaves the credits (`$9568`).
+        self.escape |= escape || (pressed && self.menu.page() == Page::Credits);
     }
 
     /// One VBL: the frame counter runs and the menu takes one step at most.
     /// Returns the game to play once everything is chosen.
     fn step_tick(&mut self) -> Option<Setup> {
         self.session.vbl = self.session.vbl.wrapping_add(1);
-        let escape = mem::take(&mut self.escape);
+        let escape =
+            mem::take(&mut self.escape) || (self.key_down && self.menu.page() == Page::Credits);
         self.menu
             .vbl(&mut self.pads, escape, &mut self.session.career)
     }
@@ -516,6 +531,12 @@ impl Menus {
             || (self.menu.page() == Page::Credits && !self.show.card_held());
         if deaf {
             self.session.vbl = self.session.vbl.wrapping_add(1);
+            // The credits see what is down when they look, nothing tapped
+            // before (`credits_sampling.ndjson`).
+            if self.menu.page() == Page::Credits {
+                self.escape = false;
+                self.pads.forget_taps();
+            }
         } else {
             self.chosen = self.step_tick();
         }
@@ -658,7 +679,10 @@ async fn run(assets: Assets) {
                 for _ in 0..clock.feed(f64::from(get_frame_time())) {
                     session.vbl = session.vbl.wrapping_add(1);
                     if show.vbl(&assets.movie, skip) {
-                        let menus = Menus::new(Menu::credits(true), *session);
+                        let mut menus = Menus::new(Menu::credits(true), *session);
+                        // The original's joystick bytes start empty: a fire
+                        // still held from the title is no report.
+                        menus.pads.settle(|k| is_key_down(k.code()));
                         next_screen = Some(Screen::Menu(Box::new(menus)));
                         break;
                     }
@@ -669,9 +693,11 @@ async fn run(assets: Assets) {
                 menus
                     .pads
                     .poll(|k| is_key_down(k.code()), |k| is_key_pressed(k.code()));
-                menus.escape |= is_key_pressed(KeyCode::Escape)
-                    // Any key leaves the credits (`$9568`).
-                    || (menus.menu.page() == Page::Credits && get_last_key_pressed().is_some());
+                menus.keyboard(
+                    get_last_key_pressed().is_some(),
+                    !get_keys_released().is_empty(),
+                    is_key_pressed(KeyCode::Escape),
+                );
                 for _ in 0..menus.clock.feed(f64::from(get_frame_time())) {
                     if let Some(setup) = menus.shown_tick(&assets.front.colours) {
                         next_screen = Some(start(menus.session, setup));
@@ -1695,6 +1721,66 @@ mod tests {
         menus.escape = true;
         menus.step_tick();
         assert_eq!(menus.menu.page(), Page::Opponent);
+    }
+
+    /// `tests/fixtures/credits_sampling.ndjson`: what the original makes of a
+    /// key or fire pressed (and released) at given VBLs from the first card's
+    /// first step. A tap during the dissolve is never seen.
+    #[test]
+    fn the_credits_look_at_the_controls_when_the_original_does() {
+        const CASES: &str = include_str!("../../../tests/fixtures/credits_sampling.ndjson");
+        let colours = [0; 16];
+        let mut checked = 0;
+        for line in CASES.lines() {
+            let field = |name: &str| {
+                let at = line.find(&format!("\"{name}\":"))? + name.len() + 3;
+                let rest = &line[at..];
+                Some(&rest[..rest.find([',', '}'])?])
+            };
+            let number = |name| field(name).and_then(|v| v.parse::<u32>().ok());
+            let down = number("down").expect("a press");
+            let up = number("up");
+            let fire = field("device") == Some("\"fire\"");
+            let left_at = number("left_at");
+            assert_eq!(left_at.is_some(), field("result") == Some("\"left\""));
+
+            let mut menus = Menus::new(Menu::credits(true), Session::default());
+            while !(menus.show.card_vbls() == 0 && !menus.show.fading()) {
+                menus.shown_tick(&colours);
+            }
+            let mut left = None;
+            for vbl in 0..=215 {
+                let keys: &[Key] = if fire { &[Key::Enter] } else { &[] };
+                if vbl == down {
+                    hold(&mut menus, keys, keys);
+                    if !fire {
+                        menus.keyboard(true, false, false);
+                    }
+                }
+                if Some(vbl) == up {
+                    hold(&mut menus, &[], &[]);
+                    if !fire {
+                        menus.keyboard(false, true, false);
+                    }
+                }
+                menus.shown_tick(&colours);
+                if menus.menu.page() != Page::Credits {
+                    left = Some(vbl);
+                    break;
+                }
+            }
+            match left_at {
+                // The original notes the exit at the look that saw it, up to
+                // one VBL after the input arrived.
+                Some(at) => assert!(
+                    left.is_some_and(|l| l <= at && l + 1 >= at),
+                    "{line}: {left:?}"
+                ),
+                None => assert_eq!(left, None, "{line}"),
+            }
+            checked += 1;
+        }
+        assert_eq!(checked, 6);
     }
 
     /// The fire that dismissed a result, still held, chooses nothing.

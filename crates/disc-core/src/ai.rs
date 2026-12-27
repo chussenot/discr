@@ -286,6 +286,11 @@ const NEAR_ADDRESS_CELL: i16 = 47;
 /// word of the third flash slot's routine address, 1 once that slot has ever
 /// been used.
 const NEAR_ROUTINE_CELL: i16 = 51;
+/// Walking to [`NEAR_ADDRESS_CELL`]'s centre, `$e2d0` tests the floor of
+/// column(25636) in the deep row, cell 39, whose "hp" at `$76d8` is the low
+/// word of the fourth tile flash's list pointer
+/// ([`crate::effects::Effects::flash_fourth_used`]).
+const FLASH_POINTER_CELL: i16 = 39;
 
 fn past_the_tables(cell: i16) -> Option<&'static (i16, i16, u8, (i16, i16))> {
     PAST_THE_TABLES.iter().find(|p| p.0 == cell)
@@ -363,6 +368,7 @@ impl<'a> Call<'a> {
         match cell {
             NEAR_ADDRESS_CELL => return self.state.effects.near_address_set,
             NEAR_ROUTINE_CELL => return self.state.effects.near_third_used,
+            FLASH_POINTER_CELL => return self.state.effects.flash_fourth_used,
             _ => {}
         }
         let hp = self

@@ -43,6 +43,9 @@ struct Record {
     /// `$7718` and `$7738` not zero.
     #[serde(default)]
     near: (bool, bool),
+    /// `$76d8` not zero: the fourth tile flash slot has been used.
+    #[serde(default)]
+    flash3: bool,
     /// Draws `$da0e` made when a VBL had to end its loop, else 0.
     #[serde(default)]
     spin: u32,
@@ -118,6 +121,7 @@ fn replay(r: &Record) -> Outcome {
     let mut st = GameState::default();
     st.effects.near_address_set = r.near.0;
     st.effects.near_third_used = r.near.1;
+    st.effects.flash_fourth_used = r.flash3;
     st.players[PlayerId::One.index()] = Player {
         world_x: r.p1.0,
         world_y: r.p1.1,
@@ -223,4 +227,24 @@ fn every_recorded_call_is_reproduced() {
     assert!(total[1..].iter().all(|&n| n > 0), "a table has no records");
     println!("{spins} of them spun in $da0e");
     assert_eq!(wrong, 0);
+}
+
+/// `ai_calls_flash.ndjson`: pairs of calls with a disc at x = 9, alike but for
+/// whether the fourth tile flash slot has ever been used, which the walk to
+/// cell 47's centre reads at `$76d8`.
+#[test]
+fn the_fourth_flash_slot_is_read_as_the_original_reads_it() {
+    let text = include_str!("../../../tests/fixtures/ai_calls_flash.ndjson");
+    let records: Vec<Record> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("a record"))
+        .collect();
+    for (n, r) in records.iter().enumerate() {
+        assert_eq!(replay(r), expected(r), "line {}", n + 1);
+    }
+    let differ = records
+        .chunks(2)
+        .filter(|pair| !pair[0].flash3 && pair[1].flash3 && pair[0].ai != pair[1].ai)
+        .count();
+    assert!(differ > 20, "{differ}");
 }

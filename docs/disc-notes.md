@@ -4157,7 +4157,8 @@ Versus, result and victory wait for fire (either joystick), with no time limit.
   sixteen words of `LAUNCHER.HA` at `$2f32`, not with `50.NSQ`'s records.
 * The last logo frame stays up about 1030 VBLs while `50.NSQ` is read.
 * Credits (`PROGRAM.HA`): seven cards, 211 VBLs each including the dissolve,
-  looping. Any key, or fire on either joystick, goes to the menu.
+  looping. Any key, or fire on either joystick, goes to the menu (only while
+  a card is held: see "Time" under "The front screens, decoded").
 * Music (original-audio 5.1, `tests/fixtures/music.provenance.md`): silent
   logo; after `DISC.ALL` has loaded, `LAUNCHER.HA` `$1766` starts a four-voice
   sample player (Timer A mixer `$25c2`, Timer B sequencer `$1ac0`, song
@@ -4683,6 +4684,12 @@ player has more wins (`$6c9a - $6c98` positive: the left).
   `$6c4c`; a choice waits for the fade in to end, sets `$6c4d` and waits for
   black (`palette_fade.ndjson` has the routine). The loops read the controls
   during a fade in, not during a fade out.
+* A fade is eight steps of one level, three VBLs apart, the first two VBLs
+  after the flag is first seen, and the flag clears three after the last. In
+  between the screen stays black while the next one is drawn: 9 VBLs to a
+  character grid, 3 to CONTINUE / RESET, 14 to the game types, 13 to the
+  opponents; where files are loaded (credits, player count, versus, the match,
+  after a result) 96 to 276 VBLs on Hatari's floppy (`front_fades.ndjson`).
 * The grids blink: lit at first, changed every 4 VBLs (`$8de4`); a move lights
   the new face at once without restarting the count.
 * Credit cards (`$9536`): the logo (`DISC.DAT`, 8 groups x 67 rows at (96,23),
@@ -4691,7 +4698,9 @@ player has more wins (`$6c9a - $6c98` positive: the left).
   (`screens_dissolve.ndjson`). Step `k` ANDs each row of the card with word
   `row mod 16` of the k-th sixteen words at `$ee6` and ORs colour 1 into the
   buffer not shown, so the screen shows the steps `k`, `k-2`, .. together. A
-  key or fire is looked for only while a card is held.
+  key or fire is looked for only while a card is held: 200 times, VBLs 9 to
+  208 from the card's first step, as levels (`$6c56`, the joystick bytes), so
+  a tap that ends during the dissolve is missed (`credits_sampling.ndjson`).
 * The match is set up after the versus screen is left, so the time spent there
   seeds it (`$968a`).
 

@@ -568,8 +568,8 @@ fn a_screen_fades_out_before_the_next_fades_in() {
         show.vbl(Some(first), &art.colours);
         vbls += 1;
     }
-    // Seven levels, a level every third VBL.
-    assert_eq!(vbls, 19);
+    // Seven levels, a level every third VBL, the first on the third.
+    assert_eq!(vbls, 21);
     // The handler takes one more step to see that it has arrived.
     for _ in 0..3 {
         show.vbl(Some(first), &art.colours);
@@ -578,13 +578,20 @@ fn a_screen_fades_out_before_the_next_fades_in() {
     show.vbl(Some(next), &art.colours);
     assert!(show.leaving());
     let mut vbls = 1;
-    while show.leaving() {
-        assert!(matches!(show.view(), View::PlayerCount { .. }));
+    while matches!(show.view(), View::PlayerCount { .. }) {
+        assert!(show.leaving());
         show.vbl(Some(next), &art.colours);
         vbls += 1;
     }
-    assert!(vbls <= 24, "{vbls}");
+    assert!(vbls <= 25, "{vbls}");
     assert!(matches!(show.view(), View::Characters { .. }));
+    // The next screen is drawn in the dark, the controls still unread.
+    let mut dark = 0;
+    while show.leaving() {
+        show.vbl(Some(next), &art.colours);
+        dark += 1;
+    }
+    assert_eq!(dark, 9);
 }
 
 /// The pointer turns every 5 VBLs, the chosen face changes every 4.
@@ -612,4 +619,164 @@ fn the_pointer_turns_and_the_face_blinks() {
         assert_eq!(lit, vbl / 4 % 2 == 0, "{vbl}");
         show.vbl(Some(grid), &art.colours);
     }
+}
+
+/// `front_fades.ndjson`: the colours of every VBL across each change of screen.
+/// The black between the two fades is the original's where it only draws; where
+/// it loads from the floppy the app is compared fade by fade.
+#[test]
+fn the_fades_between_screens_are_the_original_s() {
+    const FIXTURE: &str = include_str!("../../../../tests/fixtures/front_fades.ndjson");
+    let art = art();
+    let face = Face {
+        who: Ranked::Player(0),
+        points: 100,
+    };
+    let players = View::PlayerCount {
+        cursor: 0,
+        pointer: 0,
+    };
+    let characters = |seat| View::Characters {
+        seat,
+        two: seat == 1,
+        selected: 0,
+        lit: true,
+        points: [0; disc_core::career::CHARACTERS],
+    };
+    let keep = View::KeepRating {
+        face,
+        cursor: 0,
+        pointer: 0,
+    };
+    let types = View::GameTypes {
+        character: 0,
+        points: 100,
+        cursor: 0,
+        pointer: 0,
+    };
+    let opponents = View::Opponents {
+        character: 0,
+        points: 100,
+        selected: 0,
+        lit: true,
+    };
+    let versus = View::Versus {
+        players: [face; 2],
+        kind: GameType::Challenge,
+        round: 1,
+        advantage: None,
+    };
+    let winner = View::Winner {
+        face,
+        kind: GameType::Challenge,
+    };
+    let credits = View::Credits {
+        card: 0,
+        step: None,
+    };
+    let hex = |colours: &LineColours| {
+        colours
+            .iter()
+            .map(|c| format!("{c:04x}"))
+            .collect::<String>()
+    };
+    let (mut whole, mut loads) = (0, 0);
+    for line in FIXTURE.lines() {
+        let change = line
+            .split("\"change\":\"")
+            .nth(1)
+            .and_then(|r| r.split('"').next())
+            .expect("a change");
+        // (the screen left, the one that follows if it is a front screen,
+        // whether only drawing lies between)
+        let (from, to, drawn) = match change {
+            "credits>player_count" => (credits, Some(players), false),
+            "player_count>characters" | "player_count>characters_first" => {
+                (players, Some(characters(0)), true)
+            }
+            "characters>keep_rating" | "characters_first>keep_rating_first" => {
+                (characters(0), Some(keep), true)
+            }
+            "characters_second>keep_rating_second" => (characters(1), Some(keep), true),
+            "keep_rating_first>characters_second" | "characters_first>characters_second" => {
+                (keep, Some(characters(1)), true)
+            }
+            "keep_rating>game_types" | "characters>game_types" => (keep, Some(types), true),
+            "game_types>opponents" => (types, Some(opponents), true),
+            "opponents>versus" => (opponents, Some(versus), false),
+            "keep_rating_second>versus" => (keep, Some(versus), false),
+            "versus>match" | "versus>match_two" => (versus, None, false),
+            "result>game_types" => (winner, Some(types), false),
+            "result_two>credits" => (winner, Some(credits), false),
+            "game_types>credits" => (types, Some(credits), false),
+            other => panic!("no views for {other}"),
+        };
+        // [VBL, colours, fade in, fade out] at each change.
+        let steps: Vec<(u32, &str, bool, bool)> = line
+            .split("\"steps\":[")
+            .nth(1)
+            .and_then(|r| r.split("]],").next())
+            .expect("steps")
+            .split("],[")
+            .map(|row| {
+                let mut f = row.trim_matches(['[', ']']).split(',');
+                let mut next = || f.next().expect("a field").trim_matches('"');
+                (
+                    next().parse().expect("a VBL"),
+                    next(),
+                    next() == "1",
+                    next() == "1",
+                )
+            })
+            .collect();
+        let at = |vbl: u32| {
+            let row = steps.iter().rev().find(|row| row.0 <= vbl);
+            row.expect("from VBL 0").1
+        };
+
+        let mut show = Show::new(from);
+        show.vbl(Some(from), &art.colours);
+        while show.fading() {
+            show.vbl(Some(from), &art.colours);
+        }
+        let shown = |show: &Show| {
+            let frame = show.faded(Frame::new());
+            hex(&frame.palette[0])
+        };
+        // The fade out, to the VBL it is seen to have ended.
+        let ended = steps.iter().find(|row| !row.3).expect("an end").0;
+        for vbl in 0..ended {
+            assert!(!show.vbl(to, &art.colours), "{change}");
+            assert_eq!(shown(&show), at(vbl), "{change}: VBL {vbl}");
+        }
+        let over = show.vbl(to, &art.colours);
+        assert_eq!(over, to.is_none(), "{change}");
+        assert_eq!(shown(&show), at(ended), "{change}: black");
+        if to.is_none() {
+            loads += 1;
+            continue;
+        }
+        // The fade in: from where the original sets the flag, or, where the
+        // app has no load to wait for, from the end of the fade out.
+        let flag = steps.iter().find(|row| row.2).expect("a fade in").0;
+        // (whose first step of the handler is then the next VBL's).
+        let starts = if drawn { flag } else { ended + 1 };
+        let last = steps.last().expect("steps").0;
+        for vbl in ended + 1..=starts + (last - flag) {
+            show.vbl(to, &art.colours);
+            let original = if drawn {
+                vbl
+            } else {
+                vbl.saturating_sub(starts) + flag
+            };
+            assert_eq!(shown(&show), at(original), "{change}: VBL {vbl}");
+        }
+        assert_eq!(shown(&show), hex(&art.colours), "{change}");
+        if drawn {
+            whole += 1;
+        } else {
+            loads += 1;
+        }
+    }
+    assert!(whole >= 9 && loads >= 9, "{whole} {loads}");
 }

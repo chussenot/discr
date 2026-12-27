@@ -215,6 +215,11 @@ impl Pad {
         self.latch.byte()
     }
 
+    /// Drop the keys pressed since the last tick: what is down still counts.
+    pub fn forget_taps(&mut self) {
+        self.pressed = Input::default();
+    }
+
     /// The tick used this controller's fire up ([`FireLatch::used`]).
     pub fn used(&mut self) {
         self.latch.used();
@@ -339,6 +344,11 @@ impl Controllers {
             }
         }
         out
+    }
+
+    /// Forget what was tapped on every port ([`Pad::forget_taps`]).
+    pub fn forget_taps(&mut self) {
+        self.pads.iter_mut().for_each(Pad::forget_taps);
     }
 
     /// A menu took a bit of port `port`'s byte (0 is joystick port 1).

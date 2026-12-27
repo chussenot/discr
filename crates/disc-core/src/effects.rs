@@ -270,6 +270,10 @@ pub struct Effects {
     /// The third slot of `$770e` has been used: its routine pointer at
     /// `$7738` stays in RAM. The opponent reads that too.
     pub near_third_used: bool,
+    /// The fourth slot of `$769e` has been used: the list pointer it left at
+    /// `$76d6` stays in RAM, and its low word, never zero in the low bits, is
+    /// what the opponent reads as a tile's hit points.
+    pub flash_fourth_used: bool,
 }
 
 impl Effects {
@@ -320,11 +324,13 @@ impl Effects {
         if let Some((cell, before, after)) = strike.tile {
             if after.walkable() {
                 // $9eea: the first free slot; none free, no flash.
-                if let Some(slot) = self
+                if let Some((i, slot)) = self
                     .tile_flashes
                     .iter_mut()
-                    .find(|s| s.is_none_or(|f| f.age >= TILE_FLASH_FREE))
+                    .enumerate()
+                    .find(|(_, s)| s.is_none_or(|f| f.age >= TILE_FLASH_FREE))
                 {
+                    self.flash_fourth_used |= i == 3;
                     *slot = Some(TileFlash {
                         cell,
                         before,

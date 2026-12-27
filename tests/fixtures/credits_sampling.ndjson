@@ -1,0 +1,6 @@
+{"case":"key_tap_in_dissolve","device":"key","down":1,"up":6,"first_sample":9,"first_d1":199,"last_sample":208,"last_d1":0,"samples":200,"card1":211,"result":"missed"}
+{"case":"key_held_into_hold","device":"key","down":1,"up":null,"first_sample":9,"first_d1":199,"last_sample":9,"last_d1":199,"samples":1,"card1":null,"result":"left","left_at":9}
+{"case":"key_in_hold","device":"key","down":59,"up":null,"first_sample":9,"first_d1":199,"last_sample":60,"last_d1":148,"samples":52,"card1":null,"result":"left","left_at":60}
+{"case":"fire_tap_in_dissolve","device":"fire","down":1,"up":7,"first_sample":9,"first_d1":199,"last_sample":208,"last_d1":0,"samples":200,"card1":211,"result":"missed"}
+{"case":"fire_held_into_hold","device":"fire","down":1,"up":null,"first_sample":9,"first_d1":199,"last_sample":9,"last_d1":199,"samples":1,"card1":null,"result":"left","left_at":9}
+{"case":"fire_in_hold","device":"fire","down":59,"up":null,"first_sample":9,"first_d1":199,"last_sample":60,"last_d1":148,"samples":52,"card1":null,"result":"left","left_at":60}

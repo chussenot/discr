@@ -180,3 +180,14 @@ struck upward at y 50, `$bea0` takes them to 49 and state 31 with sequence
 The `match_p2*` recordings carry `$6d9a` (`h`), and `player/replay.rs` compares
 the released disc's depth speed with no exemption: the nine -5 releases are the
 simulation's own.
+
+## Findings (polish1: the x = 9 reads, bd discr-1e1.1.1.15)
+
+* Set-up leaves `$7718`, `$7738` and `$76d6` as the match before left them
+  (`carried_renderer.ndjson`, `--call` on the set-up chain): `Carried::drawn`.
+* The walk to cell 47's centre tests the floor of cell 39, whose "hp" at
+  `$76d8` is the low word of the fourth tile flash slot's list pointer
+  (`$5e34`..`$5e58` once used): `effects::flash_fourth_used`
+  (`ai_calls_flash.ndjson`: with the slot used player 2 walks where it stood).
+* Oracle only, synthetic states. This closes the two limits noted under misc3's
+  heading in `game-modes-and-progression/design.md`.

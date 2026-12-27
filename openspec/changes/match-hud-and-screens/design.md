@@ -177,3 +177,29 @@ Records: `screens_{results,tournament,championship,two_players}.ndjson` (group
 - Owner: include `DISC.PCH` (not original)? Offer any non-original keys (for example Esc
   from game over)?
 - Owner: keep the floppy's pauses in the opening? (Not kept.)
+
+## Findings (polish1: when the credits look at the controls, bd discr-1e1.4.1.20)
+
+* `$9568` tests `$6c56` and bit 7 of `$6c58`/`$6c59` once a VBL, 200 times,
+  from VBL 9 after the card's first dissolve step. `$6c56` is the scancode of
+  the last key that went down and is cleared by any release, so both are
+  levels and a tap that ends before VBL 9 is never seen
+  (`credits_sampling.ndjson`, Hatari). The app latched such a tap; it no
+  longer does.
+* Differs from the original by construction: the app has no floppy load
+  between the title and the credits, so a key held from the title for the
+  first half second is not counted (the app's mirror starts empty).
+
+## Findings (polish1: the fades between front screens, bd discr-1e1.4.1.21)
+
+* Measured on Hatari (`front_fades.ndjson`, 19 changes of screen). The fades'
+  steps were already the handler's; the app now also keeps the black of the
+  changes where the original only draws (9, 3, 14, 13 VBLs), with the controls
+  held back, and starts a front screen's first fade with the handler's counter
+  at rest (2), which the app had at 0 (2 VBLs early).
+* **Open (owner)**: the black of the changes that load from the floppy (96 to
+  276 VBLs, varying between runs) is not reproduced, like the decision still
+  open for the logo hold (bd discr-1e1.4.1.15).
+* Seen, not changed: the match's opening dissolve starts its colour fade with
+  the counter at 0 (`transition::Dissolve`), while the recording's changes into
+  a match show the first step two VBLs after the flag.

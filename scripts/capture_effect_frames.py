@@ -174,6 +174,12 @@ PROGRAMMES = {
     "walk": (NO_DISC, stick([(10, 0x04), (120, 0x00), (130, 0x08),
                              (300, 0x00)]),
              list(range(50, 56)) + list(range(230, 280, 4))),
+    # Discs off the right wall at the front, where the wall is past screen x
+    # 300: $12b2a (marks with a layer) has no right bound.
+    "rightwall": (LEDGER + disc(0, 154, 70, 1, vx=2)
+                  + disc(1, 154, 100, 3, vx=2)
+                  + disc(2, 154, 84, 5, vx=2, owner=0xFF),
+                  [], [3, 4, 5, 6, 8, 10, 13]),
     # ...and pushes against them while moving in depth.
     "depth": (NO_DISC, stick([(10, 0x04), (48, 0x05), (60, 0x06),
                               (75, 0x00)]),
@@ -406,7 +412,7 @@ def record_programme(oracle, seed, name, script, wanted, tmp):
                 x = 0 if signed(sx) < 160 else 0x9F
                 height, depth = 0x50, layer
             # $aae8 takes the first free slot.
-            free = mem.get("busy", [0] * 6)
+            free = mem.setdefault("busy", [0] * 6)
             if 0 in free:
                 slot = free.index(0)
                 free[slot] = 0xFF

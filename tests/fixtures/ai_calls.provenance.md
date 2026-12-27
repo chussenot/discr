@@ -43,3 +43,13 @@ The unthinned file had 66,538 calls and all of them were reproduced.
 This is a sample. The runs behind the bead matched every call of much larger
 sets (see `reports/part15-ai.md`); replay one with
 `AI_CALLS=<path> cargo test -p disc-core --test ai_calls`.
+
+## ai_calls_flash.ndjson (polish1, bd discr-1e1.1.1.15)
+
+    python3 scripts/ai_calls.py --seed seeds/match_challenge.seed \
+        --out tests/fixtures/ai_calls_flash.ndjson --slot3 4000
+
+Direct calls on synthetic states with a disc at x = 9 and `$7718` = 7, each
+made twice: `$76d8` (the low word of the fourth tile flash slot's list pointer)
+zero, and `$5e34` as a used slot holds (`flash3`). Only pairs whose output
+differs are written, three a table at most. Oracle only.

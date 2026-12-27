@@ -230,6 +230,7 @@ them.
 | --- | --- | --- |
 | `collapse`, `collapse_far` | `$779e`.., `$775e`.. | the four collapse slots of each bank (`tile::Collapse`) |
 | `loop_frames` | `-$6ab6` | frames the running loop iteration has lasted; sets the next one's pass count |
+| `effects.near_address_set`, `near_third_used`, `flash_fourth_used` | `$7718`, `$7738`, `$76d8` | renderer memory the opponent reads at disc x = 9; kept from one match to the next (`Carried::drawn`) |
 | `rng` | `$6c5d` | compared as `rng_6c5d` under `--computed-opponent` only |
 | `opponent` | `$6da0`-`$6e00`, `$6d2b` bit 7 | player 2's policy, `None` when the caller drives player 2 |
 | `bonus.tile`, `bonus.grown` | `$6e16`, `$6e20` | removal draws of the tile; how far the object has appeared |

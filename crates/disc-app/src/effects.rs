@@ -30,7 +30,8 @@ const MARK_LISTS: [(Wall, usize); 3] = [
 ];
 const MARK_PICTURES: usize = 5;
 const ENTRY_BYTES: usize = 14;
-/// `$12a22`: further right than this, a mark is not drawn.
+/// `$12a22`: further right than this, a mark without a layer is not drawn.
+/// `$12b2a` (the marks with one) has no right bound.
 const MARK_RIGHT: i32 = 300;
 /// The near flash's list, screen offsets by cell (`$a472`) and size.
 const NEAR_LIST: usize = 0x5EFC;
@@ -243,12 +244,18 @@ impl Art {
 }
 
 /// Where a mark's picture goes, its point projected to `at`; `None` where the
-/// original bails out: `$12a1e`-`$12a26`, `$12b3c`-`$12b48`. Only `$12b2a`, the
-/// routine of the marks with a layer, looks at `y`.
+/// original bails out: `$12a1e`-`$12a26` (`$12a0c`, no layer: `x` in 0..=300),
+/// `$12b3c`-`$12b48` (`$12b2a`, layered: `x` and `y` from 0, nothing on the
+/// right, so a picture near the right edge runs on into the next lines).
 fn placed(picture: &Mark, at: (i16, i16), layered: bool) -> Option<(i16, i16)> {
     let x = at.0.wrapping_add(picture.dx as i16);
     let y = at.1.wrapping_add(picture.dy as i16);
-    ((0..=MARK_RIGHT).contains(&i32::from(x)) && !(layered && y < 0)).then_some((x, y))
+    let off = if layered {
+        y < 0
+    } else {
+        i32::from(x) > MARK_RIGHT
+    };
+    (x >= 0 && !off).then_some((x, y))
 }
 
 /// The top left pixel of a screen offset, for a picture of `rows` lines.

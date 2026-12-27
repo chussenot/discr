@@ -25,6 +25,11 @@ here, byte for byte on a second run, and asserts every statement below.
 Player one has `disc_cap` 0 and `discs_out` 0 in the seed, so it never has a
 disc to throw.
 
+* **Re-generated** (polish1, bd discr-1e1.4.2.14): the oracle's rows had gained
+  `barrier_6e17`, `life_6e38` and `pos_6e36`. Compared row by row with the
+  files before, every value they held is unchanged; only those three columns
+  were added. The script runs the oracle with `--timing legacy`
+  (`scripts/oracle_timing.py`).
 * **Re-recorded** for task group 2 with the oracle that emits `pass_joy2`
   (`$6c59` per pass), from the same seed. The first recording lacked the column,
   so a replay drove player two from `$6da1` and left the recording on frame 30

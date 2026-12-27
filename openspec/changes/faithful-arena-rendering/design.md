@@ -246,6 +246,11 @@ Method: `tests/fixtures/players.provenance.md`; the code is
 * `$12a0c`/`$12b2a` end a mark whose picture is off the screen, which frees its
   slot early (`effects::first_picture_off`). `effects_cut.ndjson` shows it: a
   seventh mark takes the freed slot.
-* Seen and not fixed: `disc-app`'s `placed()` applies the x > 300 bound to
-  layered marks too, but `$12b2a` has no right bound, so layered marks on the
-  right wall at screen x 301-309 are not drawn.
+
+## Findings (polish1: right-wall layered marks, bd discr-1e1.3.2.17)
+
+* Fixed: `$12b2a` has no right bound, only `$12a0c` does (`$12a22`), so
+  `placed()` applies `MARK_RIGHT` to marks without a layer only. This replaces
+  the "seen and not fixed" note under misc3's heading. Recorded frames
+  `rightwall_*` of `effect_frames.ndjson` (7 of them, marks at screen x 303 and
+  307) differed by 59 to 134 pixels before and are exact now.

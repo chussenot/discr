@@ -39,6 +39,11 @@ before where they differ (`banks_prev`) and the hash of all 64000 pixels.
 The `target_*` frames are training's first stage (`$6ca0` = 1): the gate
 `$9d8a` puts the target mark (bonus code 10) out by itself.
 
+The `rightwall_*` frames (polish1) have discs hitting the right wall at depths
+1, 3 and 5, where the wall projects past screen x 300: two of the three marks
+stand at x 307 and 303. `$12b2a` draws them (it has no right bound, unlike
+`$12a0c`), and their pictures run on into the next lines.
+
 `overlap_frames.ndjson` is the `OVERLAPS` table of the script (41 frames):
 discs across each player and the barrier from both sides of their depth, a
 disc on its wall mark, a player and discs on the bonus icon, the near wall's

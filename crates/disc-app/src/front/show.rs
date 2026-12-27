@@ -5,7 +5,13 @@
 //! Every front screen is drawn under a black palette, faded in by the VBL
 //! handler (`$6c4c`, [`Fade`]) and, once a choice is made, faded out
 //! (`$6c4d`). The original reads the controls while a screen fades in and not
-//! while it fades out; [`Show::leaving`] says when to hold them back.
+//! while it fades out or draws the next; [`Show::leaving`] says when to hold
+//! them back.
+//!
+//! Between the two fades the screen stays black while the original draws the
+//! next one ([`drawing_vbls`], `front_fades.ndjson`). Where it also loads
+//! files from the floppy the black is longer and varies from run to run; that
+//! time is not reproduced.
 
 use super::{DISSOLVE_STEPS, View};
 use crate::frame::{Fade, Frame, LineColours};
@@ -17,6 +23,9 @@ const BLINK_VBLS: u32 = 4;
 /// VBLs from a card's first dissolve step to the card being taken off
 /// (`screens_dissolve.ndjson`: 7 to the last step and 202 more).
 const CARD_OFF: u32 = 209;
+/// VBLs from a card's first step to the first look at the controls: the
+/// steps, then the copy of the screen.
+const FIRST_LOOK: u32 = DISSOLVE_STEPS as u32 + 1;
 /// VBLs from one card's first step to the next's (`screens_opening.ndjson`).
 pub const CARD_VBLS: u32 = 211;
 
@@ -31,6 +40,8 @@ pub struct Show {
     lit: bool,
     /// The screen is being faded out.
     leaving: bool,
+    /// VBLs of black left before this screen's fade in begins.
+    drawing: u32,
     /// VBLs of the credits since the first card began.
     cards: u32,
 }
@@ -52,34 +63,61 @@ impl Show {
     pub fn new(view: View) -> Self {
         Self {
             view,
-            fade: Fade::from_black(),
+            // The handler's counter rests at 2 after any fade, and no front
+            // screen is the first to fade (`$9536` begins with a fade out).
+            fade: Fade {
+                counter: 2,
+                ..Fade::from_black()
+            },
             age: 0,
             lit: true,
             leaving: false,
+            drawing: 0,
             cards: 0,
         }
     }
 
-    /// Whether the screen is being faded out: the controls are not read.
+    /// Whether the screen is being faded out, or the next one drawn: the
+    /// controls are not read.
     #[must_use]
     pub fn leaving(&self) -> bool {
-        self.leaving
+        self.leaving || self.drawing > 0
     }
 
-    /// Whether a card of the credits is being held: what the original looks
-    /// for a key or fire during (`$9568`).
+    /// Whether a fade is running.
+    #[cfg(test)]
+    pub fn fading(&self) -> bool {
+        self.fade.running()
+    }
+
+    /// Whether a card of the credits is being held: when the original looks
+    /// for a key or fire (`$9568`), 200 times a VBL apart, the first nine VBLs
+    /// after the card's first step (`credits_sampling.ndjson`).
     #[must_use]
     pub fn card_held(&self) -> bool {
         matches!(self.view, View::Credits { .. })
             && !self.fade.running()
             && !self.leaving
-            && (u32::from(DISSOLVE_STEPS)..CARD_OFF).contains(&(self.cards % CARD_VBLS))
+            && (FIRST_LOOK..CARD_OFF).contains(&(self.cards % CARD_VBLS))
+    }
+
+    /// VBLs of the credits since the first card began.
+    #[cfg(test)]
+    pub fn card_vbls(&self) -> u32 {
+        self.cards
     }
 
     /// One VBL towards showing `wanted`, or towards black if there is nothing
     /// more to show here. `colours` are the backdrop's. True once black with
     /// nothing wanted.
     pub fn vbl(&mut self, wanted: Option<View>, colours: &LineColours) -> bool {
+        if self.drawing > 0 {
+            self.drawing -= 1;
+            if self.drawing > 0 {
+                return false;
+            }
+            self.fade.fading_in = true;
+        }
         self.age += 1;
         let stays = wanted.is_some_and(|w| same_screen(&self.view, &w));
         if stays && !self.leaving {
@@ -102,12 +140,14 @@ impl Show {
         self.fade.vbl(colours);
         if self.leaving && !self.fade.fading_out {
             let Some(next) = wanted else { return true };
+            let drawing = drawing_vbls(&self.view, &next);
             *self = Self {
                 // The handler's counter runs on from one fade to the next.
                 fade: Fade {
-                    fading_in: true,
+                    fading_in: drawing == 0,
                     ..self.fade
                 },
+                drawing,
                 ..Self::new(next)
             };
         }
@@ -139,6 +179,20 @@ impl Show {
     pub fn faded(&self, mut frame: Frame) -> Frame {
         frame.palette.fill(self.fade.colours);
         frame
+    }
+}
+
+/// VBLs the screen stays black from the end of the fade out of `from` to the
+/// start of the fade in of `to`, where the original only draws
+/// (`front_fades.ndjson`; 0 where it loads from the floppy too).
+fn drawing_vbls(from: &View, to: &View) -> u32 {
+    match (from, to) {
+        (View::PlayerCount { .. }, View::Characters { .. })
+        | (View::Characters { .. } | View::KeepRating { .. }, View::Characters { .. }) => 9,
+        (View::Characters { .. }, View::KeepRating { .. }) => 3,
+        (View::Characters { .. } | View::KeepRating { .. }, View::GameTypes { .. }) => 14,
+        (View::GameTypes { .. }, View::Opponents { .. }) => 13,
+        _ => 0,
     }
 }
 

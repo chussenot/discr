@@ -633,7 +633,7 @@ fn the_reference_frames_are_the_original_s() {
 /// Discs, marks, flashes, the bonus icon and the barrier.
 #[test]
 fn the_effect_frames_are_the_original_s() {
-    assert_eq!(gate(EFFECTS, "effects", false), 88);
+    assert_eq!(gate(EFFECTS, "effects", false), 95);
 }
 
 /// Pictures on top of one another.

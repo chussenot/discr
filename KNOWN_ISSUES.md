@@ -46,10 +46,6 @@ Bead ids are in `bd`; this list is a snapshot.
 * In every recorded set-up the first loop iteration lasts two video frames;
   plain `tick()` does not model it, so own-paced draws differ from the start
   (discr-1e1.1.2.10).
-* Set-up does not reset player 2's last side (`$6d28`; code-read also `$6ca8`);
-  `new_match` and `Career` start it fresh (discr-1e1.5.1.16).
-* Player 1's left walk holds cell `$2a90` for 10 frames in one replayed match
-  where the simulation advances after 4: unexplained (discr-1e1.2.1.14).
 * `bonus_code1`: an unexplained aim at row 21 was not reproduced elsewhere; its
   seed is lost (discr-1e1.1.2.7).
 * A replay can be wrong when a joystick report lands during the dispatcher
@@ -58,10 +54,6 @@ Bead ids are in `bd`; this list is a snapshot.
   the second key map needs `P` (discr-1e1.4.2.12, owner decision).
 * The versus screen waits for fire on the original (`$92b6`, code-read); the app
   moves on by a timer (discr-1e1.4.1.12).
-* The opponent AI reads renderer memory at disc x = 9 (`$7718`, `$7738`); both
-  reads are modelled, but the flag behind the second is not carried from one
-  match to the next, and a third read (tile flash slot 3, `$76d8`) is not
-  modelled once that slot has been used.
 
 ### Not verified
 
@@ -80,16 +72,16 @@ Bead ids are in `bd`; this list is a snapshot.
 
 ### Not drawn or not done
 
-* A wall mark that leaves the screen keeps its slot in `disc-core`
-  (discr-1e1.3.2.13).
-* The match-opening dissolve
-  (discr-1e1.4.1.7); the 20-frame wipe (discr-1e1.4.1.8); screen fades between
-  front-end screens (discr-1e1.4.1.10).
-* The original's menu and result screens (discr-1e1.4.1.5, .6, .9).
-* **Opening music:** measured on Hatari, not played; what to do is an owner
-  decision (discr-1e1.6.1.5, `original-audio` design, findings of group 5).
-* The whole-frame gate compares colours only for the eight frames of
-  `frames.ndjson`: the oracle drops palette writes.
+* The black the original shows while it loads from the floppy between front
+  screens (96-276 VBLs on Hatari, varying between runs) is not reproduced; the
+  fades themselves are the original's (`front_fades.ndjson`).
+* The exit wipe lasts 20 VBLs, measured under the legacy timing; ST-timing
+  recordings show 26-27.
+* **Opening music:** measured on Hatari, not played yet. The owner asked for
+  the original music; the player is being ported (discr-1e1.6.1.5).
+* Credits: a key held over from the title is not counted as the original
+  counts it (`credits_sampling.ndjson`).
+* The frame gates' colours come from the oracle only, not from Hatari.
 
 ### Tooling
 

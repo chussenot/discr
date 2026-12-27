@@ -282,6 +282,55 @@ def fuzz_job(j):
     return recs, st
 
 
+# $76d8, the low word of the list pointer of tile flash slot 3 ($769e + $10*3):
+# 0 before the slot is used, else an address of one of the two lists ($5088).
+SLOT3, SLOT3_USED = 0x76D8, 0x5E34
+
+
+def flash_job(j):
+    """Calls with a disc at x = 9 and a near flash up, so that player 2 heads
+    for cell 47's centre, whose floor test reads $76d8: each state twice, the
+    slot never used and used; kept where the two calls differ."""
+    oracle, ptrs, base, seed, n, table, rng_seed = j
+    rng, states, recs = random.Random(rng_seed), [], []
+    top = SLOT3 + 2
+    with tempfile.TemporaryDirectory() as tmp:
+        i, o = os.path.join(tmp, "i"), os.path.join(tmp, "o")
+        with open(i, "wb") as f:
+            for _ in range(n):
+                m = fuzz_state(rng, base, table, None)
+                put(m, 0x7718, 7)
+                put(m, 0x7738, rng.choice([0, 1]))
+                d, y2 = 0x6E3E, w(m, 0x6D26)
+                m[d + 0x10], m[d + 0x11] = 255, 255
+                put(m, d, 9), put(m, d + 2, rng.randrange(66, 90))
+                put(m, d + 4, y2 - rng.randrange(1, 45))
+                put(m, d + 6, 0), put(m, d + 10, rng.choice([1, 2, 3, 4]))
+                for used in (0, SLOT3_USED):
+                    put(m, SLOT3, used)
+                    states.append((bytes(m[LO:top]), used != 0,
+                                   w(m, 0x7738) != 0))
+                    f.write(m[REACH:REACH + 8] + m[LO:top] + m[0x7718:0x771A]
+                            + m[0x7738:0x773A])
+        cmd = [oracle, *LEGACY, "--seed", seed, "--call", hex(ENTRY), i, o]
+        for lo, hi in ((REACH, REACH + 8), (LO, top), (0x7718, 0x771A),
+                       (0x7738, 0x773A)):
+            cmd += ["--call-window", hex(lo), hex(hi)]
+        subprocess.run(cmd, check=True, stderr=subprocess.DEVNULL)
+        raw, size = open(o, "rb").read(), 8 + top - LO + 4 + 1
+        outs = [raw[k * size + 8:(k + 1) * size] for k in range(len(states))]
+        for k in range(0, len(states), 2):
+            pair = []
+            for (m, used, third), y in zip(states[k:k + 2], outs[k:k + 2]):
+                if not y[-1]:
+                    pair.append(dict(record(m, y, ptrs, (True, third)),
+                                     flash3=used))
+            if len(pair) == 2 and any(pair[0][key] != pair[1][key]
+                                      for key in ("ai", "after")):
+                recs += pair
+    return recs
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", required=True)
@@ -297,10 +346,25 @@ def main():
                     help="also make N runs per table set up to spin in $da0e")
     ap.add_argument("--per-key", type=int, default=0,
                     help="keep N records per distinct behaviour (0 = keep all)")
+    ap.add_argument("--slot3", type=int, default=0, metavar="N",
+                    help="only write the calls that read tile flash slot 3: N "
+                    "states per table, each with the slot unused and used")
     a = ap.parse_args()
     base = open(a.seed, "rb").read()
     meta = json.load(open(a.seed + ".json"))
     ptrs = [l(base, TABLES + 4 * i) for i in range(N_TABLES)]
+    if a.slot3:
+        ptrs = [l(base, TABLES + 4 * i) for i in range(N_TABLES)]
+        jobs = [(a.oracle, ptrs, base, a.seed, a.slot3, t, a.rng * 1000 + t)
+                for t in range(1, N_TABLES + 1)]
+        with ProcessPoolExecutor(a.jobs) as pool, open(a.out, "w") as f:
+            pairs = 0
+            for recs in pool.map(flash_job, jobs):
+                for r in recs[:2 * 3]:          # three pairs a table will do
+                    f.write(json.dumps(r, separators=(",", ":")) + "\n")
+                pairs += len(recs[:2 * 3]) // 2
+        print("%8d  pairs that differ" % pairs)
+        return
     rng, kept, stats = random.Random(a.rng), collections.Counter(), collections.Counter()
     # Scenarios are drawn here, in order, so the output does not depend on -j.
     jobs = [(a.oracle, ptrs, meta, a.frames, t) + scenario(rng, base, t)

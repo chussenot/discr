@@ -75,6 +75,10 @@ pub struct Carried {
     /// ([`crate::Player::grid_cell`]). `None` is a program that has played no
     /// match: the start position's cell, the original's value there unmeasured.
     pub cells: Option<[u16; 2]>,
+    /// What the pictures left in memory that the opponent reads at disc x = 9
+    /// ([`crate::ai`]): `$7718` set, the third slot of `$770e` used, the fourth
+    /// of `$769e` used. Set-up clears the slots' live bytes and nothing else.
+    pub drawn: [bool; 3],
 }
 
 /// What a match is chosen by.
@@ -211,6 +215,11 @@ impl GameState {
             mark: self.bonus.pos,
             discs: self.discs,
             cells: Some(self.players.map(|p| p.grid_cell)),
+            drawn: [
+                self.effects.near_address_set,
+                self.effects.near_third_used,
+                self.effects.flash_fourth_used,
+            ],
         }
     }
 
@@ -237,6 +246,11 @@ impl GameState {
         st.seed_rng();
         st.bonus = crate::Bonus::new_match(config.mode);
         st.bonus.pos = before.mark;
+        [
+            st.effects.near_address_set,
+            st.effects.near_third_used,
+            st.effects.flash_fourth_used,
+        ] = before.drawn;
 
         // $9e92: entries 1..=16 of both banks.
         for (i, &(tile_type, hp)) in tables::ARENAS[n].iter().enumerate() {
