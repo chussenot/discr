@@ -51,4 +51,4 @@ Implements: bonuses / "Mid-court barrier"; "Barrier deflection"
 Depends on: 1, 2
 Validation: `mise run core-check`, `mise run app-check`
 
-- [ ] 6.1 Barrier lifetime and disc deflection; test against the 1.2 recording; placeholder drawing.
+- [x] 6.1 Barrier lifetime and disc deflection; test against the 1.2 recording; placeholder drawing. (Drawn with the game's own pictures.)

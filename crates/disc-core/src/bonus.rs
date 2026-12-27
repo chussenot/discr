@@ -12,10 +12,12 @@
 //! $9fa6 / $a298  claim at the far / near wall
 //! $8230  the frame countdown of the timed powers, in the VBL handler
 //! $9a52  match setup
+//! $9b3e  the barrier turns a disc back, after that disc's hit tests
 //! ```
 //!
-//! What a held power *does* is in [`crate::powers`]. The mid-court barrier's lifetime is, because the countdown stops while one is
-//! out; its deflection is group 6.
+//! What a held power *does* is in [`crate::powers`]. The mid-court barrier is
+//! all here: its lifetime (the countdown stops while one is out) and
+//! [`Bonus::deflect`].
 
 use crate::match_setup::{MatchRecord, Mode};
 use crate::tile::{self, Collapse};
@@ -54,6 +56,10 @@ const GROWN: u8 = 7;
 /// The `$6e16`/`$6e17` byte of an object that is out.
 const OUT: u8 = 0xff;
 /// Both fighters' shield in training, `$9a88`.
+/// `$9b52`: the depth of the barrier.
+const BARRIER_DEPTH: i16 = 40;
+/// `$9b78`: a lower disc passes under it.
+const BARRIER_HEIGHT: i16 = 70;
 const TRAINING_SHIELD: u16 = 5000;
 
 /// One fighter's power: `$6d1c`/`$6d20`/`$6d1e` or `$6d9a`/`$6d9e`/`$6d9c`.
@@ -136,6 +142,35 @@ impl Bonus {
     #[must_use]
     pub fn tile_cell(&self) -> Option<i16> {
         (self.tile != 0).then_some(self.pos as i16)
+    }
+
+    /// `$9b3e`, at the end of a disc's step (`$a65a`): a disc that crosses
+    /// depth 40 this pass, at height 70 or more and from 8 left to 16 right of
+    /// the barrier, is sent back one deeper on the side it came to, at depth
+    /// speed 1, and the barrier starts to leave. `z_before` is the depth the
+    /// disc had before this step. It still turns discs while it retracts,
+    /// because `$6e17` is `$ff` until it has.
+    pub fn deflect(&mut self, disc: &mut DiscSlot, z_before: i16) {
+        if self.barrier != OUT {
+            return;
+        }
+        let z = disc.world_z;
+        // $9b4a: the sign of the depth speed picks the test.
+        let deeper = disc.dir_kind >= 0;
+        let crossed = if deeper {
+            z_before < BARRIER_DEPTH && z >= BARRIER_DEPTH
+        } else {
+            z_before > BARRIER_DEPTH && z <= BARRIER_DEPTH
+        };
+        let left = self.pos as i16 - 8;
+        if !crossed
+            || !(left..=left + 0x18).contains(&disc.world_x)
+            || disc.world_y < BARRIER_HEIGHT
+        {
+            return;
+        }
+        self.life = 0;
+        (disc.dir_kind, disc.world_z) = if deeper { (-1, z - 1) } else { (1, z + 1) };
     }
 
     /// `$9c52`, once per pass. `rng` is `$6c5d` and `stride` `$6ab5`.

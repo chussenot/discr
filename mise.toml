@@ -245,14 +245,19 @@ BONUS_CODE1_FULL_MIN_AGREE = "46"
 # bonus_code1 stops at an unexplained aim on frame 21.
 MATCH_IDLE = "tests/fixtures/match_idle.ndjson"
 # Since player 1 catches its own disc (player-one-offense group 4) and the
-# powers take effect: 577 (388 before). It stops at frame 578 on
-# discs[1].world_z, where the ST turns a disc back at depth 41: the barrier's
-# deflection, not simulated yet (bonus-system group 6).
-MATCH_IDLE_COMPUTED_MIN_AGREE = "577"
-MATCH_IDLE_DRAWS_MIN_AGREE = "577"
+# powers take effect: 577 (388 before). Since the barrier turns discs back
+# (bonus-system group 6) the whole recording agrees: 928.
+MATCH_IDLE_COMPUTED_MIN_AGREE = "928"
+MATCH_IDLE_DRAWS_MIN_AGREE = "928"
 MATCH_IDLE_OWN_MIN_AGREE = "282"
 BONUS_CODE1_COMPUTED_MIN_AGREE = "20"
 BONUS_CODE1_DRAWS_MIN_AGREE = "20"
+# A barrier rolled, one of player 2's discs turned back by it and the barrier
+# gone, from a copy of the kept seed with another $6c5d (tests/fixtures/
+# barrier_match.provenance.md). The whole recording, the barrier's columns
+# compared. 179 without the deflection.
+BARRIER_MATCH = "tests/fixtures/barrier_match.ndjson"
+BARRIER_MATCH_MIN_AGREE = "199"
 # A rally from the kept seed (tests/fixtures/rally.provenance.md). Its starting
 # plan (rally.ai.json) is MEASURED from the seed, as match_idle's is;
 # bonus_code1's is fitted. With bonuses simulated (bonus-system 2 and 3) the
@@ -402,6 +407,7 @@ run = [
   "cargo run -q -p disc-tools --bin tracecheck -- $BONUS_CODE1 --computed-opponent --resync rng --min-agree $BONUS_CODE1_DRAWS_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $RALLY --computed-opponent --min-agree $RALLY_COMPUTED_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $RALLY --computed-opponent --resync rng --min-agree $RALLY_DRAWS_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $BARRIER_MATCH --computed-opponent --min-agree $BARRIER_MATCH_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $DOUBLE_DAMAGE --computed-opponent --min-agree $DOUBLE_DAMAGE_COMPUTED_MIN_AGREE",
 ]
 

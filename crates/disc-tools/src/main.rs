@@ -76,10 +76,11 @@ use serde::Deserialize;
 /// end flags and `finished`), +1 (round-rules 3, `match_record.score`), +5
 /// (bonus-system 2 and 3: the countdown, the code on offer and player 2's
 /// held power), +4
-/// (round-rules 4, the clock and time-up). The
+/// (round-rules 4, the clock and time-up), +3 (bonus-system 6, the barrier and
+/// the object's position and life). The
 /// three animation rows cover both players since `live-opponent-animation`
 /// group 3, which adds no row.
-const SCHEMA_COMPARED: usize = 39;
+const SCHEMA_COMPARED: usize = 42;
 /// `docs/state-schema.md`, "Waived and excluded": 10 rows marked `waived:`.
 ///
 /// 17 through Part 10, -2 in Part 12 (discr-ovl.3: the far bank's rows moved
@@ -147,6 +148,15 @@ fn not_in_trace(f: &Frame) -> Vec<&'static str> {
     }
     if f.mint_6e3a.is_none() {
         v.push("bonus.code ($6e3a)");
+    }
+    if f.barrier_6e17.is_none() {
+        v.push("bonus.barrier ($6e17)");
+    }
+    if f.pos_6e36.is_none() {
+        v.push("bonus.pos ($6e36)");
+    }
+    if f.life_6e38.is_none() {
+        v.push("bonus.life ($6e38)");
     }
     if f.bonus_6d9a.is_none() {
         v.push("bonus.held[1].code ($6d9a)");
@@ -363,6 +373,14 @@ struct Frame {
     /// ST `$6e3a`, the bonus code on offer.
     #[serde(default)]
     mint_6e3a: Option<u16>,
+    /// ST `$6e17`, `$6e36`, `$6e38`: the barrier's state, and the position and
+    /// life of whichever object is out. Absent on traces minted before them.
+    #[serde(default)]
+    barrier_6e17: Option<u8>,
+    #[serde(default)]
+    pos_6e36: Option<u16>,
+    #[serde(default)]
+    life_6e38: Option<u16>,
     /// ST `$6d9a`, `$6d9e`, `$6d9c`: player 2's power, its uses and frames.
     #[serde(default)]
     bonus_6d9a: Option<u16>,
@@ -709,9 +727,9 @@ impl Frame {
         for (tile, &(tile_type, hp)) in st.tiles_far.iter_mut().zip(&self.banks) {
             *tile = Tile { tile_type, hp };
         }
-        // The bonus state. A trace has no column for player 1's power, nor for
-        // the object's life or position: an object is out where a position is
-        // marked, with its whole life ahead of it.
+        // The bonus state. A trace has no column for player 1's power. Without
+        // the object's columns a tile is out where a position is marked, with
+        // its whole life ahead of it, and no barrier is out.
         st.rng = self.rng_6c5d.unwrap_or(0);
         st.match_record.clock_running = self.clock_run.is_none_or(|r| r != 0);
         st.match_record.clock = self.clock.unwrap_or_default();
@@ -742,6 +760,12 @@ impl Frame {
             st.bonus.life = 250;
             st.bonus.grown = 7;
         }
+        st.bonus.barrier = self.barrier_6e17.unwrap_or(0);
+        if st.bonus.barrier != 0 {
+            st.bonus.grown = 7;
+        }
+        st.bonus.pos = self.pos_6e36.unwrap_or(st.bonus.pos);
+        st.bonus.life = self.life_6e38.unwrap_or(st.bonus.life);
         st
     }
 }
@@ -1156,6 +1180,13 @@ fn checks(expected: &Frame, got: &GameState) -> Vec<Check> {
             got.bonus.countdown,
         ),
         ("code", expected.mint_6e3a.filter(|_| rolls), got.bonus.code),
+        (
+            "barrier",
+            expected.barrier_6e17.filter(|_| rolls).map(u16::from),
+            got.bonus.barrier.into(),
+        ),
+        ("pos", expected.pos_6e36.filter(|_| rolls), got.bonus.pos),
+        ("life", expected.life_6e38.filter(|_| rolls), got.bonus.life),
         ("held[1].code", expected.bonus_6d9a, p2.code),
         ("held[1].uses", expected.code_6d9e, p2.uses),
         ("held[1].frames", expected.code_6d9c, p2.frames),

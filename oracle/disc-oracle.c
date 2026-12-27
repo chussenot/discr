@@ -717,7 +717,13 @@ static void emit_frame(FILE *out, long frame)
         unsigned b = 0x7596 + i * 8;
         fprintf(out, "%s[%u,%u]", i ? "," : "", rd16(b), rd16(b + 2));
     }
-    fprintf(out, "],\"state_sha256\":\"%s\"", h);
+    /* The object the bonus gate has out.  $6e17 is the barrier's state ($ff
+     * out, then the removal draws left); $6e36 is its x, or the bonus tile's
+     * position; $6e38 the gate calls either has left.  $6e16, the tile's
+     * state, shows in the marks of "banks". */
+    fprintf(out, "],\"barrier_6e17\":%u,\"pos_6e36\":%u,\"life_6e38\":%u"
+                 ",\"state_sha256\":\"%s\"",
+            ram[0x6e17], rd16(0x6e36), rd16(0x6e38), h);
     updates_since_sample = 0;
     outer_since_sample = 0;
     pass_n = 0;

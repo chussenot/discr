@@ -64,6 +64,14 @@ Joystick bits: `$01` up, `$02` down, `$04` left, `$08` right, `$80` fire.
 
 [Musashi]: https://github.com/kstenerud/Musashi
 
+## Object columns
+
+Each trace line ends, before `state_sha256`, with `barrier_6e17` (the mid-court
+barrier: 255 while out, then 2 and 1 while its last drawings are erased, 0
+absent), `pos_6e36` (the barrier's x, a multiple of 16; or the bonus tile's
+position 0..7) and `life_6e38` (gate calls the barrier or tile still has).
+Traces recorded before them lack the keys.
+
 ## Investigation flags (Part 10)
 
 Two flags exist for reverse engineering rather than for validation, and both

@@ -134,6 +134,22 @@ speed before the input's own adjustment, at all eight sites.
   tile (the near wall is not on screen) and a row per held power.
 * Tile breaker, shield and long reach have no trace: probes only.
 
+## Findings (group 6)
+
+* `Bonus::deflect` is `$9b3e`, called last in `disc::step` (`$a65a`). Every
+  `barrier_test` probe replays.
+* `match_idle.ndjson` covers the 1.2 window (same seed, same discs): computed, it
+  now agrees to its last row, 928 (577 before), through the turn at frame 578.
+  `barrier_match.ndjson` (`$6c5d` patched) adds the barrier's columns: 199.
+* **The pictures are in the resident image**: 8 of 32 x 38, the list at `$4f94`,
+  the appearing dither at `$ee6`, the projection at depth 40 (screen line 101,
+  x cut to a multiple of 16). At x 16 the front end's pixels equal the screen
+  the original draws (oracle-only). No placeholder is used. Not the original's:
+  which of the 8 pictures is up (it follows the life), and that it is drawn
+  between the two players.
+* `$9b3e` also starts a sound (`$6c5b`, priority 1, `$6664c` or `$861a8`): not
+  emitted by the simulation.
+
 ## Open Questions
 
 - Whether two claims of one object in one pass can happen in play (both discs on

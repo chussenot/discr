@@ -3,7 +3,7 @@
 //! oracle-only). Every expected value is the fixture's.
 //!
 //! What a power *does* to damage, throws and reach is `bonus-system` groups 4
-//! and 5 and is not tested here; nor is the barrier's deflection (group 6).
+//! and 5 and is not tested here.
 
 use disc_core::bonus::{self, Bonus, Held};
 use disc_core::match_setup::{MatchRecord, Mode};
@@ -438,4 +438,36 @@ fn the_match_loop_rolls_and_counts_down() {
         st.tick(Default::default());
         assert_eq!((st.bonus.tile, st.bonus.countdown), (tile, countdown));
     }
+}
+
+/// bonuses / "Barrier deflection": every probed crossing of `$9b3e`, with the
+/// barrier at x 48, out or retracting, and absent or drawn out.
+#[test]
+fn the_barrier_turns_the_discs_the_original_turns() {
+    let mut turned = 0;
+    for r in probes("barrier_test") {
+        let k = &r["in"];
+        let mut b = Bonus {
+            barrier: num(&k["barrier"]) as u8,
+            life: num(&k["life"]) as u16,
+            pos: 48,
+            ..Bonus::default()
+        };
+        let z_before = num(&k["z"]) as i16;
+        let vz = num(&k["vz"]) as i16;
+        let mut disc = DiscSlot {
+            world_x: num(&k["x"]) as i16,
+            world_y: num(&k["y"]) as i16,
+            world_z: z_before + vz,
+            dir_kind: vz,
+            ..DiscSlot::default()
+        };
+        b.deflect(&mut disc, z_before);
+        let out = &r["out"];
+        assert_eq!(i64::from(disc.world_z), num(&out["z"]), "{r}");
+        assert_eq!(i64::from(disc.dir_kind), num(&out["vz"]), "{r}");
+        assert_eq!(i64::from(b.life), num(&out["life"]), "{r}");
+        turned += usize::from(disc.dir_kind != vz);
+    }
+    assert!(turned > 0);
 }

@@ -50,6 +50,9 @@ pub fn match_frame(
     let floor = tiles.floor_mask(state);
     let [far, near] = players::far_to_near(state);
     players::draw(&mut frame, state, far, sprites, &floor);
+    // The barrier stands between the two (depth 40). That the ST draws it in
+    // this order is assumed, not traced.
+    tiles.draw_barrier(&mut frame, state);
     players::draw(&mut frame, state, near, sprites, &floor);
 
     discs(&mut frame, state);

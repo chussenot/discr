@@ -72,6 +72,9 @@ tag or index.
 | `match_record.time_up` | `bool` | `$6c82` | compared |
 | `bonus.countdown` | `u16` | `$6e3c` | compared |
 | `bonus.code` | `u16` | `$6e3a` | compared |
+| `bonus.barrier` | `u8` | `$6e17` | compared |
+| `bonus.pos` | `u16` | `$6e36` | compared |
+| `bonus.life` | `u16` | `$6e38` | compared |
 | `bonus.held[1].code` | `u16` | `$6d9a` | compared |
 | `bonus.held[1].uses` | `u16` | `$6d9e` | compared |
 | `bonus.held[1].frames` | `u16` | `$6d9c` | compared |
@@ -80,14 +83,15 @@ tag or index.
 diagonal jump writes it when it starts, so only a replay seeded mid-jump would
 miss it.
 
-39 compared fields. The end flags, `finished`, `score` and the clock come from their
+42 compared fields. The end flags, `finished`, `score` and the clock come from their
 columns (both players, never resynced), the bonus rows from `gate_6e3c`,
-`mint_6e3a`, `bonus_6d9a`, `code_6d9e` and `code_6d9c`; a trace recorded before
-a column is not compared on it. `countdown` and `code` follow the roll, so they
-are compared only under `--computed-opponent`: with player 2 fed, the draws from
+`mint_6e3a`, `barrier_6e17`, `pos_6e36`, `life_6e38`, `bonus_6d9a`, `code_6d9e`
+and `code_6d9c`; a trace recorded before
+a column is not compared on it. `countdown`, `code`, `barrier`, `pos` and `life`
+follow the roll, so they are compared only under `--computed-opponent`: with player 2 fed, the draws from
 `$6c5d` are missing and the replay rolls but places nothing
-(`Bonus::no_placement`). Player 1's power (`$6d1c`..`$6d20`) and the object's
-life, position and state (`$6e38`, `$6e36`, `$6e16`, `$6e17`) have no column; a
+(`Bonus::no_placement`). Player 1's power (`$6d1c`..`$6d20`) and the tile
+object's state (`$6e16`) have no column; a
 tile's position is compared as bit 7 of `tiles[n].hp`.
 
 Notes on individual rows:
@@ -235,7 +239,7 @@ probes (`tests/fixtures/match_{setup,end}.ndjson`,
 | -- (after the match loop: the wipe, the result screen) | -- | `$97ee`-`$980e`, `$949a` | waived:discr-st8 |
 | -- (player state semantics) | -- | `$10e2c` entries 5,11,14,19,20,21,23,24,27,31 | waived:discr-75o |
 | -- (player states 16, 17) | -- | `$10e2c` entries 16, 17 | waived:discr-rf9 |
-| -- (the bonus effects) | -- | damage, throws and reach under a held power; the barrier's deflection | waived:discr-z8m |
+| -- (the bonus effects) | -- | damage, throws and reach under a held power | waived:discr-z8m |
 | -- (the animation engine) | `pending_state`, `anim_hold`, `anim_cell`, `anim_shown` | `$6caa`, `$6cda`, `$6ce2`, `$6ce4` | waived:discr-75o |
 | `players[n].reach` | `i16` | `player+$12` | waived:discr-b6x |
 | -- (disc screen X) | -- | `disc+$0c` | excluded:projection |

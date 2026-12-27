@@ -11,6 +11,7 @@
 //! | `$14980`, slots `$775e` | the far floor tile dissolves over 48 iterations | the far collapse |
 //! | `$14eb6`, slots `$769e` | a far wall tile is hit and survives: 4 iterations of a flash | [`WallHits`] |
 //! | `$14ba4`, slots `$779e` | the near floor tile dissolves | the near collapse |
+//! | `$12438` | the mid-court barrier: 8 pictures, dithered in and out | `state.bonus` |
 //!
 //! Every picture, position and mask comes from the game's own tables in the
 //! resident image. The near player's wall is behind the viewer and has no
@@ -39,6 +40,16 @@ const WALL_OFFSETS: usize = 0x9F3A;
 const FAR_FLOOR: usize = 0xA18C;
 /// The same for the near floor (`$a392`).
 const NEAR_FLOOR: usize = 0xA3EC;
+/// The barrier's animation list, `$6e18`: 32 entries, then a loop.
+const BARRIER_LIST: usize = 0x4F94;
+/// Its appearing dither, `$6e20`: 16 words per step, 8 steps (`$ee6`..`$fc6`).
+const BARRIER_DITHER: usize = 0xEE6;
+/// Its rows (`$124da`).
+const BARRIER_ROWS: usize = 38;
+/// The x projection (`$59952`) at depth 40 (`$7abe[40]` = 3200).
+const BARRIER_X: usize = 0x59952 + 3200;
+/// The screen line at depth 40 and height 70: `$5b252 + $7b5e[40] + 70 - 60`.
+const BARRIER_Y: usize = 0x5B252 + 1600 + 10;
 /// The hit points `$121fe` draws at most.
 const TOP_HP: i16 = 7;
 /// Tile types that have wall pictures.
@@ -87,8 +98,21 @@ struct Art {
     /// Per type of [`TYPES`].
     flashes: [Vec<Pixels>; 2],
     breaks: Vec<Pixels>,
+    barrier: Barrier,
     far: Vec<FloorTile>,
     near: Vec<FloorTile>,
+}
+
+/// The barrier's pictures and where the game's projection puts them.
+#[derive(Debug)]
+struct Barrier {
+    /// One per entry of the animation list: colour indices of 32 x 38, `None`
+    /// where the mask keeps the background.
+    pictures: Vec<Vec<Option<u8>>>,
+    dither: [[u16; 16]; 8],
+    /// Left edge for each barrier x, in steps of 16.
+    left: [usize; 8],
+    top: usize,
 }
 
 /// The tiles' pictures. Cheap to clone. [`TileArt::default`] (nothing is
@@ -130,6 +154,7 @@ impl TileArt {
         };
         Ok(Self {
             art: Some(Rc::new(Art {
+                barrier: m.barrier()?,
                 walls,
                 pictures,
                 flashes,
@@ -144,6 +169,31 @@ impl TileArt {
     #[must_use]
     pub fn wall_origin(&self, cell: usize) -> Option<(usize, usize)> {
         self.art.as_ref()?.walls.get(cell.checked_sub(1)?).copied()
+    }
+
+    /// Draw the barrier while `$6e17` is `$ff` (`$12438`).
+    ///
+    /// Which picture of the animation is up is not the original's: the ST steps
+    /// the list once per draw, and here it follows the barrier's life.
+    pub fn draw_barrier(&self, frame: &mut Frame, state: &GameState) {
+        let bonus = &state.bonus;
+        let Some(art) = &self.art else { return };
+        if bonus.barrier != 0xff {
+            return;
+        }
+        let barrier = &art.barrier;
+        let age = usize::from(250u16.saturating_sub(bonus.life));
+        let picture = &barrier.pictures[age % barrier.pictures.len()];
+        let dither = &barrier.dither[usize::from(bonus.grown.min(7))];
+        let left = barrier.left[usize::from(bonus.pos >> 4 & 7)];
+        for (i, pixel) in picture.iter().enumerate() {
+            let (x, y) = (i % 32, i / 32);
+            if let Some(c) = *pixel
+                && dither[y % 16] & (0x8000 >> (x % 16)) != 0
+            {
+                set(frame, left + x, barrier.top + y, c);
+            }
+        }
     }
 
     /// Draw `state`'s tiles on `frame`, which holds the bare backdrop.
@@ -398,6 +448,55 @@ impl Memory<'_> {
         }
     }
 
+    /// Per row two groups of 16 pixels, each `planes 0-1`, `planes 2-3` and
+    /// the mask twice (`$124e6`).
+    fn barrier(&self) -> Result<Barrier, String> {
+        let mut pictures = Vec::new();
+        for address in self.list(BARRIER_LIST)? {
+            let mut picture = Vec::with_capacity(32 * BARRIER_ROWS);
+            for group in 0..2 * BARRIER_ROWS {
+                let at = address + 12 * group;
+                let mut words = [0u16; 5];
+                for (n, w) in words.iter_mut().enumerate() {
+                    *w = self.word(at + 2 * n)?;
+                }
+                for bit in (0..16).rev() {
+                    let index = (0..4).fold(0u8, |c, p| c | ((words[p] >> bit & 1) as u8) << p);
+                    picture.push((words[4] >> bit & 1 == 0).then_some(index));
+                }
+            }
+            pictures.push(picture);
+        }
+        let mut dither = [[0; 16]; 8];
+        for (step, rows) in dither.iter_mut().enumerate() {
+            for (row, word) in rows.iter_mut().enumerate() {
+                *word = self.word(BARRIER_DITHER + 32 * step + 2 * row)?;
+            }
+        }
+        // `$12460`-`$12482`: the projected x, from the screen's centre, cut to
+        // a multiple of 16.
+        let mut left = [0; 8];
+        for (i, at) in left.iter_mut().enumerate() {
+            let x = 16 * i;
+            let sx = if x < 80 {
+                160 - usize::from(self.bytes(BARRIER_X + 79 - x, 1)?[0])
+            } else {
+                160 + usize::from(self.bytes(BARRIER_X + x - 80, 1)?[0])
+            };
+            *at = sx & !15;
+        }
+        let top = usize::from(self.bytes(BARRIER_Y, 1)?[0]);
+        if pictures.is_empty() || top + BARRIER_ROWS > HEIGHT {
+            return Err("tiles: the barrier's tables do not decode".into());
+        }
+        Ok(Barrier {
+            pictures,
+            dither,
+            left,
+            top,
+        })
+    }
+
     fn picture(
         &self,
         at: usize,
@@ -562,6 +661,39 @@ pub(crate) mod tests {
             collapse_far: ram.collapses(memory, 0x775E, 0x7596, FAR_FLOOR),
             ..GameState::default()
         }
+    }
+
+    /// The barrier at x 16, compared once by hand with the screen the original
+    /// draws (disc-oracle's `$78300` at frame 155 of
+    /// `barrier_match.ndjson`'s run): every one of its 420 opaque pixels lies
+    /// in 32 x 38 from (80, 101) and has the same colour index.
+    #[test]
+    fn the_barrier_is_drawn_where_the_original_draws_it() {
+        let (_, art) = assets();
+        let mut state = GameState::default();
+        state.bonus.barrier = 0xff;
+        state.bonus.pos = 16;
+        state.bonus.grown = 7;
+        state.bonus.life = 250;
+        let drawn = |state: &GameState| {
+            let mut frame = Frame::new();
+            frame.pixels.fill(0xff);
+            art.draw_barrier(&mut frame, state);
+            (0..WIDTH * HEIGHT)
+                .filter(|&i| frame.pixels[i] != 0xff)
+                .map(|i| (i % WIDTH, i / WIDTH))
+                .collect::<Vec<_>>()
+        };
+        let full = drawn(&state);
+        assert_eq!(full.len(), 420);
+        assert!(
+            full.iter()
+                .all(|&(x, y)| (80..112).contains(&x) && (101..139).contains(&y))
+        );
+        state.bonus.grown = 0;
+        assert!(drawn(&state).len() < full.len(), "it appears dithered");
+        state.bonus.barrier = 2;
+        assert!(drawn(&state).is_empty(), "removed");
     }
 
     #[test]

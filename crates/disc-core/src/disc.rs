@@ -727,6 +727,9 @@ pub fn step(
     if owner != disc.aim {
         crate::round::transfer_at_near_wall(players);
     }
+    // $a65a bsr $9b3e: the mid-court barrier, last, on the depth the hit tests
+    // left.
+    bonus.deflect(disc, z_before);
 }
 
 /// Serve a disc from `thrower`, who is player `who`, into the first free slot.
