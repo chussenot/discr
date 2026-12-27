@@ -4,9 +4,9 @@ Implements: simulation-tick / "Catch-up after a slow iteration"; "Seeded randomn
 Depends on: none
 Validation: `mise run core-check`
 
-- [ ] 1.1 Check on every committed trace that passes per iteration equal the previous iteration's frame span; commit the script as a test.
-- [ ] 1.2 Probe `$d2cc` calls across a match with two-pass frames and record each call's stride against the frame counter.
-- [ ] 1.3 Record pass and iteration counts on Hatari for one seed where available; write the comparison with the oracle to a report, or state that it could not be run.
+- [x] 1.1 Check on every committed trace that passes per iteration equal the previous iteration's frame span; commit the script as a test.
+- [x] 1.2 Probe `$d2cc` calls across a match with two-pass frames and record each call's stride against the frame counter.
+- [x] 1.3 Record pass and iteration counts on Hatari for one seed where available; write the comparison with the oracle to a report, or state that it could not be run.
 
 ## 2. The simulation paces itself
 

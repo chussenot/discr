@@ -45,8 +45,8 @@ timing, so the oracle's schedule is itself approximate; Hatari is the reference.
 
 ## Risks / Trade-offs
 
-- A stride read by a pass that crosses a VBL may differ from the sampled frame;
-  group 1 measures this per call.
+- A stride read by a pass that crosses a VBL differs from the sampled frame
+  (measured, see Findings).
 - Other users of the generator (bonus rolls) make computed replay diverge until
   `bonus-system` lands. That is expected and reported.
 - Own-paced play differs from a loaded ST in collapse timing and random sequence.
@@ -59,4 +59,19 @@ timing, so the oracle's schedule is itself approximate; Hatari is the reference.
 - "Replay no longer feeds pass counts" cannot hold for traces where the original
   fell behind without a cost model. This change keeps timing as declared data
   for those. Accept?
-- What the pass schedule looks like on Hatari for the same seeds.
+- How should the generator behave when `$da0e` spins until a VBL? The number
+  of draws before it depends on CPU time.
+
+## Findings (group 1)
+
+Detail and method: `reports/main-loop-pacing.md`.
+
+- Passes(k) = span(k-1) with no exception on all seven oracle traces that have
+  the columns and on a Hatari recording (`tests/fixtures/pacing_hatari.ndjson`).
+- The AI's stride is `frame as u8` of the row the pass is counted in, for 135,162
+  of 135,166 draws. The rest follow a VBL landing inside `$da0e`'s loop, which
+  spins for as long as the stride is a multiple of 16 and the nibble is bad.
+  `ai.rs` `throw_blind` only approximates this (bump every 256 draws).
+- Hatari's schedule differs from the oracle's (64 of 568 idle frames; 23 against
+  27 two-pass frames, at different times). This answers the question of what
+  Hatari looks like for one seed: same rule, different slow frames.
