@@ -4,8 +4,11 @@ Implements: audio / "Replay rate"; audio / "Disc sounds"; audio / "One voice wit
 Depends on: none
 Validation: `mise run oracle`; fixture regenerates byte-identical
 
-- [ ] 1.1 Add `--sound-out` to the oracle and fix the README's Timer A statement; commit logs for the recorded scenarios with provenance
-- [ ] 1.2 Probe `$a6c2` over a long match to list which rebounds ring; revise "Disc sounds"
+- [x] 1.1 Record every sound start with `scripts/sound_log.py` (it probes each start site and watches the timer's control register, which replaced the planned `--sound-out` flag) and fix the README's Timer A statement; commit logs for the recorded scenarios with provenance
+- [x] 1.2 Probe `$a6c2` over a long match to list which rebounds ring; revise "Disc sounds"
+
+Four of the 29 start sites were not reached and stay code-read: `$bf5e`,
+`$c01a`, `$c42a` (opponent falls) and `$10bea` (player one falls).
 
 ## 2. True samples at the true rate
 

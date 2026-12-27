@@ -1,0 +1,798 @@
+{"run":"idle","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"idle","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"idle","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"idle","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"idle","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"idle","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"ended":180}
+{"run":"idle","frame":230,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c170","events":["p2 state 16>17","disc0 thrown"],"replaced":247}
+{"run":"idle","frame":247,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 0>16","disc0 vx -2>2"],"replaced":248}
+{"run":"idle","frame":248,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 dk -3>1","near tile 5 2,1>0,0"]}
+{"run":"idle","frame":248,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc0 dk -3>1","near tile 5 2,1>0,0"],"replaced":281}
+{"run":"idle","frame":263,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>17","disc1 thrown"]}
+{"run":"idle","frame":281,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"idle","frame":281,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"ended":346}
+{"run":"idle","frame":328,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"idle","frame":328,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"idle","frame":331,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc1 vx 2>-2"]}
+{"run":"idle","frame":346,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["p2 state 2>20","disc0 vx -2>2","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"idle","frame":346,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 2>20","disc0 vx -2>2","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"idle","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"replaced":361}
+{"run":"idle","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"ended":391}
+{"run":"idle","frame":408,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 dk -1>1"],"replaced":409}
+{"run":"idle","frame":409,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -2>2"],"replaced":431}
+{"run":"idle","frame":431,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":441}
+{"run":"idle","frame":495,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 20>11","disc1 dk 1>-1"],"replaced":507}
+{"run":"idle","frame":519,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0c4","events":["p2 state 15>17","disc0 thrown"],"replaced":530}
+{"run":"idle","frame":530,"site":"1115e","what":"player one struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a656","events":["p1 state 0>11","p1 energy 5>2","p2 state 6>0","disc1 dk -1>1"],"replaced":531}
+{"run":"idle","frame":531,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["p2 state 0>1","disc0 dk -5>1","near tile 8 1,4>1,1"],"ended":553}
+{"run":"idle","frame":565,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 20>11","disc1 dk 1>-1"],"replaced":578}
+{"run":"idle","frame":578,"site":"9c1c","what":"bonus mark hit (2)","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65e","events":["p2 state 6>0","disc1 dk -1>1"],"replaced":611}
+{"run":"idle","frame":619,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc1 thrown"],"replaced":630}
+{"run":"idle","frame":630,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -5>1","near tile 7 2,4>2,1"],"replaced":640}
+{"run":"idle","frame":646,"site":"1115e","what":"player one struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a656","events":["p1 state 0>12","p1 energy 2>0","p2 state 2>20","disc1 dk 1>-1"],"replaced":654}
+{"run":"idle","frame":654,"site":"f190","what":"player one dies","priority":5,"started":true,"sample":"MORT","addr":"80000","ret":"10ec0","events":["p1 state 0>23"],"ended":751}
+{"run":"idle","frame":666,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>17","disc0 thrown"]}
+{"run":"idle","frame":674,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"walkleft","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"walkleft","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p1 state 20>0","disc1 vx -4>4"],"replaced":37}
+{"run":"walkleft","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"walkleft","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"walkleft","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"walkleft","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"replaced":169}
+{"run":"walkleft","frame":169,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0dc","events":["p2 state 15>17","disc1 thrown"],"replaced":187}
+{"run":"walkleft","frame":187,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 7 2,4>0,0"]}
+{"run":"walkleft","frame":187,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 7 2,4>0,0"],"replaced":213}
+{"run":"walkleft","frame":205,"site":"1115e","what":"player one struck","priority":1,"started":false,"events":["p1 state 0>12","p1 energy 5>0","disc1 dk 1>-1"]}
+{"run":"walkleft","frame":213,"site":"f190","what":"player one dies","priority":5,"started":true,"sample":"MORT","addr":"80000","ret":"10ec0","events":["p1 state 0>23"],"ended":310}
+{"run":"walkleft","frame":228,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 15>17","disc0 thrown"]}
+{"run":"walkleft","frame":236,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26","near tile 15 2,1>0,1"]}
+{"run":"leftright","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"leftright","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"leftright","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"leftright","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"leftright","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"leftright","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"replaced":169}
+{"run":"leftright","frame":169,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0dc","events":["p2 state 15>17","disc1 thrown"],"replaced":187}
+{"run":"leftright","frame":187,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 7 2,4>0,0"]}
+{"run":"leftright","frame":187,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 7 2,4>0,0"],"ended":252}
+{"run":"leftright","frame":238,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 dk 1>-1"]}
+{"run":"leftright","frame":286,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc1 thrown"],"replaced":304}
+{"run":"leftright","frame":304,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 3 1,4>0,0"]}
+{"run":"leftright","frame":304,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 3 1,4>0,0"],"replaced":343}
+{"run":"leftright","frame":318,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 dk -1>1"]}
+{"run":"leftright","frame":325,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 4>17","disc2 thrown"]}
+{"run":"leftright","frame":341,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc2 vx 4>-4"]}
+{"run":"leftright","frame":343,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc2 dk -3>1","near tile 8 1,4>0,0"]}
+{"run":"leftright","frame":343,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc2 dk -3>1","near tile 8 1,4>0,0"],"replaced":395}
+{"run":"leftright","frame":377,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>17","disc1 thrown"]}
+{"run":"leftright","frame":381,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc2 vx -4>4"]}
+{"run":"leftright","frame":395,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"leftright","frame":395,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"replaced":441}
+{"run":"leftright","frame":399,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 dk 1>-1"]}
+{"run":"leftright","frame":419,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 3>17","disc3 thrown"]}
+{"run":"leftright","frame":423,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc2 dk 1>-1"]}
+{"run":"leftright","frame":437,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc3 dk -3>1"]}
+{"run":"leftright","frame":441,"site":"10f92","what":"player one floor gone","priority":5,"started":true,"sample":"CHUTE","addr":"63312","ret":"96d4","events":["p1 state 14>31","p2 state 20>0"],"ended":508}
+{"run":"leftright","frame":443,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 0>26","disc3 vx 4>-4"]}
+{"run":"leftright","frame":443,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26","disc3 vx 4>-4"]}
+{"run":"autopilot","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"autopilot","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"autopilot","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"autopilot","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"autopilot","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p1 state 13>0","disc0 vx 2>-2"],"replaced":158}
+{"run":"autopilot","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"ended":180}
+{"run":"autopilot","frame":230,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c170","events":["p2 state 16>17","disc0 thrown"],"replaced":242}
+{"run":"autopilot","frame":242,"site":"1115e","what":"player one struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a656","events":["p1 state 13>11","p1 energy 5>0","p2 state 1>20","disc0 dk -3>1"],"replaced":247}
+{"run":"autopilot","frame":247,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx -2>2"],"replaced":250}
+{"run":"autopilot","frame":250,"site":"f190","what":"player one dies","priority":5,"started":true,"sample":"MORT","addr":"80000","ret":"10ec0","events":["p1 state 0>23"],"ended":347}
+{"run":"autopilot","frame":255,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"rand1","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"rand1","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"rand1","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"rand1","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"rand1","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p1 state 5>0","disc0 vx 2>-2"],"replaced":158}
+{"run":"rand1","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"replaced":169}
+{"run":"rand1","frame":169,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0dc","events":["p2 state 15>17","disc1 thrown"],"replaced":179}
+{"run":"rand1","frame":179,"site":"1115e","what":"player one struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a656","events":["p1 state 24>11","p1 energy 5>0","p2 state 1>20","disc1 dk -3>1"],"replaced":187}
+{"run":"rand1","frame":187,"site":"f190","what":"player one dies","priority":5,"started":true,"sample":"MORT","addr":"80000","ret":"10ec0","events":["p1 state 0>23"],"ended":284}
+{"run":"rand1","frame":192,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"rand2","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"rand2","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"rand2","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"rand2","frame":139,"site":"10b2c","what":"player one fall $10b2c","priority":5,"started":true,"sample":"CHUTE","addr":"63312","ret":"10ec0","events":["p1 state 24>31"],"ended":206}
+{"run":"rand2","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>17","disc0 thrown"]}
+{"run":"rand2","frame":148,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"rand3","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"rand3","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"rand3","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"rand3","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"rand3","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"rand3","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"ended":180}
+{"run":"rand3","frame":230,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c170","events":["p2 state 16>17","disc0 thrown"],"replaced":247}
+{"run":"rand3","frame":247,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 0>16","disc0 vx -2>2"],"replaced":248}
+{"run":"rand3","frame":248,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 dk -3>1","near tile 5 2,1>0,0"]}
+{"run":"rand3","frame":248,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc0 dk -3>1","near tile 5 2,1>0,0"],"replaced":281}
+{"run":"rand3","frame":263,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>17","disc1 thrown"]}
+{"run":"rand3","frame":281,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"rand3","frame":281,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"ended":346}
+{"run":"rand3","frame":328,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"rand3","frame":328,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"rand3","frame":331,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc1 vx 2>-2"]}
+{"run":"rand3","frame":346,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 vx -2>2","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"rand3","frame":346,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 vx -2>2","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"rand3","frame":354,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 1>20","p2 energy 15>12","disc0 dk -1>1"],"replaced":361}
+{"run":"rand3","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 dk 1>-1","disc2 vx 4>-4"],"replaced":361}
+{"run":"rand3","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 dk 1>-1","disc2 vx 4>-4"],"replaced":378}
+{"run":"rand3","frame":378,"site":"a0de","what":"far tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a5e0","events":["disc0 dk 1>-1","far tile 6 1,4>1,1"],"ended":400}
+{"run":"rand3","frame":409,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p1 state 20>0","disc1 vx -2>2"],"replaced":423}
+{"run":"rand3","frame":423,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":441}
+{"run":"rand3","frame":441,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 dk -1>1"],"replaced":456}
+{"run":"rand3","frame":456,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b546","events":["p2 state 4>17","disc2 thrown"],"replaced":467}
+{"run":"rand3","frame":467,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["p1 state 0>5","disc2 dk -5>1","near tile 8 1,4>1,1"],"replaced":473}
+{"run":"rand3","frame":588,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":599}
+{"run":"rand3","frame":599,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["p2 state 1>20","disc0 dk -5>1","near tile 3 1,4>1,1"],"replaced":603}
+{"run":"rand3","frame":603,"site":"a8ae","what":"launch ($a894)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"10890","events":["p1 state 16>17","p2 state 20>0","disc1 thrown"],"replaced":617}
+{"run":"rand3","frame":645,"site":"c8d4","what":"opponent parry","priority":1,"started":true,"sample":"PARADE","addr":"68272","ret":"a65a","events":["disc1 dk 1>-1","far tile 5 2,132>2,4","near tile 5 0,128>0,0"],"replaced":648}
+{"run":"rand3","frame":648,"site":"1115e","what":"player one struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a656","events":["p1 state 14>12","p1 energy 5>2","disc2 dk 1>-1"],"replaced":655}
+{"run":"rand3","frame":655,"site":"c8d4","what":"opponent parry","priority":1,"started":true,"sample":"PARADE","addr":"68272","ret":"a65a","events":["p1 state 12>0","disc0 dk 1>-1"],"replaced":669}
+{"run":"rand3","frame":669,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc2 dk -1>1","near tile 8 1,1>0,0"]}
+{"run":"rand3","frame":669,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc2 dk -1>1","near tile 8 1,1>0,0"],"replaced":732}
+{"run":"rand3","frame":677,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 vx 1>-1"]}
+{"run":"rand3","frame":699,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -1>1","near tile 2 2,4>2,3"]}
+{"run":"rand3","frame":712,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["p2 state 0>27","disc0 dk -1>1","near tile 4 2,5>2,2"]}
+{"run":"rand3","frame":732,"site":"10f92","what":"player one floor gone","priority":5,"started":true,"sample":"CHUTE","addr":"63312","ret":"96d4","events":["p1 state 0>31"],"ended":799}
+{"run":"rand3","frame":735,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"rand4","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"rand4","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"rand4","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"rand4","frame":67,"site":"10b2c","what":"player one fall $10b2c","priority":5,"started":true,"sample":"CHUTE","addr":"63312","ret":"10ec0","events":["p1 state 24>31"],"ended":134}
+{"run":"rand4","frame":73,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"rand5","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"rand5","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"rand5","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"rand5","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"rand5","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"rand5","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"ended":180}
+{"run":"rand5","frame":256,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":266}
+{"run":"rand5","frame":266,"site":"1115e","what":"player one struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a656","events":["p1 state 24>11","p1 energy 5>0","disc0 dk -3>1"],"replaced":274}
+{"run":"rand5","frame":274,"site":"f190","what":"player one dies","priority":5,"started":true,"sample":"MORT","addr":"80000","ret":"10ec0","events":["p1 state 0>23"],"ended":371}
+{"run":"rand5","frame":279,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"rand6","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"rand6","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"rand6","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"rand6","frame":62,"site":"1115e","what":"player one struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a656","events":["p1 state 24>31","p1 energy 5>2","disc1 dk 1>-1"],"replaced":62}
+{"run":"rand6","frame":62,"site":"105c2","what":"player one fall $105c2","priority":5,"started":true,"sample":"CHUTE","addr":"63312","ret":"10ec0","events":["p1 state 24>31","p1 energy 5>2","disc1 dk 1>-1"],"ended":129}
+{"run":"rand6","frame":65,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"rand7","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"rand7","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"rand7","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"replaced":42}
+{"run":"rand7","frame":42,"site":"10b2c","what":"player one fall $10b2c","priority":5,"started":true,"sample":"CHUTE","addr":"63312","ret":"10ec0","events":["p1 state 24>31"],"ended":109}
+{"run":"rand7","frame":65,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"rand8","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"rand8","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"rand8","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"rand8","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p1 state 6>13","p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"rand8","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"rand8","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"ended":180}
+{"run":"rand8","frame":230,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c170","events":["p2 state 16>17","disc0 thrown"],"replaced":246}
+{"run":"rand8","frame":246,"site":"1115e","what":"player one struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a656","events":["p1 state 13>11","p1 energy 5>0","p2 state 20>0","disc0 dk -3>1"],"replaced":247}
+{"run":"rand8","frame":247,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 0>2","disc0 vx -2>2"],"replaced":254}
+{"run":"rand8","frame":254,"site":"f190","what":"player one dies","priority":5,"started":true,"sample":"MORT","addr":"80000","ret":"10ec0","events":["p1 state 0>23"],"ended":351}
+{"run":"rand8","frame":259,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"rand9","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"rand9","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"rand9","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"rand9","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"rand9","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"rand9","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"replaced":169}
+{"run":"rand9","frame":169,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0dc","events":["p2 state 15>17","disc1 thrown"],"replaced":187}
+{"run":"rand9","frame":187,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 7 2,4>0,0"]}
+{"run":"rand9","frame":187,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 7 2,4>0,0"],"ended":252}
+{"run":"rand9","frame":238,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 dk 1>-1"]}
+{"run":"rand9","frame":286,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc1 thrown"],"replaced":304}
+{"run":"rand9","frame":304,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 3 1,4>0,0"]}
+{"run":"rand9","frame":304,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 3 1,4>0,0"],"replaced":342}
+{"run":"rand9","frame":318,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 dk -1>1"]}
+{"run":"rand9","frame":324,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 4>17","disc2 thrown"]}
+{"run":"rand9","frame":342,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc2 vx 4>-4","disc2 dk -3>1","near tile 8 1,4>0,0"]}
+{"run":"rand9","frame":342,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc2 vx 4>-4","disc2 dk -3>1","near tile 8 1,4>0,0"]}
+{"run":"rand9","frame":342,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc2 vx 4>-4","disc2 dk -3>1","near tile 8 1,4>0,0"],"ended":407}
+{"run":"rand9","frame":396,"site":"c996","what":"opponent struck","priority":1,"started":false,"events":["p2 state 15>11","disc2 dk 1>-1"]}
+{"run":"rand9","frame":398,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p1 state 0>1","disc0 dk 1>-1"]}
+{"run":"rand9","frame":420,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0dc","events":["p2 state 15>17","disc1 thrown"],"replaced":439}
+{"run":"rand9","frame":439,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 5 2,1>0,0"]}
+{"run":"rand9","frame":439,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 5 2,1>0,0"],"replaced":450}
+{"run":"rand9","frame":448,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 15>17","disc3 thrown"]}
+{"run":"rand9","frame":450,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 vx -2>2","disc2 dk -1>1","near tile 6 1,1>0,0"]}
+{"run":"rand9","frame":450,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc1 vx -2>2","disc2 dk -1>1","near tile 6 1,1>0,0"]}
+{"run":"rand9","frame":450,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 vx -2>2","disc2 dk -1>1","near tile 6 1,1>0,0"],"replaced":466}
+{"run":"rand9","frame":466,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p1 state 14>31","disc3 dk -3>1"]}
+{"run":"rand9","frame":466,"site":"10722","what":"player one fall $10722","priority":5,"started":true,"sample":"CHUTE","addr":"63312","ret":"10ec0","events":["p1 state 14>31","disc3 dk -3>1"],"ended":533}
+{"run":"rand9","frame":472,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26","disc1 gone","disc2 gone"]}
+{"run":"rand10","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"rand10","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"rand10","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"rand10","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"rand10","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"rand10","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"ended":180}
+{"run":"rand10","frame":230,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c170","events":["p1 state 0>6","p2 state 16>17","disc0 thrown"],"replaced":247}
+{"run":"rand10","frame":247,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 0>16","disc0 vx -2>2"],"replaced":248}
+{"run":"rand10","frame":248,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 dk -3>1","near tile 5 2,1>0,0"]}
+{"run":"rand10","frame":248,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc0 dk -3>1","near tile 5 2,1>0,0"],"replaced":281}
+{"run":"rand10","frame":263,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>17","disc1 thrown"]}
+{"run":"rand10","frame":281,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"rand10","frame":281,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"ended":346}
+{"run":"rand10","frame":328,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"rand10","frame":328,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"rand10","frame":331,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc1 vx 2>-2"]}
+{"run":"rand10","frame":345,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 vx -2>2"]}
+{"run":"rand10","frame":346,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["p2 state 2>20","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"rand10","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"replaced":361}
+{"run":"rand10","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"ended":391}
+{"run":"rand10","frame":409,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -2>2"],"ended":439}
+{"run":"rand10","frame":441,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 dk -1>1"],"ended":471}
+{"run":"rand10","frame":523,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0dc","events":["p2 state 15>17","disc0 thrown"],"replaced":534}
+{"run":"rand10","frame":534,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -5>1","near tile 7 2,4>2,1"],"ended":556}
+{"run":"rand10","frame":644,"site":"a8ae","what":"launch ($a894)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"107e4","events":["p1 state 15>17","disc0 thrown"],"replaced":659}
+{"run":"rand10","frame":659,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc1 thrown"],"replaced":670}
+{"run":"rand10","frame":670,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 vx 2>-2","disc1 dk -5>1","near tile 4 2,5>2,2"],"replaced":688}
+{"run":"rand10","frame":688,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0dc","events":["p2 state 15>17","disc2 thrown"],"replaced":699}
+{"run":"rand10","frame":699,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc2 dk -5>1","near tile 7 2,1>0,0"]}
+{"run":"rand10","frame":699,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc2 dk -5>1","near tile 7 2,1>0,0"],"replaced":752}
+{"run":"rand10","frame":707,"site":"a0de","what":"far tile hit","priority":1,"started":false,"events":["p1 state 24>0","disc0 dk 1>-1","far tile 6 1,4>1,3"]}
+{"run":"rand10","frame":750,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 1>20","disc1 dk 1>-1"]}
+{"run":"rand10","frame":752,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p1 state 24>31","disc0 vx -1>1","near tile 15 2,1>0,1"]}
+{"run":"rand10","frame":752,"site":"10f92","what":"player one floor gone","priority":5,"started":true,"sample":"CHUTE","addr":"63312","ret":"96d4","events":["p1 state 24>31","disc0 vx -1>1","near tile 15 2,1>0,1"],"ended":819}
+{"run":"rand10","frame":754,"site":"c996","what":"opponent struck","priority":1,"started":false,"events":["p2 state 20>11","disc2 dk 1>-1"]}
+{"run":"rand10","frame":761,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"rand11","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"rand11","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"rand11","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"rand11","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"rand11","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"rand11","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"ended":180}
+{"run":"rand11","frame":230,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":248}
+{"run":"rand11","frame":248,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"rand11","frame":248,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc0 dk -3>1","near tile 6 1,1>0,0"],"replaced":273}
+{"run":"rand11","frame":273,"site":"1115e","what":"player one struck","priority":1,"started":false,"events":["p1 state 0>31","p1 energy 5>0","p2 state 2>20","disc0 dk 1>-1"]}
+{"run":"rand11","frame":273,"site":"105c2","what":"player one fall $105c2","priority":5,"started":true,"sample":"CHUTE","addr":"63312","ret":"10ec0","events":["p1 state 0>31","p1 energy 5>0","p2 state 2>20","disc0 dk 1>-1"],"ended":340}
+{"run":"rand11","frame":277,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26","disc0 gone"]}
+{"run":"rand12","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"rand12","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"rand12","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"rand12","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"rand12","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"rand12","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"ended":180}
+{"run":"rand12","frame":230,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c170","events":["p1 state 25>0","p2 state 16>17","disc0 thrown"],"replaced":247}
+{"run":"rand12","frame":247,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 0>16","disc0 vx -2>2"],"replaced":248}
+{"run":"rand12","frame":248,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 dk -3>1","near tile 5 2,1>0,0"]}
+{"run":"rand12","frame":248,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc0 dk -3>1","near tile 5 2,1>0,0"],"replaced":281}
+{"run":"rand12","frame":263,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p1 state 25>0","p2 state 16>17","disc1 thrown"]}
+{"run":"rand12","frame":281,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"rand12","frame":281,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"replaced":306}
+{"run":"rand12","frame":306,"site":"1115e","what":"player one struck","priority":1,"started":false,"events":["p1 state 24>31","p1 energy 5>0","disc1 dk 1>-1"]}
+{"run":"rand12","frame":306,"site":"105c2","what":"player one fall $105c2","priority":5,"started":true,"sample":"CHUTE","addr":"63312","ret":"10ec0","events":["p1 state 24>31","p1 energy 5>0","disc1 dk 1>-1"],"ended":373}
+{"run":"rand12","frame":328,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 3>17","disc0 thrown"]}
+{"run":"rand12","frame":336,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"hold_up","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"hold_up","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"hold_up","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"replaced":46}
+{"run":"hold_up","frame":46,"site":"10b2c","what":"player one fall $10b2c","priority":5,"started":true,"sample":"CHUTE","addr":"63312","ret":"10ec0","events":["p1 state 24>31"],"ended":113}
+{"run":"hold_up","frame":65,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"hold_down","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"hold_down","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"hold_down","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"hold_down","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"hold_down","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"hold_down","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"ended":180}
+{"run":"hold_down","frame":230,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c170","events":["p2 state 16>17","disc0 thrown"],"replaced":247}
+{"run":"hold_down","frame":247,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 0>16","disc0 vx -2>2"],"replaced":248}
+{"run":"hold_down","frame":248,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 dk -3>1","near tile 5 2,1>0,0"]}
+{"run":"hold_down","frame":248,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc0 dk -3>1","near tile 5 2,1>0,0"],"replaced":281}
+{"run":"hold_down","frame":263,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>17","disc1 thrown"]}
+{"run":"hold_down","frame":281,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"hold_down","frame":281,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"ended":346}
+{"run":"hold_down","frame":328,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"hold_down","frame":328,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"hold_down","frame":331,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc1 vx 2>-2"]}
+{"run":"hold_down","frame":345,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 vx -2>2"]}
+{"run":"hold_down","frame":346,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"hold_down","frame":353,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p1 state 0>6","p2 state 1>20","p2 energy 15>12","disc0 dk -1>1"],"replaced":361}
+{"run":"hold_down","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 dk 1>-1","disc2 vx 4>-4"],"replaced":361}
+{"run":"hold_down","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 dk 1>-1","disc2 vx 4>-4"],"replaced":378}
+{"run":"hold_down","frame":378,"site":"a0de","what":"far tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a5e0","events":["disc0 dk 1>-1","far tile 6 1,4>1,1"],"ended":400}
+{"run":"hold_down","frame":409,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -2>2"],"replaced":418}
+{"run":"hold_down","frame":418,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p1 state 25>0","p2 state 16>17","disc2 thrown"],"replaced":423}
+{"run":"hold_down","frame":423,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":429}
+{"run":"hold_down","frame":429,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc2 dk -5>1"],"replaced":441}
+{"run":"hold_down","frame":495,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 0>11","disc1 dk 1>-1"],"ended":535}
+{"run":"hold_down","frame":547,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0dc","events":["p2 state 15>17","disc0 thrown"],"replaced":549}
+{"run":"hold_down","frame":549,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -1>1","near tile 7 2,4>2,1"],"replaced":558}
+{"run":"hold_down","frame":558,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -5>1","near tile 3 1,4>1,1"],"ended":580}
+{"run":"hold_left","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"hold_left","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"hold_left","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"hold_left","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"hold_left","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"hold_left","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["p1 state 1>13","disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"ended":180}
+{"run":"hold_left","frame":230,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c170","events":["p2 state 16>17","disc0 thrown"],"replaced":242}
+{"run":"hold_left","frame":242,"site":"1115e","what":"player one struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a656","events":["p1 state 13>11","p1 energy 5>0","p2 state 1>20","disc0 dk -3>1"],"replaced":247}
+{"run":"hold_left","frame":247,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx -2>2"],"replaced":250}
+{"run":"hold_left","frame":250,"site":"f190","what":"player one dies","priority":5,"started":true,"sample":"MORT","addr":"80000","ret":"10ec0","events":["p1 state 0>23"],"ended":347}
+{"run":"hold_left","frame":255,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"hold_right","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"hold_right","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"hold_right","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"hold_right","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"hold_right","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"hold_right","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"replaced":169}
+{"run":"hold_right","frame":169,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0dc","events":["p2 state 15>17","disc1 thrown"],"replaced":187}
+{"run":"hold_right","frame":187,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 7 2,4>0,0"]}
+{"run":"hold_right","frame":187,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 7 2,4>0,0"],"ended":252}
+{"run":"hold_right","frame":238,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 dk 1>-1"]}
+{"run":"hold_right","frame":286,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc1 thrown"],"replaced":304}
+{"run":"hold_right","frame":304,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 3 1,4>0,0"]}
+{"run":"hold_right","frame":304,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 3 1,4>0,0"],"replaced":342}
+{"run":"hold_right","frame":318,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p1 state 2>14","disc0 dk -1>1"]}
+{"run":"hold_right","frame":324,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 4>17","disc2 thrown"]}
+{"run":"hold_right","frame":342,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc2 vx 4>-4","disc2 dk -3>1","near tile 8 1,4>0,0"]}
+{"run":"hold_right","frame":342,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc2 vx 4>-4","disc2 dk -3>1","near tile 8 1,4>0,0"]}
+{"run":"hold_right","frame":342,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc2 vx 4>-4","disc2 dk -3>1","near tile 8 1,4>0,0"],"replaced":394}
+{"run":"hold_right","frame":376,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>17","disc1 thrown"]}
+{"run":"hold_right","frame":380,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc2 vx -4>4"]}
+{"run":"hold_right","frame":394,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"hold_right","frame":394,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"replaced":440}
+{"run":"hold_right","frame":398,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 dk 1>-1"]}
+{"run":"hold_right","frame":420,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 3>17","disc3 thrown"]}
+{"run":"hold_right","frame":422,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc2 vx -1>1","disc2 dk 1>-1"]}
+{"run":"hold_right","frame":438,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 1>20","disc3 dk -3>1"]}
+{"run":"hold_right","frame":440,"site":"10f92","what":"player one floor gone","priority":5,"started":true,"sample":"CHUTE","addr":"63312","ret":"96d4","events":["p1 state 14>31"],"ended":507}
+{"run":"hold_right","frame":442,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 20>26"]}
+{"run":"hold_fireup","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"hold_fireup","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"hold_fireup","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"hold_fireup","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"hold_fireup","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"hold_fireup","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"ended":180}
+{"run":"hold_fireup","frame":230,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c170","events":["p2 state 16>17","disc0 thrown"],"replaced":247}
+{"run":"hold_fireup","frame":247,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 0>16","disc0 vx -2>2"],"replaced":248}
+{"run":"hold_fireup","frame":248,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 dk -3>1","near tile 5 2,1>0,0"]}
+{"run":"hold_fireup","frame":248,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc0 dk -3>1","near tile 5 2,1>0,0"],"replaced":281}
+{"run":"hold_fireup","frame":263,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>17","disc1 thrown"]}
+{"run":"hold_fireup","frame":281,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"hold_fireup","frame":281,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"ended":346}
+{"run":"hold_fireup","frame":328,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"hold_fireup","frame":328,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"hold_fireup","frame":331,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc1 vx 2>-2"]}
+{"run":"hold_fireup","frame":346,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["p2 state 2>20","disc0 vx -2>2","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"hold_fireup","frame":346,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 2>20","disc0 vx -2>2","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"hold_fireup","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"replaced":361}
+{"run":"hold_fireup","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"ended":391}
+{"run":"hold_fireup","frame":408,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 dk -1>1"],"replaced":409}
+{"run":"hold_fireup","frame":409,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -2>2"],"replaced":431}
+{"run":"hold_fireup","frame":431,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":441}
+{"run":"hold_fireup","frame":495,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 20>11","disc1 dk 1>-1"],"replaced":507}
+{"run":"hold_fireup","frame":519,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0c4","events":["p2 state 15>17","disc0 thrown"],"replaced":530}
+{"run":"hold_fireup","frame":530,"site":"1115e","what":"player one struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a656","events":["p1 state 0>11","p1 energy 5>2","p2 state 6>0","disc1 dk -1>1"],"replaced":531}
+{"run":"hold_fireup","frame":531,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["p2 state 0>1","disc0 dk -5>1","near tile 8 1,4>1,1"],"ended":553}
+{"run":"hold_fireup","frame":565,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 20>11","disc1 dk 1>-1"],"replaced":578}
+{"run":"hold_fireup","frame":578,"site":"9c1c","what":"bonus mark hit (2)","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65e","events":["p2 state 6>0","disc1 dk -1>1"]}
+{"run":"hold_firedown","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"hold_firedown","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"hold_firedown","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"hold_firedown","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"hold_firedown","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"hold_firedown","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"ended":180}
+{"run":"hold_firedown","frame":230,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c170","events":["p2 state 16>17","disc0 thrown"],"replaced":247}
+{"run":"hold_firedown","frame":247,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 0>16","disc0 vx -2>2"],"replaced":248}
+{"run":"hold_firedown","frame":248,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 dk -3>1","near tile 5 2,1>0,0"]}
+{"run":"hold_firedown","frame":248,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc0 dk -3>1","near tile 5 2,1>0,0"],"replaced":281}
+{"run":"hold_firedown","frame":263,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>17","disc1 thrown"]}
+{"run":"hold_firedown","frame":281,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"hold_firedown","frame":281,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"ended":346}
+{"run":"hold_firedown","frame":328,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"hold_firedown","frame":328,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"hold_firedown","frame":331,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc1 vx 2>-2"]}
+{"run":"hold_firedown","frame":345,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 vx -2>2"]}
+{"run":"hold_firedown","frame":346,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["p2 state 2>20","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"hold_firedown","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"replaced":361}
+{"run":"hold_firedown","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"ended":391}
+{"run":"hold_firedown","frame":408,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 dk -1>1"],"replaced":409}
+{"run":"hold_firedown","frame":409,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -2>2"],"replaced":423}
+{"run":"hold_firedown","frame":423,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":441}
+{"run":"hold_firedown","frame":495,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 20>11","disc1 dk 1>-1"],"replaced":507}
+{"run":"hold_firedown","frame":519,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0c4","events":["p2 state 15>17","disc0 thrown"],"replaced":530}
+{"run":"hold_firedown","frame":530,"site":"11086","what":"player one parry","priority":1,"started":true,"sample":"PARADE","addr":"68272","ret":"a656","events":["p2 state 6>0","disc1 dk -1>1"],"replaced":531}
+{"run":"hold_firedown","frame":531,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["p2 state 0>15","disc0 dk -5>1","near tile 8 1,4>1,1"],"replaced":547}
+{"run":"hold_firedown","frame":547,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0dc","events":["p2 state 15>17","disc2 thrown"],"replaced":555}
+{"run":"hold_firedown","frame":555,"site":"11086","what":"player one parry","priority":1,"started":true,"sample":"PARADE","addr":"68272","ret":"a656","events":["p2 state 0>15","disc2 dk -5>5"],"replaced":568}
+{"run":"hold_firedown","frame":568,"site":"a0de","what":"far tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a5e0","events":["disc2 dk 5>-1","far tile 3 1,4>1,1"],"replaced":571}
+{"run":"hold_firedown","frame":571,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0c4","events":["p2 state 15>17","disc3 thrown"],"replaced":582}
+{"run":"hold_firedown","frame":582,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc3 dk -5>1","near tile 8 1,1>0,0"]}
+{"run":"hold_firedown","frame":582,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc3 dk -5>1","near tile 8 1,1>0,0"]}
+{"run":"hold_firedown","frame":585,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 1>20","disc0 dk 1>-1","disc1 vx -2>2"]}
+{"run":"hold_firedown","frame":585,"site":"c996","what":"opponent struck","priority":1,"started":false,"events":["p2 state 1>20","disc0 dk 1>-1","disc1 vx -2>2"]}
+{"run":"hold_firedown","frame":591,"site":"a0de","what":"far tile hit","priority":1,"started":false,"events":["disc1 dk 1>-1","far tile 5 2,4>2,1"]}
+{"run":"hold_fireleft","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"hold_fireleft","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"hold_fireleft","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"hold_fireleft","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"hold_fireleft","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"hold_fireleft","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"ended":180}
+{"run":"hold_fireleft","frame":230,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c170","events":["p2 state 16>17","disc0 thrown"],"replaced":247}
+{"run":"hold_fireleft","frame":247,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 0>16","disc0 vx -2>2"],"replaced":248}
+{"run":"hold_fireleft","frame":248,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 dk -3>1","near tile 5 2,1>0,0"]}
+{"run":"hold_fireleft","frame":248,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc0 dk -3>1","near tile 5 2,1>0,0"],"replaced":281}
+{"run":"hold_fireleft","frame":263,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>17","disc1 thrown"]}
+{"run":"hold_fireleft","frame":281,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"hold_fireleft","frame":281,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"ended":346}
+{"run":"hold_fireleft","frame":328,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"hold_fireleft","frame":328,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"hold_fireleft","frame":331,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc1 vx 2>-2"]}
+{"run":"hold_fireleft","frame":346,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["p2 state 2>20","disc0 vx -2>2","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"hold_fireleft","frame":346,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 2>20","disc0 vx -2>2","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"hold_fireleft","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"replaced":361}
+{"run":"hold_fireleft","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"ended":391}
+{"run":"hold_fireleft","frame":408,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 dk -1>1"],"replaced":409}
+{"run":"hold_fireleft","frame":409,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -2>2"],"replaced":431}
+{"run":"hold_fireleft","frame":431,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":441}
+{"run":"hold_fireleft","frame":495,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 20>11","disc1 dk 1>-1"],"replaced":507}
+{"run":"hold_fireleft","frame":519,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0c4","events":["p2 state 15>17","disc0 thrown"],"replaced":530}
+{"run":"hold_fireleft","frame":530,"site":"1115e","what":"player one struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a656","events":["p1 state 0>11","p1 energy 5>2","p2 state 6>0","disc1 dk -1>1"],"replaced":531}
+{"run":"hold_fireleft","frame":531,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["p2 state 0>1","disc0 dk -5>1","near tile 8 1,4>1,1"],"ended":553}
+{"run":"hold_fireleft","frame":565,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 20>11","disc1 dk 1>-1"],"replaced":578}
+{"run":"hold_fireleft","frame":578,"site":"9c1c","what":"bonus mark hit (2)","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65e","events":["p2 state 6>0","disc1 dk -1>1"]}
+{"run":"hold_fireright","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"hold_fireright","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"hold_fireright","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"hold_fireright","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"hold_fireright","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"hold_fireright","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"ended":180}
+{"run":"hold_fireright","frame":230,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c170","events":["p2 state 16>17","disc0 thrown"],"replaced":247}
+{"run":"hold_fireright","frame":247,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 0>16","disc0 vx -2>2"],"replaced":248}
+{"run":"hold_fireright","frame":248,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 dk -3>1","near tile 5 2,1>0,0"]}
+{"run":"hold_fireright","frame":248,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc0 dk -3>1","near tile 5 2,1>0,0"],"replaced":281}
+{"run":"hold_fireright","frame":263,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>17","disc1 thrown"]}
+{"run":"hold_fireright","frame":281,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"hold_fireright","frame":281,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"ended":346}
+{"run":"hold_fireright","frame":328,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"hold_fireright","frame":328,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"hold_fireright","frame":331,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc1 vx 2>-2"]}
+{"run":"hold_fireright","frame":346,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["p2 state 2>20","disc0 vx -2>2","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"hold_fireright","frame":346,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 2>20","disc0 vx -2>2","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"hold_fireright","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"replaced":361}
+{"run":"hold_fireright","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"ended":391}
+{"run":"hold_fireright","frame":408,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 dk -1>1"],"replaced":409}
+{"run":"hold_fireright","frame":409,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -2>2"],"replaced":431}
+{"run":"hold_fireright","frame":431,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":441}
+{"run":"hold_fireright","frame":495,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 20>11","disc1 dk 1>-1"],"replaced":507}
+{"run":"hold_fireright","frame":519,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0c4","events":["p2 state 15>17","disc0 thrown"],"replaced":530}
+{"run":"hold_fireright","frame":530,"site":"1115e","what":"player one struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a656","events":["p1 state 0>11","p1 energy 5>2","p2 state 6>0","disc1 dk -1>1"],"replaced":531}
+{"run":"hold_fireright","frame":531,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["p2 state 0>1","disc0 dk -5>1","near tile 8 1,4>1,1"],"ended":553}
+{"run":"hold_fireright","frame":565,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 20>11","disc1 dk 1>-1"],"replaced":578}
+{"run":"hold_fireright","frame":578,"site":"9c1c","what":"bonus mark hit (2)","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65e","events":["p2 state 6>0","disc1 dk -1>1"]}
+{"run":"holds4","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"holds4","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"holds4","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"holds4","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"holds4","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"holds4","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"ended":180}
+{"run":"holds4","frame":230,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c170","events":["p2 state 16>17","disc0 thrown"],"replaced":247}
+{"run":"holds4","frame":247,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 0>16","disc0 vx -2>2"],"replaced":248}
+{"run":"holds4","frame":248,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 dk -3>1","near tile 5 2,1>0,0"]}
+{"run":"holds4","frame":248,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc0 dk -3>1","near tile 5 2,1>0,0"],"replaced":281}
+{"run":"holds4","frame":263,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>17","disc1 thrown"]}
+{"run":"holds4","frame":281,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"holds4","frame":281,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"ended":346}
+{"run":"holds4","frame":328,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"holds4","frame":328,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"holds4","frame":331,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc1 vx 2>-2"]}
+{"run":"holds4","frame":346,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["p2 state 2>20","disc0 vx -2>2","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"holds4","frame":346,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 2>20","disc0 vx -2>2","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"holds4","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"replaced":361}
+{"run":"holds4","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"ended":391}
+{"run":"holds4","frame":408,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 dk -1>1"],"replaced":409}
+{"run":"holds4","frame":409,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -2>2"],"replaced":423}
+{"run":"holds4","frame":423,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":441}
+{"run":"holds4","frame":495,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 20>11","disc1 dk 1>-1"],"replaced":507}
+{"run":"holds4","frame":519,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0c4","events":["p2 state 15>17","disc0 thrown"],"replaced":531}
+{"run":"holds4","frame":531,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -5>1","near tile 8 1,4>1,1"],"replaced":549}
+{"run":"holds4","frame":613,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0dc","events":["p2 state 15>17","disc0 thrown"],"replaced":623}
+{"run":"holds4","frame":623,"site":"10664","what":"player one fall $10664","priority":5,"started":true,"sample":"CHUTE","addr":"63312","ret":"10ec0","events":["p1 state 13>31"],"ended":690}
+{"run":"holds4","frame":624,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 dk -5>1","near tile 3 1,4>1,1"]}
+{"run":"holds4","frame":637,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 15>17","disc0 thrown"]}
+{"run":"holds4","frame":645,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"holds37","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"holds37","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"holds37","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"holds37","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"holds37","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"holds37","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"ended":180}
+{"run":"holds37","frame":230,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c170","events":["p2 state 16>17","disc0 thrown"],"replaced":247}
+{"run":"holds37","frame":247,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 0>16","disc0 vx -2>2"],"replaced":248}
+{"run":"holds37","frame":248,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 dk -3>1","near tile 5 2,1>0,0"]}
+{"run":"holds37","frame":248,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc0 dk -3>1","near tile 5 2,1>0,0"],"replaced":281}
+{"run":"holds37","frame":263,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>17","disc1 thrown"]}
+{"run":"holds37","frame":281,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"holds37","frame":281,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"ended":346}
+{"run":"holds37","frame":328,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"holds37","frame":328,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"holds37","frame":331,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p1 state 0>8","disc1 vx 2>-2"]}
+{"run":"holds37","frame":346,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["p2 state 2>20","disc0 vx -2>2","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"holds37","frame":346,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 2>20","disc0 vx -2>2","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"holds37","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"replaced":361}
+{"run":"holds37","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"ended":391}
+{"run":"holds37","frame":408,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 dk -1>1"],"replaced":409}
+{"run":"holds37","frame":409,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -2>2"],"replaced":423}
+{"run":"holds37","frame":423,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":441}
+{"run":"holds37","frame":541,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0f4","events":["p2 state 15>17","disc0 thrown"],"replaced":551}
+{"run":"holds37","frame":693,"site":"1115e","what":"player one struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a656","events":["p2 state 1>20","disc0 dk -1>1"],"replaced":728}
+{"run":"holds37","frame":728,"site":"c8d4","what":"opponent parry","priority":1,"started":true,"sample":"PARADE","addr":"68272","ret":"a65a","events":["disc0 dk 1>-1"],"ended":747}
+{"run":"holds37","frame":758,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c158","events":["p2 state 16>17","disc1 thrown"],"replaced":769}
+{"run":"holds37","frame":769,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -5>1","near tile 2 2,4>2,1"],"replaced":782}
+{"run":"holds37","frame":782,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c158","events":["p2 state 16>17","disc0 dk -1>1","disc2 thrown"],"replaced":793}
+{"run":"holds37","frame":875,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":893}
+{"run":"holds37","frame":893,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","near tile 7 2,4>2,1"],"replaced":899}
+{"run":"holds37","frame":899,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc1 thrown"],"replaced":917}
+{"run":"holds37","frame":917,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 7 2,1>0,0"]}
+{"run":"holds37","frame":917,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 7 2,1>0,0"],"ended":982}
+{"run":"holds37","frame":925,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 vx 2>-2"]}
+{"run":"holds37","frame":949,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc1 vx 2>-2"]}
+{"run":"holds37","frame":969,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 4>17","disc2 thrown"]}
+{"run":"holds37","frame":973,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 dk 1>-1"]}
+{"run":"holds37","frame":999,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 0>12","p2 energy 15>12","disc0 dk -1>1"],"replaced":1001}
+{"run":"holds37","frame":1023,"site":"a0de","what":"far tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a5e0","events":["disc0 dk 1>-1","far tile 8 1,4>1,1"],"replaced":1039}
+{"run":"holds37","frame":1094,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc2 dk -3>1","near tile 3 1,4>1,1"],"replaced":1103}
+{"run":"holds37","frame":1103,"site":"a8ae","what":"launch ($a894)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"10860","events":["p1 state 16>17","disc0 dk -1>1","disc1 thrown"],"replaced":1105}
+{"run":"holds37","frame":1180,"site":"a0a4","what":"far tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a5e0","events":["disc1 dk 1>-1","far tile 8 1,1>0,0"],"ended":1245}
+{"run":"holds37","frame":1201,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 4>17","disc0 thrown"]}
+{"run":"holds37","frame":1203,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc3 dk 1>-1"]}
+{"run":"holds37","frame":1219,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 1>20","disc0 dk -3>1"]}
+{"run":"holds37","frame":1413,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","near tile 4 2,5>2,2"],"replaced":1417}
+{"run":"holds37","frame":1458,"site":"a8ae","what":"launch ($a894)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"107e4","events":["p1 state 15>17","disc2 thrown"],"replaced":1479}
+{"run":"holds37","frame":1479,"site":"9baa","what":"bonus mark hit (1)","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65e","events":["disc1 dk 1>-1"],"replaced":1487}
+{"run":"holds37","frame":1528,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc2 dk 1>-1","disc3 dk -3>1","far tile 5 2,4>2,3","near tile 3 1,1>0,0"]}
+{"run":"holds37","frame":1528,"site":"a0de","what":"far tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a5e0","events":["disc2 dk 1>-1","disc3 dk -3>1","far tile 5 2,4>2,3","near tile 3 1,1>0,0"],"replaced":1528}
+{"run":"holds37","frame":1528,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc2 dk 1>-1","disc3 dk -3>1","far tile 5 2,4>2,3","near tile 3 1,1>0,0"],"ended":1593}
+{"run":"holds37","frame":1672,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["disc2 dk 1>-1"],"replaced":1695}
+{"run":"holds37","frame":1717,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 dk -3>1","near tile 2 2,1>0,0"]}
+{"run":"holds37","frame":1717,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc0 dk -3>1","near tile 2 2,1>0,0"],"ended":1782}
+{"run":"holds37","frame":1724,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 15>17","disc1 thrown"]}
+{"run":"holds37","frame":1810,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 20>11","disc1 dk 1>-1"],"replaced":1816}
+{"run":"holds37","frame":1851,"site":"1115e","what":"player one struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a656","events":["p1 state 0>11","p1 energy 5>2","disc0 dk -3>1"],"replaced":1859}
+{"run":"holds37","frame":1938,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p1 state 1>20","p2 state 0>11","disc1 dk 1>-1"],"replaced":1948}
+{"run":"holds37","frame":1989,"site":"1115e","what":"player one struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a656","events":["p1 state 19>11","p1 energy 2>0","p2 state 0>6","disc1 dk -1>1"],"replaced":1997}
+{"run":"holds37","frame":1997,"site":"f190","what":"player one dies","priority":5,"started":true,"sample":"MORT","addr":"80000","ret":"10ec0","events":["p1 state 0>23"],"ended":2094}
+{"run":"holds37","frame":2002,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"down_taps","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"down_taps","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"down_taps","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"down_taps","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"down_taps","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"down_taps","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"ended":180}
+{"run":"down_taps","frame":230,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c170","events":["p2 state 16>17","disc0 thrown"],"replaced":247}
+{"run":"down_taps","frame":247,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 0>16","disc0 vx -2>2"],"replaced":248}
+{"run":"down_taps","frame":248,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 dk -3>1","near tile 5 2,1>0,0"]}
+{"run":"down_taps","frame":248,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc0 dk -3>1","near tile 5 2,1>0,0"],"replaced":281}
+{"run":"down_taps","frame":263,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>17","disc1 thrown"]}
+{"run":"down_taps","frame":281,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"down_taps","frame":281,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"ended":346}
+{"run":"down_taps","frame":328,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"down_taps","frame":328,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"down_taps","frame":331,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc1 vx 2>-2"]}
+{"run":"down_taps","frame":345,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 0>2","disc0 vx -2>2"]}
+{"run":"down_taps","frame":347,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["p2 state 2>20","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"],"replaced":361}
+{"run":"down_taps","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"replaced":361}
+{"run":"down_taps","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"ended":391}
+{"run":"down_taps","frame":408,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 dk -1>1"],"replaced":409}
+{"run":"down_taps","frame":409,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -2>2"],"replaced":423}
+{"run":"down_taps","frame":423,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":441}
+{"run":"down_taps","frame":495,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 20>11","disc1 dk 1>-1"],"replaced":519}
+{"run":"down_taps","frame":519,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0dc","events":["p1 state 6>25","p2 state 15>17","disc0 thrown"],"replaced":531}
+{"run":"down_taps","frame":531,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["p2 state 0>1","disc0 dk -5>1","near tile 2 2,4>2,1"],"replaced":549}
+{"run":"down_taps","frame":629,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown","disc1 dk 1>-1"],"replaced":640}
+{"run":"down_taps","frame":640,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -5>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"],"replaced":654}
+{"run":"down_taps","frame":654,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 20>12","p2 energy 15>12","disc1 dk -1>1"],"replaced":679}
+{"run":"down_taps","frame":679,"site":"a0de","what":"far tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a5e0","events":["p2 state 0>1","disc1 dk 1>-1","far tile 6 1,4>1,1"],"ended":701}
+{"run":"down_taps","frame":731,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc2 thrown"],"replaced":746}
+{"run":"down_taps","frame":762,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc3 thrown"],"replaced":780}
+{"run":"down_taps","frame":820,"site":"9baa","what":"bonus mark hit (1)","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65e","events":["p2 state 1>20","disc3 dk 1>-1"],"replaced":824}
+{"run":"down_taps","frame":854,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 0>11","disc0 dk 1>-1"],"replaced":859}
+{"run":"down_taps","frame":859,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc3 dk -1>1","near tile 7 2,4>0,0"]}
+{"run":"down_taps","frame":859,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc3 dk -1>1","near tile 7 2,4>0,0"],"ended":924}
+{"run":"down_taps","frame":874,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc2 vx -2>2"]}
+{"run":"down_taps","frame":902,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 vx -2>2"]}
+{"run":"down_taps","frame":908,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 dk -1>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133"]}
+{"run":"down_taps","frame":909,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc2 dk -1>1"]}
+{"run":"down_taps","frame":919,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc1 dk -1>1"]}
+{"run":"down_taps","frame":980,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0dc","events":["p1 state 0>6","p2 state 15>17","disc0 thrown"],"replaced":998}
+{"run":"down_taps","frame":1052,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 15>11","disc0 dk 1>-1"],"replaced":1076}
+{"run":"down_taps","frame":1106,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 dk -1>1","near tile 8 1,4>0,0"]}
+{"run":"down_taps","frame":1106,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc0 dk -1>1","near tile 8 1,4>0,0"],"replaced":1169}
+{"run":"down_taps","frame":1151,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 15>17","disc1 thrown"]}
+{"run":"down_taps","frame":1169,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 2 2,1>0,0"]}
+{"run":"down_taps","frame":1169,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 2 2,1>0,0"],"ended":1234}
+{"run":"down_taps","frame":1175,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 15>17","disc2 dk 1>-1","disc3 thrown"]}
+{"run":"down_taps","frame":1395,"site":"9baa","what":"bonus mark hit (1)","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65e","events":["p2 state 1>20","disc0 dk 1>-1"],"replaced":1425}
+{"run":"patch_clock","frame":1,"site":"9792","what":"time up","priority":6,"started":true,"sample":"GONG","addr":"82710","ret":"8068","events":[],"ended":148}
+{"run":"patch_clock","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 3>17","disc1 thrown"]}
+{"run":"patch_clock","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc1 vx -4>4"]}
+{"run":"patch_clock","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"]}
+{"run":"patch_clock","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>17","disc0 thrown"]}
+{"run":"patch_clock","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"patch_clock","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"replaced":159}
+{"run":"patch_clock","frame":159,"site":"f190","what":"player one dies","priority":5,"started":true,"sample":"MORT","addr":"80000","ret":"10ec0","events":["p1 state 0>23","p2 state 1>20"],"ended":256}
+{"run":"patch_clock","frame":163,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"patch_p1_dies","frame":1,"site":"f190","what":"player one dies","priority":5,"started":true,"sample":"MORT","addr":"80000","ret":"10ec0","events":["p1 state 0>23"],"ended":98}
+{"run":"patch_p1_dies","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 3>17","disc0 thrown"]}
+{"run":"patch_p1_dies","frame":27,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"patch_p1_wins","frame":1,"site":"f144","what":"player one wins","priority":5,"started":true,"sample":"VICTOIRE","addr":"689ca","ret":"10ec0","events":["p1 state 0>26"],"ended":53}
+{"run":"patch_p1_wins","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 3>17","disc1 thrown"]}
+{"run":"patch_p1_wins","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc1 vx -4>4"]}
+{"run":"patch_p1_wins","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"]}
+{"run":"patch_p1_wins","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"patch_p1_wins","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"patch_p1_wins","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"ended":180}
+{"run":"patch_p1_wins","frame":230,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c170","events":["p2 state 16>17","disc0 thrown"],"replaced":247}
+{"run":"patch_p1_wins","frame":247,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 0>16","disc0 vx -2>2"],"replaced":248}
+{"run":"patch_p1_wins","frame":248,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 dk -3>1","near tile 5 2,1>0,0"]}
+{"run":"patch_p1_wins","frame":248,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc0 dk -3>1","near tile 5 2,1>0,0"],"replaced":281}
+{"run":"patch_p1_wins","frame":263,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>17","disc1 thrown"]}
+{"run":"patch_p1_wins","frame":281,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"patch_p1_wins","frame":281,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"ended":346}
+{"run":"patch_p1_wins","frame":328,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"patch_p1_wins","frame":328,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"patch_p1_wins","frame":331,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 gone","disc1 vx 2>-2"]}
+{"run":"patch_p1_wins","frame":346,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["p2 state 2>20","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"patch_p1_wins","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"replaced":361}
+{"run":"patch_p1_wins","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc1 dk 1>-1","disc2 vx 4>-4"],"ended":391}
+{"run":"patch_p1_wins","frame":454,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b52e","events":["p2 state 4>17","disc0 thrown"],"replaced":465}
+{"run":"patch_p1_wins","frame":465,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 1>20","disc0 dk -5>1"],"replaced":477}
+{"run":"patch_p1_wins","frame":477,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx -4>4"],"ended":507}
+{"run":"patch_p1_wins","frame":547,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0dc","events":["p2 state 15>17","disc0 thrown"],"replaced":561}
+{"run":"patch_p1_wins","frame":561,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 20>11","disc0 dk 5>-1"],"replaced":579}
+{"run":"patch_p1_wins","frame":579,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p2 state 20>0","disc0 vx 2>-2"],"replaced":596}
+{"run":"patch_p1_wins","frame":596,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0dc","events":["p2 state 15>17","disc0 dk -1>1","disc1 thrown"]}
+{"run":"patch_p2_wins","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b496","events":["p2 state 3>17","disc0 thrown"],"replaced":27}
+{"run":"patch_p2_wins","frame":27,"site":"abf0","what":"opponent wins","priority":4,"started":true,"sample":"VICTOIRE","addr":"689ca","ret":"10ed2","events":["p2 state 0>26"],"ended":79}
+{"run":"patch_p1_floor","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"patch_p1_floor","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"patch_p1_floor","frame":37,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 0,0>0,128"],"ended":67}
+{"run":"patch_p1_floor","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"patch_p1_floor","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["p1 state 5>0","p2 state 2>16","disc0 vx 2>-2"],"replaced":158}
+{"run":"patch_p1_floor","frame":158,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 0,128>0,0"],"replaced":166}
+{"run":"patch_p1_floor","frame":166,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c170","events":["p2 state 16>17","disc1 thrown"],"replaced":176}
+{"run":"patch_p1_floor","frame":176,"site":"1115e","what":"player one struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a656","events":["p1 state 24>11","p1 energy 5>0","p2 state 1>20","disc1 dk -3>1"],"replaced":184}
+{"run":"patch_p1_floor","frame":184,"site":"f190","what":"player one dies","priority":5,"started":true,"sample":"MORT","addr":"80000","ret":"10ec0","events":["p1 state 0>23"],"ended":281}
+{"run":"patch_p1_floor","frame":189,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"patch_p2_floor","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b466","events":["p2 state 3>17","disc1 thrown"],"replaced":37}
+{"run":"patch_p2_floor","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"patch_p2_floor","frame":37,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"ended":102}
+{"run":"patch_small_memory","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b47e","events":["p2 state 3>17","disc1 thrown"],"replaced":35}
+{"run":"patch_small_memory","frame":35,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"96c2","events":["disc1 vx -4>4"],"replaced":37}
+{"run":"patch_small_memory","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","far tile 4 2,5>2,133","near tile 4 2,5>2,133","near tile 5 2,4>2,1"],"ended":59}
+{"run":"patch_small_memory","frame":140,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":150}
+{"run":"patch_small_memory","frame":150,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":158}
+{"run":"patch_small_memory","frame":158,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -3>1","far tile 4 2,133>2,5","near tile 4 2,133>2,5"],"ended":180}
+{"run":"patch_small_memory","frame":230,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c170","events":["p2 state 16>17","disc0 thrown"],"replaced":247}
+{"run":"patch_small_memory","frame":247,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"96c2","events":["p2 state 0>16","disc0 vx -2>2"],"replaced":248}
+{"run":"patch_small_memory","frame":248,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 dk -3>1","near tile 5 2,1>0,0"]}
+{"run":"patch_small_memory","frame":248,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc0 dk -3>1","near tile 5 2,1>0,0"],"replaced":281}
+{"run":"patch_small_memory","frame":263,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>17","disc1 thrown"]}
+{"run":"patch_small_memory","frame":281,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"patch_small_memory","frame":281,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"ended":346}
+{"run":"patch_small_memory","frame":328,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"patch_small_memory","frame":328,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 3>17","disc0 dk 1>-1","disc2 thrown"]}
+{"run":"patch_small_memory","frame":331,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc1 vx 2>-2"]}
+{"run":"patch_small_memory","frame":346,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc0 vx -2>2","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"patch_small_memory","frame":346,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 vx -2>2","disc2 dk -3>1","far tile 7 2,132>2,4","near tile 7 2,132>2,4"]}
+{"run":"patch_small_memory","frame":354,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a65a","events":["p2 state 1>20","p2 energy 15>12","disc0 dk -1>1"],"replaced":361}
+{"run":"patch_small_memory","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"96c2","events":["disc1 dk 1>-1","disc2 vx 4>-4"],"replaced":361}
+{"run":"patch_small_memory","frame":361,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"96c2","events":["disc1 dk 1>-1","disc2 vx 4>-4"],"replaced":378}
+{"run":"patch_small_memory","frame":378,"site":"a0de","what":"far tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a5e0","events":["disc0 dk 1>-1","far tile 6 1,4>1,1"],"ended":400}
+{"run":"patch_small_memory","frame":409,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"96c2","events":["p1 state 20>0","disc1 vx -2>2"],"replaced":423}
+{"run":"patch_small_memory","frame":423,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":441}
+{"run":"patch_small_memory","frame":441,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"96c2","events":["disc1 dk -1>1"],"replaced":456}
+{"run":"patch_small_memory","frame":456,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b546","events":["p2 state 4>17","disc2 thrown"],"replaced":467}
+{"run":"patch_small_memory","frame":467,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["p1 state 0>5","disc2 dk -5>1","near tile 8 1,4>1,1"],"replaced":473}
+{"run":"patch_small_memory","frame":588,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c188","events":["p2 state 16>17","disc0 thrown"],"replaced":599}
+{"run":"patch_small_memory","frame":599,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["p2 state 1>20","disc0 dk -5>1","near tile 3 1,4>1,1"],"replaced":603}
+{"run":"patch_small_memory","frame":603,"site":"a8ae","what":"launch ($a894)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"10890","events":["p1 state 16>17","p2 state 20>0","disc1 thrown"],"replaced":617}
+{"run":"patch_small_memory","frame":645,"site":"c8d4","what":"opponent parry","priority":1,"started":true,"sample":"PARADE","addr":"68272","ret":"a65a","events":["disc1 dk 1>-1","far tile 5 2,132>2,4","near tile 5 0,128>0,0"],"replaced":648}
+{"run":"patch_small_memory","frame":648,"site":"1115e","what":"player one struck","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a656","events":["p1 state 14>12","p1 energy 5>2","disc2 dk 1>-1"],"replaced":655}
+{"run":"patch_small_memory","frame":655,"site":"c8d4","what":"opponent parry","priority":1,"started":true,"sample":"PARADE","addr":"68272","ret":"a65a","events":["p1 state 12>0","disc0 dk 1>-1"],"replaced":669}
+{"run":"patch_small_memory","frame":669,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc2 dk -1>1","near tile 8 1,1>0,0"]}
+{"run":"patch_small_memory","frame":669,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc2 dk -1>1","near tile 8 1,1>0,0"],"replaced":732}
+{"run":"patch_small_memory","frame":677,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 vx 1>-1"]}
+{"run":"patch_small_memory","frame":699,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -1>1","near tile 2 2,4>2,3"]}
+{"run":"patch_small_memory","frame":712,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["p2 state 0>27","disc0 dk -1>1","near tile 4 2,5>2,2"]}
+{"run":"patch_small_memory","frame":732,"site":"10f92","what":"player one floor gone","priority":5,"started":true,"sample":"CHUTE","addr":"63312","ret":"96d4","events":["p1 state 0>31"],"ended":799}
+{"run":"patch_small_memory","frame":735,"site":"abf0","what":"opponent wins","priority":4,"started":false,"events":["p2 state 0>26"]}
+{"run":"patch_two10","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b466","events":["p2 state 3>17","disc1 thrown"],"replaced":37}
+{"run":"patch_two10","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"patch_two10","frame":37,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"ended":102}
+{"run":"patch_two10","frame":81,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>17","disc0 thrown"]}
+{"run":"patch_two10","frame":91,"site":"c8d4","what":"opponent parry","priority":1,"started":false,"events":["disc1 dk 1>-1"]}
+{"run":"patch_two10","frame":99,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc0 dk -3>1"]}
+{"run":"patch_two10","frame":137,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 vx 2>-2"],"replaced":145}
+{"run":"patch_two10","frame":145,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -1>1","near tile 8 1,4>1,1"],"replaced":155}
+{"run":"patch_two10","frame":155,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 0>11","disc0 dk 1>-1"],"replaced":188}
+{"run":"patch_two10","frame":188,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0dc","events":["p2 state 15>17","disc2 thrown"],"replaced":208}
+{"run":"patch_two10","frame":208,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc2 dk -3>1","near tile 5 2,4>2,1"],"replaced":211}
+{"run":"patch_two10","frame":211,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 dk -1>1"],"replaced":212}
+{"run":"patch_two10","frame":212,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0dc","events":["p2 state 15>17","disc3 thrown"],"replaced":221}
+{"run":"patch_two10","frame":221,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc2 vx -2>2"],"replaced":225}
+{"run":"patch_two10","frame":225,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 dk 1>-1"],"replaced":232}
+{"run":"patch_two10","frame":232,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc3 dk -3>1","near tile 5 2,1>0,0"]}
+{"run":"patch_two10","frame":232,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc3 dk -3>1","near tile 5 2,1>0,0"],"ended":297}
+{"run":"patch_two10","frame":246,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 0>12","p2 energy 15>12","disc1 dk -1>1","disc3 vx -2>2"]}
+{"run":"patch_two10","frame":246,"site":"c996","what":"opponent struck","priority":1,"started":false,"events":["p2 state 0>12","p2 energy 15>12","disc1 dk -1>1","disc3 vx -2>2"]}
+{"run":"patch_two10","frame":267,"site":"a0de","what":"far tile hit","priority":1,"started":false,"events":["disc1 dk 1>-1","disc2 gone","far tile 6 1,4>1,1"]}
+{"run":"patch_two10","frame":290,"site":"c996","what":"opponent struck","priority":1,"started":false,"events":["p2 state 27>12","p2 energy 12>9","disc1 dk -1>1","disc3 gone"]}
+{"run":"patch_two10","frame":313,"site":"a0a4","what":"far tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a5e0","events":["disc1 dk 1>-1","far tile 6 1,1>0,0"],"replaced":362}
+{"run":"patch_two10","frame":338,"site":"c996","what":"opponent struck","priority":1,"started":false,"events":["p2 state 0>12","p2 energy 9>6","disc1 dk -1>1"]}
+{"run":"patch_two10","frame":362,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 16>31","disc0 thrown","far tile 14 1,1>0,1"]}
+{"run":"patch_two10","frame":362,"site":"c7e0","what":"opponent floor gone","priority":4,"started":true,"sample":"CHUTE","addr":"63312","ret":"96d8","events":["p2 state 16>31","disc0 thrown","far tile 14 1,1>0,1"],"replaced":373}
+{"run":"patch_two10","frame":363,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc1 dk 1>-1"]}
+{"run":"patch_two10","frame":373,"site":"f144","what":"player one wins","priority":5,"started":true,"sample":"VICTOIRE","addr":"689ca","ret":"10ee8","events":["p1 state 0>26"],"ended":425}
+{"run":"patch_two15","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b466","events":["p2 state 3>17","disc1 thrown"],"replaced":37}
+{"run":"patch_two15","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"patch_two15","frame":37,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"ended":102}
+{"run":"patch_two15","frame":117,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 dk 1>-1"],"replaced":127}
+{"run":"patch_two15","frame":127,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 0>12","p2 energy 15>12","disc1 dk -1>1"],"replaced":137}
+{"run":"patch_two15","frame":137,"site":"a0de","what":"far tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a5e0","events":["disc1 dk 1>-1","far tile 6 1,4>1,1"],"ended":159}
+{"run":"patch_two15","frame":166,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 25>31","p2 energy 12>9","disc1 dk -1>1"],"replaced":166}
+{"run":"patch_two15","frame":166,"site":"bebe","what":"opponent fall $bebe","priority":4,"started":true,"sample":"CHUTE","addr":"63312","ret":"10ef6","events":["p2 state 25>31","p2 energy 12>9","disc1 dk -1>1"],"replaced":189}
+{"run":"patch_two15","frame":189,"site":"f144","what":"player one wins","priority":5,"started":true,"sample":"VICTOIRE","addr":"689ca","ret":"10ee8","events":["p1 state 0>26"],"ended":241}
+{"run":"patch_two_down","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b466","events":["p2 state 3>17","disc1 thrown"],"replaced":37}
+{"run":"patch_two_down","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"patch_two_down","frame":37,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"replaced":63}
+{"run":"patch_two_down","frame":63,"site":"c4de","what":"opponent fall $c4de","priority":4,"started":true,"sample":"CHUTE","addr":"63312","ret":"10ef6","events":["p2 state 25>31"],"replaced":65}
+{"run":"patch_two_down","frame":65,"site":"f144","what":"player one wins","priority":5,"started":true,"sample":"VICTOIRE","addr":"689ca","ret":"10ee8","events":["p1 state 0>26"],"ended":117}
+{"run":"patch_two_fireup","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b466","events":["p2 state 3>17","disc1 thrown"],"replaced":37}
+{"run":"patch_two_fireup","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc1 dk -3>1","near tile 2 2,4>2,1"],"replaced":43}
+{"run":"patch_two_fireup","frame":43,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0c4","events":["p2 state 15>17","disc2 thrown"],"replaced":61}
+{"run":"patch_two_fireup","frame":61,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc2 dk -3>1","near tile 2 2,1>0,0"]}
+{"run":"patch_two_fireup","frame":61,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc2 dk -3>1","near tile 2 2,1>0,0"],"ended":126}
+{"run":"patch_two_fireup","frame":67,"site":"a98c","what":"launch ($a972)","priority":1,"started":false,"events":["p2 state 15>17","disc3 thrown"]}
+{"run":"patch_two_fireup","frame":79,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 0>27","disc0 dk 1>-1"]}
+{"run":"patch_two_fireup","frame":85,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["disc3 dk -3>1"]}
+{"run":"patch_two_fireup","frame":159,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 dk -1>1"],"replaced":167}
+{"run":"patch_two_fireup","frame":167,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0c4","events":["p2 state 15>17","disc1 thrown"],"replaced":177}
+{"run":"patch_two_fireup","frame":177,"site":"1115e","what":"player one struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a656","events":["p1 state 0>12","p1 energy 5>2","disc0 dk 1>-1"],"replaced":185}
+{"run":"patch_two_fireup","frame":185,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 dk -3>1"],"replaced":191}
+{"run":"patch_two_fireup","frame":191,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0c4","events":["p2 state 15>17","disc2 thrown"],"replaced":195}
+{"run":"patch_two_fireup","frame":195,"site":"a3d8","what":"near tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a622","events":["disc0 dk -1>1","near tile 8 1,4>1,1"],"replaced":201}
+{"run":"patch_two_fireup","frame":201,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"replaced":209}
+{"run":"patch_two_fireup","frame":209,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc2 dk -3>1"],"replaced":215}
+{"run":"patch_two_fireup","frame":215,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0c4","events":["p2 state 15>17","disc3 thrown"],"replaced":233}
+{"run":"patch_two_fireup","frame":233,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc3 dk -3>1"],"ended":263}
+{"run":"patch_two_fireup","frame":315,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0c4","events":["p2 state 15>17","disc0 thrown"],"replaced":333}
+{"run":"patch_two_fireup","frame":333,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 dk -3>1"],"replaced":339}
+{"run":"patch_two_fireup","frame":339,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0c4","events":["p2 state 15>17","disc1 thrown"],"replaced":357}
+{"run":"patch_two_fireup","frame":357,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc1 dk -3>1"],"replaced":363}
+{"run":"patch_two_fireup","frame":363,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"c0c4","events":["p2 state 15>17","disc2 thrown"],"replaced":381}
+{"run":"patch_two_fireup","frame":381,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc2 dk -3>1"],"replaced":387}
+{"run":"patch_two_fireup","frame":918,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 15>12","p2 energy 15>12","disc0 dk -1>1"],"replaced":942}
+{"run":"patch_two_fireup","frame":943,"site":"a0de","what":"far tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a5e0","events":["disc0 dk 1>-1","far tile 6 1,4>1,1"],"replaced":960}
+{"run":"patch_two_fireup","frame":970,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 17>12","p2 energy 12>9","disc0 dk -1>1"],"replaced":984}
+{"run":"patch_two_fireup","frame":997,"site":"a0a4","what":"far tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a5e0","events":["disc0 dk 1>-1","far tile 6 1,1>0,0"],"replaced":1011}
+{"run":"patch_two_fireup","frame":1011,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc3 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"patch_two_fireup","frame":1011,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc3 dk -3>1","near tile 6 1,1>0,0"],"replaced":1026}
+{"run":"patch_two_fireup","frame":1026,"site":"c996","what":"opponent struck","priority":1,"started":false,"events":["p2 state 27>31","p2 energy 9>6","disc0 dk -1>1"]}
+{"run":"patch_two_fireup","frame":1026,"site":"bebe","what":"opponent fall $bebe","priority":4,"started":true,"sample":"CHUTE","addr":"63312","ret":"10ef6","events":["p2 state 27>31","p2 energy 9>6","disc0 dk -1>1"],"replaced":1028}
+{"run":"patch_two_fireup","frame":1028,"site":"f144","what":"player one wins","priority":5,"started":true,"sample":"VICTOIRE","addr":"689ca","ret":"10ee8","events":["p1 state 0>26"],"ended":1080}
+{"run":"patch_two_firedown","frame":19,"site":"a98c","what":"launch ($a972)","priority":1,"started":true,"sample":"LAUNCH","addr":"66f16","ret":"b466","events":["p2 state 3>17","disc1 thrown"],"replaced":37}
+{"run":"patch_two_firedown","frame":37,"site":"a3d8","what":"near tile hit","priority":1,"started":false,"events":["disc1 dk -3>1","near tile 6 1,1>0,0"]}
+{"run":"patch_two_firedown","frame":37,"site":"a372","what":"near tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a622","events":["disc1 dk -3>1","near tile 6 1,1>0,0"],"ended":102}
+{"run":"patch_two_firedown","frame":79,"site":"a6e8","what":"disc rebound","priority":1,"started":false,"events":["p2 state 0>27","disc0 dk 1>-1"]}
+{"run":"patch_two_firedown","frame":159,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 dk -1>1"],"replaced":182}
+{"run":"patch_two_firedown","frame":182,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 vx 2>-2"],"ended":212}
+{"run":"patch_two_firedown","frame":239,"site":"a6e8","what":"disc rebound","priority":1,"started":true,"sample":"VITRE15K","addr":"89c40","ret":"96c2","events":["disc0 dk 1>-1"],"replaced":264}
+{"run":"patch_two_firedown","frame":264,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 8>12","p2 energy 15>12","disc0 dk -1>1"],"replaced":289}
+{"run":"patch_two_firedown","frame":289,"site":"a0de","what":"far tile hit","priority":1,"started":true,"sample":"IMPACT","addr":"6664c","ret":"a5e0","events":["disc0 dk 1>-1","far tile 6 1,4>1,1"],"ended":311}
+{"run":"patch_two_firedown","frame":316,"site":"c996","what":"opponent struck","priority":1,"started":true,"sample":"TOUCHDEF","addr":"861a8","ret":"a65a","events":["p2 state 8>12","p2 energy 12>9","disc0 dk -1>1"],"replaced":343}
+{"run":"patch_two_firedown","frame":343,"site":"a0a4","what":"far tile destroyed","priority":3,"started":true,"sample":"DESDALLE","addr":"64d08","ret":"a5e0","events":["disc0 dk 1>-1","far tile 6 1,1>0,0"],"replaced":372}
+{"run":"patch_two_firedown","frame":372,"site":"c996","what":"opponent struck","priority":1,"started":false,"events":["p2 state 8>31","p2 energy 9>6","disc0 dk -1>1"]}
+{"run":"patch_two_firedown","frame":372,"site":"bebe","what":"opponent fall $bebe","priority":4,"started":true,"sample":"CHUTE","addr":"63312","ret":"10ef6","events":["p2 state 8>31","p2 energy 9>6","disc0 dk -1>1"],"replaced":374}
+{"run":"patch_two_firedown","frame":374,"site":"f144","what":"player one wins","priority":5,"started":true,"sample":"VICTOIRE","addr":"689ca","ret":"10ee8","events":["p1 state 0>26"],"ended":426}

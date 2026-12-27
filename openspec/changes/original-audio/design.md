@@ -50,9 +50,37 @@ timing of the opening (`match-hud-and-screens`).
 - The opening player may be a large piece of work; it is last and can be rendered once
   to samples by the pipeline instead of ported (owner decision).
 
+## Findings (task group 1, oracle only)
+
+Evidence: `tests/fixtures/sound_starts.ndjson` and `sound_rebounds.ndjson`,
+made by `scripts/sound_log.py`; the tables are in their provenance files.
+
+- Timer A runs in the oracle. Every timer start and stop in the recorded runs
+  is accounted for by the 29 sites and the streamer's exit. 25 sites were
+  reached (some only with patched RAM); `$bf5e`, `$c01a`, `$c42a` and `$10bea`
+  stay code-read.
+- Each sample ends after the number of frames its length gives at 4955 Hz.
+- Rebounds: the side walls always ring. The near (z = 0) and far (z = 79) walls
+  ring unless a tile takes the hit, in which case only the tile's sample is
+  tried. There is no floor or ceiling bounce in `$a4ea`.
+- Tile hits are IMPACT at both memory sizes; `$88` selects only rebound,
+  struck, bonus, death and gong sounds. Confirmed with `$88` patched to 0.
+- When player one is knocked out, the opponent's victory sample is dropped, not
+  queued: it is never heard.
+- `$a894` is player one's throw, `$a972` the opponent's.
+- Not done: `--sound-out`. The group was limited to new files and this change's
+  design and tasks, so the log comes from `--probe` and `--watch` instead, and
+  `oracle/README.md` still says Timer A is not emulated. It is.
+- Done at merge: the spec carries this wording in place of the rebound clause
+  of "Disc sounds" and of its "Which surfaces ring" scenario:
+  "a disc bouncing off a side wall, or off a near or far wall where no tile
+  takes the hit, SHALL start the glass sample" / "WHEN a disc bounces off a
+  back wall tile that is still there THEN the tile sample is tried and the
+  glass sample is not". "End of round sounds" should add that the winner's
+  sample is dropped while player one's death sample plays.
+
 ## Open Questions
 
 - What the opening music data is and where (`DISC.ALL` is the likely source), and
   whether it really is audible; not run.
-- Which surfaces reach `$a6c2`.
 - Owner: port the music player, render it offline from the image, or ship without?

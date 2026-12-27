@@ -36,10 +36,12 @@ Anything else in `$FF8000`-`$FFFFFF` **aborts the run**, printing the address
 and PC. `--permissive` downgrades that to a logged warning; a permissive run
 that "passes" is still auditable because every forgiven access is on stderr.
 
-Timer A and Timer B are deliberately **not** emulated. Phase 0 established
-that Timer A is a PSG streamer (its only RAM effect is advancing USP) and
-Timer B writes one palette register, so neither can touch state below
-`$8000`. If the differ ever disagrees, that assumption is the first suspect.
+Timer A **is** emulated (MFP source 13, vector `$4d`): it plays samples, and
+its exit path writes below `$8000`, which an earlier version of this file
+got wrong. A measured run enters its handler about 99 times a frame while a
+sample plays (`scripts/sound_log.py`). Timer B is **not** emulated: it writes
+one palette register and cannot touch state below `$8000`. If the differ ever
+disagrees, that assumption is the first suspect.
 
 ## The sampling-point contract
 
