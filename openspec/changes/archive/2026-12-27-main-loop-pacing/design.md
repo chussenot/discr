@@ -343,3 +343,37 @@ row 120 on through `$6d31` alone (bisected). `from_setup` keeps the seed's.
   replay does not). Not analysed; whether they predate this change is unknown.
 * `window_holds37_st` and `window_p1_wins_st` do not regenerate as committed
   with the oracle before this change either. Left alone.
+
+## Findings (rules7: whole matches from set-up, searched wider)
+
+The three matches st4 left (input seeds 15, 32, 54), and a wider search:
+input seeds 1 to 200 against opponent 15, and input seeds 201 to 208 against
+each of opponents 1 to 18 (`scripts/match_whole.py --timing st`, oracle only,
+not committed). What left the original, and why:
+
+| first field | cause | where | what changed |
+| --- | --- | --- | --- |
+| `players[0].state_index` (seeds 32, 54) | rule: fire alone with a disc in hand in a depth state only runs the tail (`$f30a`), whose end writes state 0 | `match_whole_st_32` | `player.rs` |
+| `players[0].world_y` (seeds 154, 165; opponent 14 seed 204) | rule: a knock-down restarted on the cell `$6ce4` still holds does not sink (`$10562`) | `match_whole_st_14_204` | `enter_anim` |
+| `bonus.barrier` (seed 15) | sampling: the draw takes `$6e17` down (`$01243e`) after the VBL | `match_whole_st_15` | the replay |
+| `rng` after a spin (opponents 5, 18) | the replay's: a second VBL was added after a declared one | `match_whole_st_18_206` | `ai.rs` |
+| `rng` at row 1 (opponents 5 to 9) | CPU time: a VBL inside the first pass | `<trace>.vbl.json` | nothing |
+
+Still leaving: opponent 18, input seed 205, row 876 (`rng`). The VBL falls
+between the spin's `add.b $6ab5` (`$da12`) and its store (`$da16`): 1,869
+probes of `$da12` and 1,868 of `$da16` before it. A sidecar counts whole
+draws, so it cannot say so.
+
+Opponent 16 against a CHALLENGE set-up (8 seeds) differs at row 0 in
+`players[1].state_index`: it is training's first stage, where set-up leaves
+player two's record (`$cdb0`) and the recreation stands the figure idle. The
+game never makes that pairing.
+
+A program's first match (`match_whole.py --first-match`): `$6cb0` and `$6d30`
+are 0 (Hatari). The recreation gave the start position's cell; with 0 a first
+match replays from set-up to exit (input seed 1, 1,065 rows, not committed;
+`match_whole_st_first`, 300 rows). After a match both sides keep the last cell
+stored (`Carried::cells`), as the original's exits do (`$000d`, `$000f`).
+
+`window_holds37_st` and `window_p1_wins_st` were never wrong: their recipe had
+gone stale (`window_st.provenance.md`).

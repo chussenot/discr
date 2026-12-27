@@ -1705,9 +1705,14 @@ pub enum AnimStep {
 /// crate's [`Player::anim_cursor`]) becomes the sequence base immediately --
 /// before the tail has copied anything out of the first cell.
 pub fn enter_anim(player: &mut Player, anim: Anim) {
+    // `$6ce4`, what the last tail copied, is not written here: re-entering the
+    // sequence already loaded keeps the cell it showed, so a knockdown struck
+    // again does not count its first cell as a new one (`$10562`).
+    if player.anim_base != anim.start {
+        player.anim_shown = NO_CELL;
+    }
     player.anim_base = anim.start;
     player.anim_cell = 0;
-    player.anim_shown = NO_CELL;
     player.anim_hold = anim.holds.first().copied().unwrap_or(1);
     // `$6cda = a1` in the same preamble, six-byte cells from `anim_base`.
     player.anim_cursor = anim.start;
@@ -1817,6 +1822,7 @@ fn column(world_x: i16) -> u16 {
 /// result is at most `4 + 8 + 4 = 16`, the bank's last entry ([`TILE_CELLS`]):
 /// `$7696` for player 1 and `$7616` for player 2. Index uses go through `.get`
 /// because the field itself can be seeded with any word.
+#[cfg(test)]
 pub(crate) fn grid_cell(world_x: i16, world_y: i16) -> u16 {
     GRID_CELL_BASE
         + column(world_x)
@@ -2287,7 +2293,9 @@ fn vertical(
         && (input.dir.has(DirBits::DOWN) || player.discs_out != player.disc_cap)
     {
         if p1_throw_choice(player, input, own_bank) != P1Fire::Threw {
-            anim_tick(player);
+            // `$f30a beq $f1c4`: the shared tail, whose terminator puts the
+            // player back to idle (`$f202`-`$f210`).
+            run_out(player, who);
         }
         return;
     }

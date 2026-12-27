@@ -59,7 +59,12 @@ What the game does differently from the original.
   draw) and sets the generator's high nibble. A game with no recording takes
   1,759 (`SPIN_DRAWS`), the median of twelve spins in play, 1,689 to 1,799
   (`spins_in_play_st.ndjson`); the original's count differs from call to call.
-  A replay is given the count (`<trace>.vbl.json`).
+  A replay is given the count (`<trace>.vbl.json`). It cannot be given a VBL
+  that falls between a draw's `add.b $6ab5` and its store: input seed 205
+  against opponent 18 leaves the original that way at row 876.
+* **A VBL inside a match's first pass** splits the generator's stride (measured
+  against opponents 5, 6, 7, 9 and others): the game here takes it whole, a
+  replay is given the count.
 * **The black while loading from the floppy** between front screens is not
   reproduced: 96 to 276 VBLs on Hatari, varying between runs
   (`front_fades.ndjson`). The fades and the shorter blacks are the original's.
@@ -119,7 +124,7 @@ What is true only against the oracle, or never compared.
 * **Code-read only**: the cap of 16383 points; that two-player and abandoned
   matches give none; no clearing of fire when a player has more discs out than
   the cap. Not measured: a report arriving between the two passes of one
-  frame; the grid cell the opponent reads in a program's first match.
+  frame.
 * **What the opponent reads from renderer memory** at disc x = 9, and what is
   carried between matches, are oracle only, on synthetic states for the former.
 * **Older traces feed the joystick byte as it stood after the dispatch**, and

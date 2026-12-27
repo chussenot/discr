@@ -13,8 +13,9 @@ counts come from probing the oracle's run, not from the generator's values.
     python3 scripts/vbl_draws.py --seed seeds/match_challenge.seed \\
         --out tests/fixtures match_whole_st_spin:18:2:530
 
-NAME is a recipe of scripts/st_record.py, or `FILE:OPPONENT:INPUT_SEED:ROWS` for
-a whole match by scripts/match_whole.py, whose trace is written too.  A trace
+NAME is a recipe of scripts/st_record.py, or `FILE:OPPONENT:INPUT_SEED:ROWS`
+(`:first` added: `--first-match`) for a whole match by scripts/match_whole.py,
+whose trace is written too.  A trace
 with such a pass gets `<trace>.vbl.json`: `[{"row": the trace row the pass is
 counted in, from 0, "pass": its number in that iteration, "draws": before the
 VBL}]`.  The recipe's rows must equal the committed trace's.
@@ -109,10 +110,11 @@ def main():
             common = ["--seed", a.seed, "--oracle", os.path.abspath(__file__),
                       "--out", str(made)]
             if ":" in name:
-                file, opponent, input_seed, keep = name.split(":")
+                file, opponent, input_seed, keep, *first = name.split(":")
                 cmd = [SCRIPTS / "match_whole.py", *common, "--timing", "st",
                        "--opponent", opponent, "--input-seed", input_seed,
-                       "--rows", keep, "--name", file]
+                       "--rows", keep, "--name", file,
+                       *(["--first-match"] if first == ["first"] else [])]
             else:
                 cmd = [SCRIPTS / "st_record.py", *common, name]
             subprocess.run([sys.executable, *cmd], env=env, check=True,

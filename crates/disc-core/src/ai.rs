@@ -988,7 +988,12 @@ impl<'a> Call<'a> {
                     ..Aim::default()
                 };
             }
-            if tries.is_multiple_of(SPIN_DRAWS) && self.env.vbl_after.is_none() {
+            // Only a stride that is a multiple of 16 can be stuck: a declared
+            // VBL that has just landed leaves a loop that ends by itself.
+            if tries.is_multiple_of(SPIN_DRAWS)
+                && self.env.stride.is_multiple_of(16)
+                && self.env.vbl_after.is_none()
+            {
                 self.env.vbl_lands();
                 self.env.spun = true;
             }

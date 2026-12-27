@@ -262,7 +262,7 @@ it: what set-up (`$963e`-`$9694`) does not write and the simulation holds.
 | `last_right` | `$6ca8`, `$6d28` | a fire with no left or right reads it |
 | `mark` | `$6e36` | the last mark's position (`bonus.pos`) |
 | `discs` | `$6e3e`.. | every byte of each record but Y, live byte and owner (`$aa50`) |
-| `cells` | `$6cb0`, `$6d30` | the opponent's first decision reads the old cell, before `$96d0` writes the new one; `None` in a first match (start position's cell, original's value unmeasured) |
+| `cells` | `$6cb0`, `$6d30` | the opponent's first decision reads the old cell, before `$96d0` writes the new one; 0 in a first match, as on the original |
 | `drawn` | `$7718`, `$7738`, `$76d8` | the three marks the renderer left that the opponent reads at disc x = 9 (`effects.near_address_set`, `near_third_used`, `flash_fourth_used`) |
 
 `disc_core::career::Career` (the series and progression state, `$6c84`-`$6c9e`,

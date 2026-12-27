@@ -32,12 +32,6 @@ Replayed from `GameState::new_match` by `disc-tools`
 every compared value, the generator and the opponent's byte of every later row.
 The test also holds the 20 VBLs of each against `wipe_hatari.ndjson`.
 
-Input seeds 1 to 60 and 376 were recorded and replayed (not committed): all
-reach their last row except three. Seed 15 leaves the original at row 340
-(`bonus.barrier`), seeds 32 and 54 at rows 381 and 386
-(`players[0].state_index`, the replay staying in state 6 when the original
-leaves it). Not analysed.
-
 ## match_whole_st_6 and match_whole_st_21
 
 Input seed 6, first 726 rows, and input seed 21, which is left at row 393:
@@ -67,3 +61,57 @@ still hold `discs[n].active` of a disc counting down after a catch: the draw
 `tracecheck` does: one higher than its own value, and the next row, of the same
 iteration, showing its own (`computed.rs`, `before_draw`). Seeds 6 and 21 held
 such rows before they were recorded again.
+
+## match_whole_st_32
+
+    python3 scripts/match_whole.py --timing st ... \
+        --input-seed 32 --rows 390 --name match_whole_st_32
+
+sha256 `e1e59d04e8a7c19905bbab2242793750ea1b565fe9d8ee02cf1480e720fa888b`. At row 381 player one leaves state 6 although fire is still
+held: down has been let go with a disc in hand, `$f306` sees fire alone and
+only runs the tail (`$f30a`), and the sequence's terminator writes state 0
+(`$f202`-`$f210`). Input seed 54 leaves state 6 the same way at row 386.
+
+## match_whole_st_15
+
+    python3 scripts/match_whole.py --timing st ... \
+        --input-seed 15 --rows 346 --name match_whole_st_15
+
+sha256 `7d476ab9ceba04e91cfe819ab86e2cbde75db46b998315981af62e3158fd5c75`. Row 340 opens a two-frame iteration and
+still holds `bonus.barrier` 1: the draw of the leaving barrier counts `$6e17`
+down (`$01243e`), in the iteration's second frame (oracle `--watch 0x6e17`).
+The replay accepts it as it does a disc's count.
+
+## match_whole_st_18_206
+
+    python3 scripts/vbl_draws.py --seed seeds/match_challenge.seed \
+        --out tests/fixtures match_whole_st_18_206:18:206:800
+
+sha256 `be9bd4be2c2e1fdd8f4cf07d5fd53742c1cef318e8c7ec4ab9db5a9704c87f92`. Opponent 18's blind
+throw spins at row 796 and the VBL falls after 1,760 draws
+(`match_whole_st_18_206.vbl.json`). The loop then ends within three draws; the
+replay used to add a second VBL at its 1,759th try, which this count had not
+reached when the declared one landed.
+
+## match_whole_st_14_204
+
+    python3 scripts/match_whole.py --timing st ... \
+        --opponent 14 --input-seed 204 --rows 364 --name match_whole_st_14_204
+
+sha256 `7e6f95d8729d35ee89ac32cb64f9ae3bfd4c604e017d98a91863206a661eda46`. Player one is struck down while
+already in the knockdown sequence: it restarts at cell 0, whose block is the
+one `$6ce4` still holds, so `$10562 cmp.l $6ce4,D0; beq` leaves `$6ca6` alone.
+The replay sank them a row (row 359). Input seeds 154 (row 431) and 165 (row
+375) of opponent 15 left the original the same way.
+
+## match_whole_st_first
+
+    python3 scripts/vbl_draws.py --seed seeds/match_challenge.seed \
+        --out tests/fixtures match_whole_st_first:15:1:300:first
+
+sha256 `51e9c185f96fe93de636b0f1b7995f0dd204b86313c060e5faaf0ab9eaf046d2`. `match_whole.py
+--first-match`: both fighters' stored cells (`$6cb0`, `$6d30`) are cleared, as
+they are at the first set-up after a boot (measured on Hatari:
+`setup_state_hatari.ndjson` holds `$6d30`, and the same script run once on
+2026-12-27 with `$6cb0` added to its fields read 0 there too). The VBL inside
+the first pass is declared (`match_whole_st_first.vbl.json`).

@@ -4,10 +4,13 @@ bd discr-1e1.1.2.13. The `holds37` and `patch_p1_wins` programmes of
 `scripts/sound_log.py` under `--timing st`: from the seed, not cut to the legacy
 windows (whose row numbers mean nothing under this schedule).
 
-    python3 -c 'import sys; sys.path.insert(0, "scripts"); import oracle_timing
-    oracle_timing.LEGACY = oracle_timing.flags("st"); import sound_log
-    sound_log.main()' --seed seeds/match_challenge.seed \
+    python3 scripts/sound_log.py --timing st --seed seeds/match_challenge.seed \
         --runs holds37,patch_p1_wins --full --traces DIR --out DIR/log
+
+(The command first committed here rebound `oracle_timing.LEGACY`; `sound_log.py`
+has since taken `--timing`, so it recorded the legacy timing, which these files
+do not match. With the line above both regenerate byte for byte after the thinning
+below: checked 2026-12-27.)
 
 `window_holds37_st` is the first 450 rows of `holds37.ndjson` (all 2999 ticks of
 the run replayed when recorded); `window_p1_wins_st` the whole of

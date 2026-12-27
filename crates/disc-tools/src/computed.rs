@@ -379,14 +379,15 @@ mod training_stages {
             })
     }
 
-    /// A retired disc's count is taken down by the draw (`$012582`), late in an
-    /// iteration, so the row that opens a two-frame iteration can still hold
-    /// the count before it: `tracecheck`'s `sampled_before_draw`, for a set-up
-    /// match. Only one higher than the replay's, and only when the next row, of
-    /// the same iteration, shows the replay's.
+    /// A retired disc's count (`$012582`) and a leaving barrier's (`$01243e`,
+    /// in its draw `$12438`) are taken down by the draw, late in an iteration,
+    /// so the row that opens a two-frame iteration can still hold the count
+    /// before it: `tracecheck`'s `sampled_before_draw`, for a set-up match.
+    /// Only one higher than the replay's, and only when the next row, of the
+    /// same iteration, shows the replay's.
     fn before_draw(frames: &[Frame], n: usize, state: &GameState, c: &crate::Check) -> bool {
-        c.field.starts_with("discs[")
-            && c.field.ends_with("].active")
+        (c.field.starts_with("discs[") && c.field.ends_with("].active")
+            || c.field == "bonus.barrier")
             && c.expected == c.got + 1
             && torn("_st", frames, n, state, &c.field)
     }
@@ -519,9 +520,12 @@ mod training_stages {
         let vbl = u32::from(frames[0].vbl_6ab4);
         let mut state = GameState::new_match(MatchConfig::new(Mode::Challenge, opponent), vbl);
         state.discs = frames[0].seed().discs;
-        // `$6cb0` / `$6d30`, which set-up leaves (`Carried::cells`).
+        // `$6cb0` / `$6d30`, which set-up leaves (`Carried::cells`). A first
+        // match after a boot holds none, which is what `new_match` gives.
         for (player, before) in state.players.iter_mut().zip(frames[0].seed().players) {
-            player.grid_cell = before.grid_cell;
+            if before.grid_cell != 0 {
+                player.grid_cell = before.grid_cell;
+            }
         }
         let mid = sampled_before_the_first_pass(&serde_json::from_str(rows[0]).expect("json"));
         for (n, (line, frame)) in rows.iter().zip(&frames).enumerate() {
@@ -670,11 +674,17 @@ mod training_stages {
 
     /// Rows on which a catch's countdown is sampled before the draw
     /// ([`before_draw`]), which stopped a replay: input seeds 36 (rows 270 to
-    /// 274) and 38 (row 198). Seeds 6 and 21, which used to hold them, are
+    /// 274) and 38 (row 198), and the same for the barrier leaving in input
+    /// seed 15 (row 340). Seeds 6 and 21, which used to hold them, are
     /// still replayed to their last row (`match_whole_st.provenance.md`).
     #[test]
     fn a_count_sampled_before_the_draw_does_not_stop_a_match() {
         for (name, text, sampled_early) in [
+            (
+                "match_whole_st_15",
+                include_str!("../../../tests/fixtures/match_whole_st_15.ndjson"),
+                true,
+            ),
             (
                 "match_whole_st_36",
                 include_str!("../../../tests/fixtures/match_whole_st_36.ndjson"),
@@ -703,6 +713,15 @@ mod training_stages {
         }
     }
 
+    /// Input seed 32's first 390 rows: at row 381 fire alone, after down is
+    /// let go with a disc in hand, only runs the tail (`$f30a`), and the
+    /// down sequence running out there puts the player back to idle.
+    #[test]
+    fn a_depth_sequence_runs_out_with_fire_held() {
+        let text = include_str!("../../../tests/fixtures/match_whole_st_32.ndjson");
+        replay_from_set_up(&text.lines().collect::<Vec<_>>());
+    }
+
     /// Opponent 18's blind throw spins on a stride of `$20` in this match, at
     /// row 796 (`match_spin_st.provenance.md`): with the draws before the VBL
     /// declared, the generator and the stick after are the simulation's own,
@@ -726,6 +745,48 @@ mod training_stages {
             draws: 1,
         }]);
         assert!(std::panic::catch_unwind(|| replay_against(18, &wrong, &rows, false)).is_err());
+    }
+
+    /// Opponent 18's spin at row 796 of input seed 206, 1,760 draws before the
+    /// VBL: the one VBL ends it, and no second one is supplied a draw or two
+    /// short of the count that stands for an undeclared one.
+    #[test]
+    fn a_declared_spin_takes_one_vbl() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/match_whole_st_18_206.ndjson"
+        );
+        let text = std::fs::read_to_string(path).expect("fixture");
+        let vbls = Vbls::load(std::path::Path::new(path)).expect("vbl sidecar");
+        replay_against(18, &vbls, &text.lines().collect::<Vec<_>>(), false);
+    }
+
+    /// Opponent 14, input seed 204: at row 356 player one is struck down again
+    /// with the knockdown's first cell already copied (`$6ce4`), so the handler
+    /// finds nothing new (`$10562`) and does not sink them a row (row 359).
+    #[test]
+    fn a_second_knockdown_does_not_sink_on_the_cell_already_shown() {
+        let text = include_str!("../../../tests/fixtures/match_whole_st_14_204.ndjson");
+        replay_against(
+            14,
+            &Vbls::default(),
+            &text.lines().collect::<Vec<_>>(),
+            false,
+        );
+    }
+
+    /// The first match after a boot: `$6cb0` and `$6d30` are 0 at its set-up,
+    /// and the opponent's first decision reads them. Nothing of the cells comes
+    /// from the recording (`replay_against` takes none where its row holds 0).
+    #[test]
+    fn a_first_match_finds_no_cell_stored() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/match_whole_st_first.ndjson"
+        );
+        let text = std::fs::read_to_string(path).expect("fixture");
+        let vbls = Vbls::load(std::path::Path::new(path)).expect("vbl sidecar");
+        replay_against(15, &vbls, &text.lines().collect::<Vec<_>>(), false);
     }
 
     /// `match_walk`'s recipe under ST timing (`match_walk_st.provenance.md`).
@@ -994,5 +1055,40 @@ mod training_stages {
         }
         assert_eq!(state.match_record.score, [1, 0]);
         assert!(state.result().is_some());
+    }
+    #[test]
+    #[ignore]
+    fn zz_scan() {
+        let dir = std::env::var("SCAN_DIR").expect("SCAN_DIR");
+        let mut names: Vec<_> = std::fs::read_dir(&dir)
+            .expect("dir")
+            .map(|e| e.expect("e").path())
+            .filter(|p| p.extension().is_some_and(|x| x == "ndjson"))
+            .collect();
+        names.sort();
+        std::panic::set_hook(Box::new(|_| {}));
+        for path in names {
+            let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
+            let opp: u8 = stem
+                .split('_')
+                .find_map(|x| x.strip_prefix('o'))
+                .map_or(15, |x| x.parse().expect("opp"));
+            let text = std::fs::read_to_string(&path).expect("t");
+            let rows: Vec<&str> = text.lines().collect();
+            let vbls = Vbls::load(&path).expect("vbl");
+            let r = std::panic::catch_unwind(|| {
+                replay_against(opp, &vbls, &rows, false);
+            });
+            if let Err(e) = r {
+                let m = e
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
+                    .unwrap_or_default();
+                println!("FAIL {stem} rows={} {}", rows.len(), m.replace('\n', " | "));
+            } else {
+                println!("ok {stem} rows={}", rows.len());
+            }
+        }
     }
 }

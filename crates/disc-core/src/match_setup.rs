@@ -72,9 +72,10 @@ pub struct Carried {
     /// `$6cb0` / `$6d30`: the cell each fighter last stood on. Set-up does not
     /// write it; `$96d0` does, after the first iteration's passes, so the
     /// opponent's first decision reads the match before's
-    /// ([`crate::Player::grid_cell`]). `None` is a program that has played no
-    /// match: the start position's cell, the original's value there unmeasured.
-    pub cells: Option<[u16; 2]>,
+    /// ([`crate::Player::grid_cell`]). Zero, the default, is a program that has
+    /// played no match: both words are 0 at the first set-up after a boot
+    /// (`setup_state_hatari.ndjson`).
+    pub cells: [u16; 2],
     /// What the pictures left in memory that the opponent reads at disc x = 9
     /// ([`crate::ai`]): `$7718` set, the third slot of `$770e` used, the fourth
     /// of `$769e` used. Set-up clears the slots' live bytes and nothing else.
@@ -214,7 +215,7 @@ impl GameState {
             last_right: self.players.map(|p| p.threw_left),
             mark: self.bonus.pos,
             discs: self.discs,
-            cells: Some(self.players.map(|p| p.grid_cell)),
+            cells: self.players.map(|p| p.grid_cell),
             drawn: [
                 self.effects.near_address_set,
                 self.effects.near_third_used,
@@ -295,9 +296,7 @@ impl GameState {
                 world_y: START_Y[i],
                 // $96d0 sets it from the position ($10f16, $c76c); until
                 // then the record holds the match before's.
-                grid_cell: before
-                    .cells
-                    .map_or_else(|| player::grid_cell(START_X, START_Y[i]), |c| c[i]),
+                grid_cell: before.cells[i],
                 energy,
                 reach,
                 throw_dir_kind: speed,

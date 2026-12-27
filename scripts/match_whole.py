@@ -9,6 +9,7 @@ and `$6ab4` as `$11782`, progression, finds them.
 `--input-seed N --rows N --name X` writes the first N rows of another input seed's
 match to `X.ndjson`, with no progression file (`match_walk`: 10, 230;
 `match_report`: 376, 258, a joystick report landing in the dispatcher).
+`--first-match` clears both fighters' stored cells, as a boot leaves them.
 `--opponent` picks another computer player than 15 (`match_spin_st`: 18).
 
 Under ST timing set-up is entered as the game enters it
@@ -20,7 +21,7 @@ frame the loop is left, so that the wipe has no report in it.
 """
 import argparse, hashlib, json, os, random, subprocess, tempfile
 
-from match_probes import from_setup
+from match_probes import Ram, from_setup
 import oracle_timing  # reports/main-loop-pacing.md section 7
 
 OPPONENT = 15
@@ -48,11 +49,19 @@ def main():
     ap.add_argument("--rows", type=int, help="keep the first ROWS rows only")
     ap.add_argument("--name", default="match_whole")
     ap.add_argument("--opponent", type=int, default=OPPONENT)
+    ap.add_argument("--first-match", action="store_true",
+                    help="enter set-up as the first match after a boot does: "
+                         "no cell stored for either fighter ($6cb0, $6d30)")
     oracle_timing.add_argument(ap)
     a = ap.parse_args()
     meta = json.load(open(a.seed + ".json"))
     ram, meta, extra = from_setup(open(a.seed, "rb").read(), meta, a.opponent,
                                   a.timing == "st")
+    if a.first_match:       # setup_state_hatari.provenance.md
+        m = Ram(ram)
+        m.pw(0x6CB0, 0)
+        m.pw(0x6D30, 0)
+        ram = bytes(m.m)
     with tempfile.TemporaryDirectory() as tmp:
         seed, sc, tr, pr = (os.path.join(tmp, n) for n in ("p.seed", "s", "t", "p"))
         open(seed, "wb").write(ram)

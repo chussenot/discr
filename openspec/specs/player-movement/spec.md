@@ -42,8 +42,8 @@ Evidence: measured - golden.ndjson frames 7, 11, 29, 86-89, $f260, $1094a
 - **THEN** the sampled states are 20, 20, 20, then 1
 
 ### Requirement: Floor cell tracking
-A moving player's floor cell SHALL be 8 plus the column (1 to 4, each 40 units wide, from x = 0), plus 4 when the player's depth is above 14.
-Evidence: measured - cell rows of golden.ndjson and p1_walk.ndjson, $f836-$f842
+A moving player's floor cell SHALL be 8 plus the column (1 to 4, each 40 units wide, from x = 0), plus 4 when the player's depth is above 14. It SHALL be 0 until a program's first iteration stores it.
+Evidence: measured - cell rows of golden.ndjson and p1_walk.ndjson, $f836-$f842; match_whole_st_first and Hatari's first set-up
 
 #### Scenario: Crossing a column boundary
 - **WHEN** a player at depth 18 walks from x = 78 to x = 81
@@ -74,8 +74,8 @@ Evidence: measured - tile_damage.ndjson frame 162 (state 4); state 3 is code-rea
 - **THEN** player 2 changes from state 2 to state 4
 
 ### Requirement: Knock-down movement
-State 11 SHALL move the player one depth unit toward its own wall per new animation cell, stopping at 2 (player 1) or 69 (player 2). State 12 SHALL move it one unit the other way per new cell. Both end in idle.
-Evidence: measured - golden.ndjson frames 63-70, p1_walk.ndjson frame 256; state 12 is code-read, $10554, $be54, $1057c
+State 11 SHALL move the player one depth unit toward its own wall per new animation cell, stopping at 2 (player 1) or 69. State 12 SHALL move it one unit the other way. Both end in idle. A cell already shown is not new, as when a knock-down restarts its sequence.
+Evidence: measured - golden.ndjson frames 63-70, p1_walk.ndjson 256, match_whole_st_14_204; state 12 code-read, $10554, $1057c
 
 #### Scenario: Player 1 sinks
 - **WHEN** player 1 at depth 18 is knocked down
@@ -178,10 +178,10 @@ Evidence: measured - $10592/$105a4, $be90/$bea0; sound_events.ndjson runs rand6 
 ### Requirement: Depth movement
 From idle with fire released, holding up or down SHALL move player 1 one row
 per tick deeper or nearer, within rows 2 to 25, and release SHALL return the
-player to idle. A sideways direction added to it SHALL move one unit of X per
+player to idle, except that with fire alone held and a disc in hand the state lasts until its animation ends. A sideways direction added to it SHALL move one unit of X per
 tick, within 8 to 152.
 
-Evidence: measured (oracle) - tests/fixtures/p1_depth*.ndjson
+Evidence: measured (oracle) - tests/fixtures/p1_depth*.ndjson, match_whole_st_32
 
 #### Scenario: Holding up
 - **WHEN** player 1 holds up from the starting row

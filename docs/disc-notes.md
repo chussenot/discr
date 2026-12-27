@@ -1422,6 +1422,14 @@ the 18, 17, 17, 17, 17, 16, 16, 16 the fixture reads across frames 63-70, and
 the sequence running out at frame 71 puts the player back in state 0. State 12
 (`$1057c`) is the same code with `addq` and a ceiling of `$19`.
 
+`$6ce4` is not written when a sequence is loaded, so a player struck again
+while already in the knockdown restarts at cell 0 and finds its block still
+there: no row is lost for that cell (`match_whole_st_14_204`, row 359).
+
+A depth handler (states 5 and 6) reached with fire held alone and a disc in
+hand goes to `$f306`, which only runs the tail (`$f30a`); the sequence's
+terminator there returns the player to idle (`match_whole_st_32`, row 381).
+
 State 23 (`$10a72`) is entered from the idle path when `$6cac` is set --
 `$f11c tst.b $6cac; bne $f170`, which loads `$2d70` and writes `$6cae = $17`.
 Its handler is a **variant of the animation tail** and the difference is the
@@ -4650,8 +4658,11 @@ backdrop,discs}.rs`.
   player's grid cell `$6cb0` / `$6d30`, which `$96d0` writes only after the
   first passes, so the opponent's first decision reads the old one; and three
   marks the renderer leaves that the opponent reads at disc x = 9 (`$7718`
-  set, the third slot of `$770e` used, the fourth of `$769e` used). The grid
-  cell before a program's first match is not measured.
+  set, the third slot of `$770e` used, the fourth of `$769e` used). Before a
+  program's first match both cells are 0 (Hatari, first set-up after a boot),
+  which no position gives: the recreation starts them there
+  (`match_whole_st_first`; with the start position's cell the generator is
+  wrong from the first pass).
 * The floor collapse steps before the passes, not after the players (retraction
   under "The tile collapse runs in the render pass").
 
