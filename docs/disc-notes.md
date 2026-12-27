@@ -3946,3 +3946,40 @@ not from a recording.
   what the original loads in 14572 bytes, the colours excepted. This corrects
   the reading that `$156fc` after the token loop (`$3b4`) is the final file
   (`reports/part13-codec.md`): the loader does more to that one.
+
+
+## The states only the opponent reaches (live-opponent-animation 2)
+
+Measured on `tests/fixtures/match_p2*.ndjson` (oracle), except where marked
+code-read.
+
+| state | handler | entry | sequences | leaves by |
+|---|---|---|---|---|
+| 7 | `$ba9c` | a stance with a disc within 10 in depth | `$48aa` `$48cc` `$48f4` `$4916` `$493e` `$4960` (high at disc height >= `$50`) | sequence end -> 0 |
+| 8 | `$baa6` | fire+down (`$af98`) | `$4864` | swing; `$86`/`$8a` turn to 9/10; else 17 with `$499c` |
+| 9 | `$bbf8` | fire+down+left (`$af58`) | `$4882` | swing; `$82`/`$8a` turn to 8; else 17 with `$4992` (code-read) |
+| 10 | `$bd26` | fire+down+right (`$af7c`) | `$4896` | swing; `$82`/`$86` turn to 8; else 17 with `$4988` |
+| 19 | `$c1ec` | disc on the right (`$cc98`, hook `$a88a`) | `$463e` | commit -> 16 with `$45c8`; miss -> 17 with `$465a`; end -> 0 |
+| 23 | `$c36a` | out of energy (`$ac1c`) | `$4784` | never |
+| 26 | `$c52c` | player 1 out, `$6d2d` (`$ac00`) | `$47e8` | never |
+
+Stance turns run one cell through state 20: `$486e` (8->9), `$4878` (8->10),
+`$488c` (9->8), `$48a0` (10->8), all code-read. A held stance compares the whole
+joystick byte and keeps its pose with the walk's trick: the hold is reloaded and
+the cursor never stored.
+
+The shield box is what the stance writes to `$6d44`/`$6d46`/`$6d48`: 8 is
+(0, -6, 6), 9 is (-2, -25, -10), 10 is (2, 10, 25). `$c87e` takes a disc with
+x in `[X + low - 8, X + high + 4]` that is still approaching, turns it round,
+adds the first number to `vel_x`, gives it to player 2 and pushes player 2 one
+step back (2 rows, to `$45` at most). The push is code-read.
+
+**Retraction.** "The racket path" was treated as making states 7-10 immune to
+the body box. A disc the box does not cover falls to `$c934`, the ordinary
+strike (`match_p2.ndjson` frame 474).
+
+Intercept and state 19 poses that do not commit end in state 0 through the
+shared tail's end (`$ac78`).
+
+Not seen in any recording: states 24, 25, 28, 29, 30. Seen only by the random
+search and not implemented for player 2: 13, 14, 21, 22.

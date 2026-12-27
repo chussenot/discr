@@ -87,6 +87,8 @@ pub const AIM_X_OFFSET: i16 = 0x13;
 /// -- [`crate::player::anticipate`], decoded and implemented, bd discr-ovl.1
 /// CLOSED -- not by anything in this module.
 pub const AIM_X_WIDE_OFFSET: i16 = 0x04;
+/// How far right of player 2 hook `$a88a` aims. ST `$a88e`.
+pub const AIM_X_RIGHT_OFFSET: i16 = 0x0c;
 
 /// The player record's constant height reference, ST `player+$04` (`$6ca4`).
 ///
@@ -367,6 +369,11 @@ pub fn aim_for(hook: SteerHook, players: &[Player; 2]) -> (Option<i16>, Option<i
             Some(players[PlayerId::Two.index()].world_x - AIM_X_OFFSET),
             Some(aim_y()),
         ),
+        // $a88a: $6d22 + $c, into $a81e, so the vertical block runs too.
+        SteerHook::AtP2Right => (
+            Some(players[PlayerId::Two.index()].world_x + AIM_X_RIGHT_OFFSET),
+            Some(aim_y()),
+        ),
     }
 }
 
@@ -623,6 +630,7 @@ pub fn step(
     // -- the part that installs the steering hooks and puts player 2 into state
     // 18 or 27. Its strike and racket halves mirror $10fd8's and are not.
     // // UNKNOWN: see bd discr-b6x.
+    let owner = disc.aim;
     disc.world_z = crate::player::p2_hit_test(
         &mut players[1],
         disc,
@@ -631,6 +639,11 @@ pub fn step(
         disc.world_z,
         tiles_far,
     );
+    // $c8fe-$c90a: player 2's shield took player 1's disc, so the possession
+    // counters move as they do at the near wall.
+    if owner != disc.aim {
+        crate::round::transfer_at_near_wall(players);
+    }
 }
 
 /// Serve a disc from `thrower` into the first free slot. ST `$c07a`-`$c0fa`

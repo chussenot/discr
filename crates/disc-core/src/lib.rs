@@ -181,7 +181,15 @@ impl GameState {
         let i = who.index();
         let p = &mut self.players[i];
         let was_done = p.end_done;
+        // $babc: player 2's held shield looks for its disc before its own
+        // tail runs.
+        let swing = (who == PlayerId::Two && !was_done)
+            .then(|| player::shield_watch(p, &self.discs))
+            .flatten();
         player::step(p, who, input, own_bank, events);
+        if let Some(anim) = swing {
+            player::shield_swing(p, anim);
+        }
         let entering = !was_done && p.end_done;
         // ST $f1b4 (entering the death state) and $10de0 / $c6a0 (the falling
         // handler): `st` the won flag of the OTHER player, and the disc loop

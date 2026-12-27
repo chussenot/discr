@@ -67,6 +67,14 @@ use crate::{
     WALK_STEP, WALK_X_MAX, WALK_X_MIN,
 };
 
+mod opponent;
+#[cfg(test)]
+mod replay;
+pub use opponent::{
+    STATE_SHIELD_LEFT, STATE_SHIELD_RIGHT, STATE_SHIELD_SWING, STATE_SHIELD_UP, seq, shield_swing,
+    shield_watch,
+};
+
 /// The transient state a player passes through when starting or stopping a
 /// walk. ST `$10e2c` entry 20 = `$1094a`.
 pub const STATE_TURN: u8 = 0x14;
@@ -1213,6 +1221,15 @@ anims! {
         "ST `$47e8`, loaded at `$ac00`: player 2 has won.";
 }
 
+/// Every transcribed sequence: [`ANIMS`], the entrance's, then the
+/// opponent-only ones.
+fn all_anims() -> impl Iterator<Item = &'static Anim> {
+    ANIMS
+        .iter()
+        .chain(&crate::match_setup::ANIMS)
+        .chain(seq::ANIMS)
+}
+
 /// The sequence a handler loaded, by its ST address.
 ///
 /// `None` for an address no handler this crate models ever loads -- there are
@@ -1220,10 +1237,7 @@ anims! {
 /// would be worse than treating it as unknown. `// UNKNOWN: see bd discr-75o`.
 #[must_use]
 pub fn anim_for(start: u32) -> Option<&'static Anim> {
-    ANIMS
-        .iter()
-        .chain(&crate::match_setup::ANIMS)
-        .find(|a| a.start == start)
+    all_anims().find(|a| a.start == start)
 }
 
 /// Which catalogued table (and cell within it) a raw `anim_cursor` value
@@ -1238,20 +1252,17 @@ pub fn anim_for(start: u32) -> Option<&'static Anim> {
 /// or mid-throw for either one, not just mid-idle.
 #[must_use]
 pub fn anim_cell_for_cursor(cursor: u32) -> Option<(&'static Anim, u8)> {
-    ANIMS
-        .iter()
-        .chain(&crate::match_setup::ANIMS)
-        .find_map(|a| {
-            if cursor < a.start {
-                return None;
-            }
-            let delta = cursor - a.start;
-            if !delta.is_multiple_of(6) {
-                return None;
-            }
-            let cell = (delta / 6) as usize;
-            (cell < a.frames.len()).then_some((a, cell as u8))
-        })
+    all_anims().find_map(|a| {
+        if cursor < a.start {
+            return None;
+        }
+        let delta = cursor - a.start;
+        if !delta.is_multiple_of(6) {
+            return None;
+        }
+        let cell = (delta / 6) as usize;
+        (cell < a.frames.len()).then_some((a, cell as u8))
+    })
 }
 
 /// Which sequence a player falls back to when one runs out. ST `$f202` for
@@ -1576,7 +1587,13 @@ fn idle(player: &mut Player, who: PlayerId, input: Input, own_bank: &[Tile; TILE
     // player 2's +$0d, which this crate does not model.
     if player.down {
         player.state_index = STATE_DEAD;
-        enter_anim(player, ANIM_DEAD);
+        enter_anim(
+            player,
+            match who {
+                PlayerId::One => ANIM_DEAD,
+                PlayerId::Two => seq::ANIM_P2_DEAD,
+            },
+        );
         // $f1b8 bra $f1c4: the tail runs on the entering tick too.
         anim_tick(player);
         return;
@@ -1698,6 +1715,7 @@ fn turn(player: &mut Player, who: PlayerId) {
         // `enter_turn`'s own entry.
         if let Some(anim) = walk_anim(who, player.pending_state)
             .or_else(|| (player.pending_state == STATE_IDLE).then(|| idle_anim(who)))
+            .or_else(|| opponent::stance(player.pending_state))
         {
             enter_anim(player, anim);
             anim_tick(player);
@@ -1766,8 +1784,10 @@ fn slide_left(player: &mut Player, who: PlayerId) {
 /// cases are not tested at all. The `bclr` is the input latch, which this
 /// function does not own.
 ///
-/// Player 2's copy only keeps the animation right: it does not move the player.
-/// `// UNKNOWN: see bd discr-75o`.
+/// Player 2's copy (`$b550` / `$b7f6`) has the same shape, with its own row
+/// limits `$45` / `$32` and X from the same 8..152. Its fire press never
+/// reaches this function: [`step_inner`] sends it to `$ad82`. The limits are
+/// held the same way, for the same reason.
 fn vertical(player: &mut Player, who: PlayerId, input: Input, down: bool) {
     // $fb74-$fb8c: `$f306`. Neither the shield nor the throws are implemented,
     // so only the tail runs. A surplus counter does the same on the ST.
@@ -1778,7 +1798,11 @@ fn vertical(player: &mut Player, who: PlayerId, input: Input, down: bool) {
         anim_tick(player);
         return;
     }
-    let held = if down { DirBits::DOWN } else { DirBits::UP };
+    let (held, step) = if down {
+        (DirBits::DOWN, -1)
+    } else {
+        (DirBits::UP, 1)
+    };
     if !input.dir.has(held) {
         player.state_index = STATE_IDLE;
         enter_anim(player, idle_anim(who));
@@ -1786,12 +1810,25 @@ fn vertical(player: &mut Player, who: PlayerId, input: Input, down: bool) {
     }
     if who == PlayerId::One {
         depth_step(player, input.dir, down);
-        // The tail's own `$f202` fallback: a spent sequence lands on idle. No
-        // move on the ST lasts long enough to get there (24 frames against at
-        // most 23 rows), but a player held on a limit row does.
-        run_out(player, who);
     } else {
-        anim_tick(player);
+        depth_step_p2(player, input.dir, step);
+    }
+    // The tail's own `$f202` / `$ac78` fallback: a spent sequence lands on
+    // idle. No move on the ST lasts long enough to get there (24 frames against
+    // at most 23 rows), but a player held on a limit row does.
+    run_out(player, who);
+}
+
+/// One frame of player 2's movement in states 5 and 6. ST `$b594`-`$b7ee`.
+fn depth_step_p2(player: &mut Player, dir: DirBits, step: i16) {
+    let row = player.world_y + step;
+    player.world_y = row.clamp(RISE_Y_FLOOR_P2, STRUCK_Y_CEILING_P2);
+    if player.world_y == row {
+        if dir.has(DirBits::RIGHT) {
+            player.world_x = (player.world_x + 1).min(WALK_X_MAX);
+        } else if dir.has(DirBits::LEFT) {
+            player.world_x = (player.world_x - 1).max(WALK_X_MIN);
+        }
     }
 }
 
@@ -1994,12 +2031,9 @@ fn intercept(player: &mut Player, who: PlayerId, input: Input) {
     // $c1b0/$c1b8/$c1cc: every one of the three gates that is NOT the commit
     // (cursor off the checkpoint, fire not held, down held, or the disc cap
     // already reached) is a `bne`/`beq` to `$ac40` -- the shared tail runs
-    // regardless, which is what keeps the intercept pose's own animation
-    // advancing while it waits for its release frame. Missing this left
-    // player 2's `hit_box`/`x_delta` frozen at state 18's entry cell for the
-    // whole intercept, caught measuring `golden.ndjson`'s 18-frame window
-    // (discr-rxx.2).
-    anim_tick(player);
+    // regardless, and running off its end is what returns an uncommitted
+    // intercept to idle ($ac78).
+    run_out(player, who);
 }
 
 /// The two animation-cursor checkpoints state 18 commits on, per player. ST
@@ -2347,7 +2381,8 @@ pub fn p2_hit_test(
                 let lo = player.world_x - CATCH_LOW_REACH;
                 Some((lo, lo + CATCH_HIGH_REACH))
             }
-            // $cad0 is state 19's; no fixture reaches state 19.
+            // $cad0, state 19's: to the right of the player only.
+            STATE_CATCH19 => Some((player.world_x, player.world_x + CATCH_WIDTH_INTERCEPT)),
             _ => None,
         }
     } else {
@@ -2361,20 +2396,26 @@ pub fn p2_hit_test(
             disc.active = disc.active.wrapping_add(crate::disc::ACTIVE_RETIRE_STEP);
             player.discs_out = player.discs_out.saturating_sub(1);
         } else {
-            // $cab8 / $cb28: a missed catch goes on to the strike, and state
-            // 18's miss sets state 17 on the way ($cac6).
-            if player.state_index == STATE_INTERCEPT {
+            // $cab8 / $caee / $cb28: a missed catch goes on to the strike,
+            // and states 18 and 19 load their recovery and state 17 on the way.
+            let missed = match player.state_index {
+                STATE_INTERCEPT => Some(ANIM_MISSED_CATCH),
+                STATE_CATCH19 => Some(seq::ANIM_P2_MISSED_CATCH19),
+                _ => None,
+            };
+            if let Some(anim) = missed {
                 player.state_index = STATE_AFTER_CATCH;
+                enter_anim(player, anim);
             }
             return strike(player, disc, x_cand, z_cand, own_bank);
         }
         return z_cand;
     }
 
-    // $c87e: states 7..10 are the racket path, not modelled. Everything else
-    // falls through to the body box.
-    if (7..=10).contains(&player.state_index) {
-        return z_cand;
+    // $c87e: in states 7..10 the shield is tried first; a disc it does not
+    // cover, and every other state, goes to the body box.
+    if let Some(z) = opponent::deflect(player, disc, x_cand, z_cand) {
+        return z;
     }
     strike(player, disc, x_cand, z_cand, own_bank)
 }
@@ -2503,39 +2544,38 @@ pub const CATCH19_RELEASE_B: u32 = 0x2c4c;
 /// -- the opposite sign from `INTERCEPT_STEP`'s `subq.w #6`.
 pub const CATCH19_STEP: i16 = 6;
 
-/// State 19, player 1's other catch/commit state. ST `$108f4`.
+/// State 19, the other catch/commit state. ST `$108f4`, `$c1ec` for player 2.
 ///
 /// ```text
-/// $108f4  move.b #$13,$6ca9
-/// $108fa  if $6cda is $2c3c or $2c4c -> commit, else just run the animation
-/// $10912  btst #$7,(a0) ; beq out        ; fire must be HELD
-/// $1091a  btst #$1,(a0) ; bne out        ; down must not be
-/// $10922  if $6d0a == $6d0c -> out       ; a disc must be available
-/// $1092e  addq.w #6,$6ca2                ; six units RIGHT, in one step
-/// $10932  animation $2bb4 (5 cells of 4)
-/// $10940  move.b #$10,$6cae              ; and straight into state 16
+/// $108fa  if $6cda is $2c3c or $2c4c -> commit    ($c1f2: $4650 / $4660)
+/// $10912  btst #$7,(a0) ; beq tail        ; fire must be HELD
+/// $1091a  btst #$1,(a0) ; bne tail        ; down must not be
+/// $10922  if $6d0a == $6d0c -> tail       ; a disc must be available
+/// $1092e  addq.w #6,$6ca2                 ; six units RIGHT, in one step
+/// $10932  animation $2bb4                 ($c22a: $45c8)
+/// $10940  move.b #$10,$6cae               ; and straight into state 16
 /// ```
 ///
-/// Gate-for-gate the same shape as [`intercept`], and fully determined by
-/// fields this crate already carries, so it is modelled the same way. Player
-/// 2's mirror is not decoded (see [`STATE_CATCH19`]'s doc), so this is a
-/// no-op for [`PlayerId::Two`] rather than a guess.
-/// `// UNKNOWN (what enters this state): see bd discr-75o`.
+/// Gate-for-gate the same shape as [`intercept`]. Every exit runs the tail, so
+/// a pose that does not commit ends in state 0.
 fn catch19(player: &mut Player, who: PlayerId, input: Input) {
-    if who != PlayerId::One {
+    let (release_a, release_b, commit) = match who {
+        PlayerId::One => (CATCH19_RELEASE_A, CATCH19_RELEASE_B, ANIM_P1_CATCH19_COMMIT),
+        PlayerId::Two => (0x4650, 0x4660, seq::ANIM_P2_CATCH19_COMMIT),
+    };
+    if (player.anim_cursor == release_a || player.anim_cursor == release_b)
+        && input.fire_held
+        && !input.dir.has(DirBits::DOWN)
+        && player.discs_out != player.disc_cap
+    {
+        player.world_x += CATCH19_STEP;
+        player.grid_cell = grid_cell(player.world_x, player.world_y);
+        player.state_index = STATE_THROW_LEFT;
+        enter_anim(player, commit);
+        anim_tick(player);
         return;
     }
-    if player.anim_cursor != CATCH19_RELEASE_A && player.anim_cursor != CATCH19_RELEASE_B {
-        return;
-    }
-    if !input.fire_held || input.dir.has(DirBits::DOWN) || player.discs_out == player.disc_cap {
-        return;
-    }
-    player.world_x += CATCH19_STEP;
-    player.grid_cell = grid_cell(player.world_x, player.world_y);
-    player.state_index = STATE_THROW_LEFT;
-    enter_anim(player, ANIM_P1_CATCH19_COMMIT);
-    anim_tick(player);
+    run_out(player, who);
 }
 
 /// The reach the bonus code 5 substitutes for [`Player::reach`]. ST `$cb5e`.
@@ -2675,8 +2715,19 @@ pub fn anticipate(
         }
     };
 
-    if step_across {
+    if step_across && who == PlayerId::Two && x_cand > pivot {
+        // $cc98-$ccb8: a disc on player 2's RIGHT is state 19, not 18. Player
+        // 1 has the same split ($1145c) and it is not modelled here.
+        disc.hook = SteerHook::AtP2Right;
+        player.state_index = STATE_CATCH19;
+        player.threw_left = true;
+        enter_anim(player, seq::ANIM_P2_CATCH19);
+    } else if step_across {
         // $cc1e-$cc34 / $113e2-$113fe.
+        if who == PlayerId::Two {
+            // $cc3a.
+            player.threw_left = false;
+        }
         disc.hook = match who {
             PlayerId::One => SteerHook::AtP1,
             PlayerId::Two => SteerHook::AtP2Deep,
@@ -2839,8 +2890,8 @@ pub const THROW_PROBE: i16 = 0x0d;
 /// lookup decide. Reading that threshold as the movement code's 14 made an
 /// earlier attempt at this disagree with the trace.
 ///
-/// Not modelled: `$af50` (down+fire) and the `$6d29` 1-and-2 variants at
-/// `$ae90`/`$aef0`. `// UNKNOWN: see bd discr-b6x`.
+/// `$af50` (down+fire) is the shield, and a `$6d29` of 1 or 2 is the running
+/// smash (`$ae90`/`$aef0`).
 fn p2_throw_choice(player: &mut Player, input: Input, own_bank: &[Tile; TILE_CELLS]) {
     // $ad82: exactly $80 -- fire with no direction -- picks no throw, but
     // still falls through to `bra $ac40` (the tail runs regardless). Missing
@@ -2851,28 +2902,30 @@ fn p2_throw_choice(player: &mut Player, input: Input, own_bank: &[Tile; TILE_CEL
     // is a separate, already-correct step above this handler in `idle`) but
     // `hit_box` stayed stale.
     if input.dir == DirBits(0) {
-        anim_tick(player);
+        run_out(player, PlayerId::Two);
         return;
     }
-    // $ad8a: fire+down goes to `$af50`, a separate path this crate does not
-    // model. `// UNKNOWN: see bd discr-b6x`.
+    // $ad8a: fire+down raises the shield.
     if input.dir.has(DirBits::DOWN) {
+        opponent::enter_shield(player, input);
         return;
     }
     // $ad92: already at the disc cap -- `bge $ac40`, the tail still runs.
     if player.discs_out >= player.disc_cap {
-        anim_tick(player);
+        run_out(player, PlayerId::Two);
         return;
     }
-    // $ad9e/$ada8: mid-walk stamp still set -- `step_inner`'s own upfront
-    // smash-choice check (on `state_index`, not this stamp) handles the
-    // walking case; this is the narrower "just left a walk" window, still
-    // undecoded. `// UNKNOWN: see bd discr-b6x`.
-    if player.facing == 1 || player.facing == 2 {
+    // $ad9e/$ada8: a walk's stamp still in $6d29 picks the running smash.
+    let walking = matches!(player.facing, FACING_LEFT | FACING_RIGHT).then_some(player.facing);
+    if walking.is_some_and(|w| smash_choice(player, w, own_bank)) {
         return;
     }
 
-    let probe_right = if input.dir.has(DirBits::LEFT) {
+    // With no room to run, $aed0 goes to $adca (walking left) and $af30 to
+    // $ae2e (walking right).
+    let probe_right = if let Some(w) = walking {
+        w == FACING_LEFT
+    } else if input.dir.has(DirBits::LEFT) {
         true
     } else if input.dir.has(DirBits::RIGHT) {
         false
@@ -2909,7 +2962,7 @@ fn p2_throw_choice(player: &mut Player, input: Input, own_bank: &[Tile; TILE_CEL
 /// enough that it is asking whether there is room for the whole run. If there
 /// is, commit (state 3 left, state 4 right); if there is not, fall back to the
 /// standing throw's own probe, `$adca` or `$ae2e`.
-fn smash_choice(player: &mut Player, walking: u8, own_bank: &[Tile; TILE_CELLS]) {
+fn smash_choice(player: &mut Player, walking: u8, own_bank: &[Tile; TILE_CELLS]) -> bool {
     let left = walking == FACING_LEFT;
     let probe = if left { -SMASH_PROBE } else { SMASH_PROBE };
     if can_stand(player, PlayerId::Two, player.world_x + probe, own_bank) {
@@ -2925,10 +2978,11 @@ fn smash_choice(player: &mut Player, walking: u8, own_bank: &[Tile; TILE_CELLS])
             enter_anim(player, ANIM_P2_SMASH_RIGHT);
         }
         anim_tick(player);
+        return true;
     }
     // $af30 / $aece: no room for the run falls through to the standing throw's
-    // probe, which needs the input byte this function does not carry. Not
-    // modelled. // UNKNOWN: see bd discr-b6x.
+    // probe ([`p2_throw_choice`]).
+    false
 }
 
 /// The running smash, states 3 and 4. ST `$b3ee` and `$b4a0`, which are the
@@ -3007,6 +3061,10 @@ pub fn step(
     // The entrance walks on its own x_delta, so it has to keep these.
     let entering = player.state_index == crate::match_setup::STATE_ENTRANCE;
     step_inner(player, who, input, own_bank, events);
+    #[cfg(test)]
+    if replay::unfed() {
+        return;
+    }
     if who == PlayerId::Two && !entering {
         player.anim_cursor = snapshot.0;
         player.x_delta = snapshot.1;
@@ -3044,12 +3102,27 @@ fn step_inner(
 
     // ST $f108: `tst.b $6cae; bne $f5d0` -- state 0 is the inline idle path and
     // everything else dispatches through the 32-entry table at $10e2c.
+    // $afca / $b1e0 / $b556 / $b7fc: fire inside player 2's walks and depth
+    // moves goes to $ad82 when down is held or a disc is available.
+    if who == PlayerId::Two
+        && matches!(
+            player.state_index,
+            STATE_WALK_LEFT | STATE_WALK_RIGHT | STATE_UP | STATE_DOWN
+        )
+        && input.fire_held
+        && (input.dir.has(DirBits::DOWN) || player.discs_out != player.disc_cap)
+    {
+        p2_throw_choice(player, input, own_bank);
+        return;
+    }
+
     // $b1e0-$b1f8 (and $f5ea-$f606 for player 1): a fire press inside a walk
     // goes to the throw decision at $ad82, which sees this walk's own stamp in
     // player+$09 and routes to the running-smash chooser for that direction.
     // Player 1 reaches the equivalent only when its two disc counters differ,
     // and both are 0, so it never does.
-    if matches!(player.state_index, 1 | 2)
+    if who == PlayerId::One
+        && matches!(player.state_index, 1 | 2)
         && input.fire_held
         && !input.dir.has(DirBits::DOWN)
         && player.discs_out != player.disc_cap
@@ -3068,6 +3141,10 @@ fn step_inner(
         STATE_INTERCEPT => intercept(player, who, input),
         STATE_CATCH19 => catch19(player, who, input),
         STATE_STUB => stub(player, who),
+        STATE_SHIELD_SWING if who == PlayerId::Two => run_out(player, who),
+        STATE_SHIELD_UP..=STATE_SHIELD_RIGHT if who == PlayerId::Two => {
+            opponent::shield(player, input);
+        }
         15 | 16 => throwing(player, who),
         STATE_SMASH_LEFT => smashing(player, who, -SMASH_SLIDE, SMASH_LUNGE_LEFT_AT),
         STATE_SMASH_RIGHT => smashing(player, who, SMASH_SLIDE, SMASH_LUNGE_RIGHT_AT),
@@ -3103,7 +3180,7 @@ fn step_inner(
         // ($f306's aerial throw commit, or $aae8's parabola calculation) or
         // -- states 14 and 24 -- hands over to state 31 with a draw hook.
         // See bd discr-75o.
-        // Depth movement. Player 2's half only animates -- see [`vertical`].
+        // Depth movement -- see [`vertical`].
         STATE_UP => vertical(player, who, input, false),
         STATE_DOWN => vertical(player, who, input, true),
         14 => {} // $106b2: Right+Fire windup. -> 31 when it completes.

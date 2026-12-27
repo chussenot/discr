@@ -89,3 +89,28 @@ players; a new oracle recording (seed + script) with provenance.
   keeps walking. Belongs to falling-and-floor-loss.
 - `docs/disc-notes.md` was leased by another agent; "The walk probe is not a
   gate" (Part 11d) still needs a line saying its consumer is the cursor store.
+
+## Findings (group 2, discr-1e1.1.1.2)
+
+Measured on `tests/fixtures/match_p2*.ndjson`: player 2, computed from frame 0
+with no feed, matches state, position, `$6d29`, grid cell, animation cursor, X
+delta and hit box on all 4,431 frames (`crates/disc-core/src/player/replay.rs`).
+
+* A disc on player 2's right is **state 19**, not 18 (`$cc98`, hook `$a88a`,
+  `$463e`). This answers the state 19 question. Player 1 has the same split
+  (`$1145c`, hook `$a7cc`, `$2c2a`) and disc-core still sends it to 18.
+* The shields (7-10) are what the AI reaches with fire+down, so the live
+  opponent no longer skips them. Their deflection for player 2 (`$c87e`) came
+  with them: without it a shielded opponent let discs through, and a disc
+  outside the box goes to the body box. Player 1's shield and its deflection
+  are untouched (player-one-offense groups 5 and 6 can reuse `opponent.rs`).
+* Player 2's grid cell uses `world_y <= $3a` for the far row on every frame.
+* **Not modelled**: states 13, 14, 21, 22 (seen rarely in 2,000 random
+  runs), 24, 25, 28, 29, 30 (never seen). States 5/6 clamp at `$45`/`$32`
+  instead of entering 24/25, and a struck player 2 rising past `$32` does not
+  enter another state. State 31 is the floor check of
+  `falling-and-floor-loss`, merged while this group ran.
+* For group 3: with player 2 unfed, `tracecheck` on `handover` stops at frame
+  15 (state 17 expected, 15 got), 14 ticks against a gate of 21. The same
+  happens at the commit before this group, so it is not a sequence this group
+  added.

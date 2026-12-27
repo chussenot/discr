@@ -388,6 +388,9 @@ pub enum SteerHook {
     AtP2Wide,
     /// ST `$a816` (+ `$a854`): home on player 2 with the deep X offset, both axes.
     AtP2Deep,
+    /// ST `$a88a` (+ `$a854`): home twelve units RIGHT of player 2, both axes.
+    /// Installed with state 19 (`$cc98`).
+    AtP2Right,
 }
 
 /// One of the 8 disc records.

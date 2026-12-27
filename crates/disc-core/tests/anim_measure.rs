@@ -131,6 +131,7 @@ fn steer_hook(raw: u32) -> SteerHook {
         0xa78e => SteerHook::AtP1Wide,
         0xa7d8 => SteerHook::AtP2Wide,
         0xa816 => SteerHook::AtP2Deep,
+        0xa88a => SteerHook::AtP2Right,
         other => panic!("trace has an unknown disc+$12 hook: ${other:x}"),
     }
 }

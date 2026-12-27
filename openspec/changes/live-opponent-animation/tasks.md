@@ -14,9 +14,9 @@ Implements: player-movement / "Opponent animation runs in live play"; combat / "
 Depends on: 1
 Validation: `mise run core-check`
 
-- [ ] 2.1 Record a long match of the original opponent; commit the trace, provenance and the list of states and sequence bases seen
-- [ ] 2.2 Transcribe each missing sequence and exit seen there; list unseen states in `docs/disc-notes.md`
-- [ ] 2.3 End the intercept and state 19 poses at the sequence end; unit test from the recording
+- [x] 2.1 Record a long match of the original opponent; commit the trace, provenance and the list of states and sequence bases seen
+- [x] 2.2 Transcribe each missing sequence and exit seen there; list unseen states in `docs/disc-notes.md`
+- [x] 2.3 End the intercept and state 19 poses at the sequence end; unit test from the recording
 
 ## 3. Retire the feed
 
