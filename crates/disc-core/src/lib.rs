@@ -226,10 +226,10 @@ impl GameState {
         let i = who.index();
         let p = &mut self.players[i];
         let was_done = p.end_done;
-        // $babc: player 2's held shield looks for its disc before its own
+        // $1012e / $baca: a held shield looks for its disc before its own
         // tail runs.
-        let swing = (who == PlayerId::Two && !was_done)
-            .then(|| player::shield_watch(p, &self.discs))
+        let swing = (!was_done)
+            .then(|| player::shield_watch(p, who, &self.discs))
             .flatten();
         let was = p.state_index;
         player::step_on(p, who, input, own_bank, &self.tiles, events);

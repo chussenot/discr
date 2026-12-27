@@ -156,7 +156,11 @@ fn player_one_throws_as_the_original_does() {
         let (prev, row) = (&pair[0], &pair[1]);
         tiles(&mut st.tiles, &prev.grid);
         tiles(&mut st.tiles_far, &prev.banks);
-        st.players[1] = prev.player[1].player();
+        // The shield's box has no column: keep what player 2's handler wrote.
+        st.players[1] = Player {
+            shield_box: st.players[1].shield_box,
+            ..prev.player[1].player()
+        };
         for (slot, d) in st.discs.iter_mut().zip(&prev.disc) {
             if d.own == 0 {
                 *slot = d.slot();

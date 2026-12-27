@@ -495,7 +495,7 @@ pub fn disc_cell(world_x: i16, world_y: i16) -> usize {
 #[allow(clippy::too_many_arguments)]
 pub fn step(
     disc: &mut DiscSlot,
-    _slot: usize,
+    slot: usize,
     players: &mut [Player; 2],
     tiles: &mut [Tile; TILE_CELLS],
     collapse: &mut [Option<tile::Collapse>; tile::COLLAPSE_SLOTS],
@@ -503,7 +503,7 @@ pub fn step(
     collapse_far: &mut [Option<tile::Collapse>; tile::COLLAPSE_SLOTS],
     record: &mut MatchRecord,
     bonus: &mut Bonus,
-    _events: &mut Vec<Event>,
+    events: &mut Vec<Event>,
 ) {
     // $a4f0 tst.b ($10,a5) beq / $a534 tst.b bpl: a slot the ST is not
     // simulating is not touched -- no integration, no decay, nothing. This is
@@ -593,7 +593,7 @@ pub fn step(
                     tiles_far,
                     collapse_far,
                     record,
-                    _events,
+                    events,
                 );
             } else {
                 // $a5e2-$a5fa: owner arriving at 0 (real player 2's disc)
@@ -632,7 +632,7 @@ pub fn step(
                     tiles,
                     collapse,
                     record,
-                    _events,
+                    events,
                 );
             } else {
                 // $a624-$a63c: the other owner value transfers possession
@@ -660,6 +660,9 @@ pub fn step(
     // is why it can move the disc back to where it struck. Its anticipation
     // tail ($112f4) is modelled too now, and it reads player 1's OWN bank at
     // $7616 -- the near one -- where player 2's reads $7596.
+    // A shield turning the disc back shows as a flip with the player still in
+    // a shield state: a body hit that flips it also knocks them out of it.
+    let (owner, kind) = (disc.aim, disc.dir_kind);
     // A body strike is where the hit tests score, and it spends one use of
     // the thrower's power, shield or not ($1118e-$111bc, $c9c0-$c9f4).
     let score = record.score;
@@ -682,6 +685,12 @@ pub fn step(
         },
     );
 
+    shield_block(slot, PlayerId::One, &players[0], kind, disc, events);
+    // $110b8-$110c8: player 1's shield took player 2's disc.
+    if owner != disc.aim {
+        crate::round::transfer_at_far_wall(players);
+    }
+
     // $a656: player 2's hit test $c826. Only its anticipation tail is modelled
     // -- the part that installs the steering hooks and puts player 2 into state
     // 18 or 27. Its strike and racket halves mirror $10fd8's and are not.
@@ -690,7 +699,7 @@ pub fn step(
         bonus.held[PlayerId::Two.index()].spend();
     }
 
-    let owner = disc.aim;
+    let (owner, kind) = (disc.aim, disc.dir_kind);
     let score = record.score;
     disc.world_z = crate::powers::hit_with(
         &bonus.held,
@@ -712,6 +721,7 @@ pub fn step(
     if record.score != score {
         bonus.held[PlayerId::One.index()].spend();
     }
+    shield_block(slot, PlayerId::Two, &players[1], kind, disc, events);
     // $c8fe-$c90a: player 2's shield took player 1's disc, so the possession
     // counters move as they do at the near wall.
     if owner != disc.aim {
@@ -816,16 +826,21 @@ pub fn serve(
     Some(slot)
 }
 
-/// Turn a disc around. ST `$a606`: `neg.w ($000a,a5)`.
-///
-/// A sign flip, not a comparison: the sign of `dir_kind` is the travel
-/// direction and its magnitude is the kind of disc, so negating preserves the
-/// kind. Nothing is known to happen to `vel_x`/`vel_y` here, so nothing does.
-/// The condition that reaches `$a606` is not decoded.
-/// `// UNKNOWN: see bd discr-5w5`.
-pub fn reflect(disc: &mut DiscSlot, slot: usize, events: &mut Vec<Event>) {
-    disc.dir_kind = disc.dir_kind.wrapping_neg();
-    events.push(Event::DiscReflected { slot });
+/// Emit [`Event::DiscReflected`] if `player`'s hit test turned the disc back
+/// with a shield. `kind` is `dir_kind` as the test found it.
+fn shield_block(
+    slot: usize,
+    who: PlayerId,
+    player: &Player,
+    kind: i16,
+    disc: &DiscSlot,
+    events: &mut Vec<Event>,
+) {
+    let shielding = (crate::player::STATE_SHIELD_SWING..=crate::player::STATE_SHIELD_RIGHT)
+        .contains(&player.state_index);
+    if shielding && disc.dir_kind.is_negative() != kind.is_negative() {
+        events.push(Event::DiscReflected { slot, player: who });
+    }
 }
 
 /// Apply this disc's damage to one floor cell. ST `$a310`:
@@ -1480,28 +1495,6 @@ mod tests {
     }
 
     /// $a606: neg.w -- a sign flip that preserves the kind magnitude.
-    #[test]
-    fn reflect_negates_dir_kind() {
-        let mut disc = flying(140, 53);
-        disc.dir_kind = -3;
-        let mut events = Vec::new();
-        reflect(&mut disc, 5, &mut events);
-        assert_eq!(disc.dir_kind, 3);
-        reflect(&mut disc, 5, &mut events);
-        assert_eq!(disc.dir_kind, -3);
-        assert_eq!(
-            events,
-            vec![
-                Event::DiscReflected { slot: 5 },
-                Event::DiscReflected { slot: 5 }
-            ]
-        );
-    }
-
-    /// golden.ndjson f51 -> f52, the re-serve of disc 0 from player 2's state
-    /// 15. Player 2 at (57, 54) throwing right with dir_kind -3 puts the disc
-    /// at world (57 - 9, 81, 54 - 1) with vel_x +2 -- doubled, because the
-    /// doubling is skipped only for dir_kind -1.
     #[test]
     fn serve_reproduces_the_state_15_throw() {
         let thrower = Player {

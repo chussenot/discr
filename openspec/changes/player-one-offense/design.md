@@ -137,6 +137,40 @@ Measured in `tests/fixtures/p1_run.ndjson` (oracle only):
 - The code read of group 2 held: the release constants for states 3 and 4 were
   right.
 
+## Findings (group 5, discr-1e1.2.1.5)
+
+Measured in `tests/fixtures/shield_stance.ndjson` (oracle only, poked seeds)
+and checked on player 1's shields in `match_p2*.ndjson`:
+
+- Both players' stances are the same machine with the same frame blocks. Player
+  1's side stances and turns to them need floor 13 units to that side and `X`
+  inside (28, 132); player 2's need nothing.
+- **ST bug**, kept: the box words are written by the stance's handler, which
+  runs after the disc loop, so the first pass in a stance tests the previous
+  box (or zeroes). This contradicts the decision above to derive the box from
+  the state: `Player::shield_box` carries it.
+- A held stance compares the whole byte; any other value, fire alone included,
+  drops it through state 17.
+
+## Findings (group 6, discr-1e1.2.1.6)
+
+Measured in `tests/fixtures/shield_deflect.ndjson` (oracle only, poked seeds),
+both players:
+
+- The box is `[X + low - 8, X + high + 4]` with no height test; up, left and
+  right add 0, -2, +2 to `vel_x`. A disc outside it strikes the body as usual.
+- Own discs are turned too; only the other player's changes owner and moves
+  the four ledgers.
+- The defender goes back 2 rows, stopping at row 2 (player 1) or `$45`.
+- Training keeps player 1 from taking the disc (`$110b0`). Player 2's copy has
+  no such test; training has no player 2.
+- Code read, not implemented: in training with `$6c9e` = 2 a return also
+  scores player 1 a point (`$110ce`-`$110d6`). The simulation has no stage.
+- `disc::reflect` was not the mechanism and is gone; `DiscReflected` is now the
+  block event and names the shield's player.
+- The fixtures are gated by `crates/disc-core/tests/shield.rs`, not by
+  `tracecheck`: they are many short runs in thinned columns.
+
 ## Open Questions
 
 - How does player 1 start a match: `$6d0c` is 0 in the seed, player 2's is 4.

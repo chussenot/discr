@@ -133,8 +133,8 @@ Notes on individual rows:
   trace we have**, so `disc::step` does not call `disc::steer` -- **discr-217**.
 * `discs[n].dir_kind` and `tiles[n].*` are compared but `disc-core` has no
   writer for either during flight: `$a606`'s turn-around condition and `$a31c`'s
-  struck-cell index `d5` are both undecoded -- **discr-5w5**. `disc::reflect`
-  and `disc::impact` exist as explicit calls with no trigger.
+  struck-cell index `d5` are both undecoded -- **discr-5w5**. `disc::impact`
+  exists as an explicit call with no trigger.
 * `tiles[n].hp` -- `$a31c  sub.w ($0016,a5),d6` subtracts the striking disc's
   `+$16`; `$a34a  clr.w d6` clamps at 0, so it is never negative; `$a34c`
   stores it. Bit 7 marks the bonus tile (`$9b2c`/`$9b36` set it, a claim or
@@ -197,6 +197,15 @@ Notes on individual rows:
   from the number of leading frames that share it (`seed_from`).
   `disc::THROW_STATES` reads player 2's computed cursor, so a wrong value
   moves the serve. Format spec: `reports/part12-anim.md`.
+
+## Carried, with no column
+
+`players[n].shield_box` (`[i16; 3]`, `player+$24`..`+$28`: `$6cc4`, `$6cc6`,
+`$6cc8` and `$6d44`..`$6d48`) holds a shield's push and the two ends of its box.
+The stances' handlers write it and the disc loop reads it in states 7 to 10,
+one pass later, so it is state. No trace records it: a replay that rebuilds a
+player each frame must keep it. It is zero at the start of a match.
+`crates/disc-core/tests/shield.rs` covers it through the discs it turns.
 
 ## Match record
 

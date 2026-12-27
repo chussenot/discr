@@ -597,6 +597,7 @@ impl Frame {
                 // `player+$08` records which way the last throw stepped; both
                 // fixtures start before either player has thrown.
                 threw_left: false,
+                shield_box: [0; 3],
                 round_over: false,
                 down: false,
                 end_done: false,

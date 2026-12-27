@@ -73,8 +73,10 @@ mod opponent;
 #[cfg(test)]
 mod replay;
 pub use depth::{STATE_DIAG_DOWN, STATE_DIAG_UP, STATE_EDGE_DOWN, STATE_EDGE_UP};
-pub use opponent::{
-    STATE_SHIELD_LEFT, STATE_SHIELD_RIGHT, STATE_SHIELD_SWING, STATE_SHIELD_UP, seq, shield_swing,
+pub use opponent::seq;
+mod shield;
+pub use shield::{
+    STATE_SHIELD_LEFT, STATE_SHIELD_RIGHT, STATE_SHIELD_SWING, STATE_SHIELD_UP, shield_swing,
     shield_watch,
 };
 
@@ -1594,6 +1596,7 @@ pub fn all_anims() -> impl Iterator<Item = &'static Anim> {
         .chain(&crate::match_setup::ANIMS)
         .chain(seq::ANIMS)
         .chain(depth::ANIMS)
+        .chain(shield::P1_ANIMS)
         .chain(offense::ANIMS)
 }
 
@@ -2220,7 +2223,7 @@ fn turn(player: &mut Player, who: PlayerId) {
         // `enter_turn`'s own entry.
         if let Some(anim) = walk_anim(who, player.pending_state)
             .or_else(|| (player.pending_state == STATE_IDLE).then(|| idle_anim(who)))
-            .or_else(|| opponent::stance(player.pending_state))
+            .or_else(|| shield::stance(who, player.pending_state))
         {
             enter_anim(player, anim);
             anim_tick(player);
@@ -2283,8 +2286,7 @@ fn vertical(
     own_bank: &[Tile; TILE_CELLS],
     other_bank: &[Tile],
 ) {
-    // $fb74-$fb8c / $fe38-$fe50: `$f306`, with no row moved this frame. The
-    // shield (DOWN) is not implemented, so it only runs the tail.
+    // $fb74-$fb8c / $fe38-$fe50: `$f306`, with no row moved this frame.
     if who == PlayerId::One
         && input.fire_held
         && (input.dir.has(DirBits::DOWN) || player.discs_out != player.disc_cap)
@@ -2639,9 +2641,10 @@ pub fn hit_test(
         return z_cand;
     }
 
-    // $11030: the racket states take a different path entirely.
-    if (7..=10).contains(&player.state_index) {
-        return z_cand;
+    // $11030: in states 7..10 the shield is tried first; a disc it does not
+    // cover goes to the body box.
+    if let Some(z) = shield::deflect(player, PlayerId::One, disc, x_cand, z_cand, record.mode) {
+        return z;
     }
 
     // $110fc-$1112c: the body box, whose four words come out of the current
@@ -2881,7 +2884,7 @@ pub fn p2_hit_test(
 
     // $c87e: in states 7..10 the shield is tried first; a disc it does not
     // cover, and every other state, goes to the body box.
-    if let Some(z) = opponent::deflect(player, disc, x_cand, z_cand) {
+    if let Some(z) = shield::deflect(player, PlayerId::Two, disc, x_cand, z_cand, record.mode) {
         return z;
     }
     strike(player, disc, x_cand, z_cand, own_bank, record)
@@ -3369,7 +3372,7 @@ fn p2_throw_choice(player: &mut Player, input: Input, own_bank: &[Tile; TILE_CEL
     }
     // $ad8a: fire+down raises the shield.
     if input.dir.has(DirBits::DOWN) {
-        opponent::enter_shield(player, input);
+        shield::enter(player, PlayerId::Two, input, own_bank);
         return;
     }
     // $ad92: already at the disc cap -- `bge $ac40`, the tail still runs.
@@ -3421,7 +3424,7 @@ fn p2_throw_choice(player: &mut Player, input: Input, own_bank: &[Tile; TILE_CEL
 /// What player 1's fire did. See [`p1_throw_choice`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum P1Fire {
-    /// A throw state was entered and its tail already ran.
+    /// State 15, 16 or a shield stance was entered and its tail already ran.
     Threw,
     /// Nothing was chosen: the caller runs the plain animation tail.
     Tail,
@@ -3446,13 +3449,17 @@ enum P1Fire {
 ///
 /// **ST bug**, kept: when the probe fails the other side is not probed.
 ///
-/// The shield (`$f4d4`, states 8 to 10) is not implemented, so DOWN runs the
-/// tail. `// UNKNOWN: see bd discr-75o`.
+/// The shield (`$f4d4`) is [`shield`]'s.
 fn p1_throw_choice(player: &mut Player, input: Input, own_bank: &[Tile; TILE_CELLS]) -> P1Fire {
-    if input.dir == DirBits::NONE
-        || input.dir.has(DirBits::DOWN)
-        || player.discs_out >= player.disc_cap
-    {
+    if input.dir == DirBits::NONE {
+        return P1Fire::Tail;
+    }
+    // $f30e: down raises the shield, discs or none.
+    if input.dir.has(DirBits::DOWN) {
+        shield::enter(player, PlayerId::One, input, own_bank);
+        return P1Fire::Threw;
+    }
+    if player.discs_out >= player.disc_cap {
         return P1Fire::Tail;
     }
     let room = |player: &Player, ahead: i16| {
@@ -3657,8 +3664,7 @@ pub fn step_on(
     if who == PlayerId::One
         && matches!(player.state_index, STATE_WALK_LEFT | STATE_WALK_RIGHT)
         && input.fire_held
-        && !input.dir.has(DirBits::DOWN)
-        && player.discs_out != player.disc_cap
+        && (input.dir.has(DirBits::DOWN) || player.discs_out != player.disc_cap)
     {
         if p1_throw_choice(player, input, own_bank) != P1Fire::Threw {
             run_out(player, who);
@@ -3676,10 +3682,8 @@ pub fn step_on(
         STATE_INTERCEPT => intercept(player, who, input),
         STATE_CATCH19 => catch19(player, who, input),
         STATE_STUB => stub(player, who),
-        STATE_SHIELD_SWING if who == PlayerId::Two => run_out(player, who),
-        STATE_SHIELD_UP..=STATE_SHIELD_RIGHT if who == PlayerId::Two => {
-            opponent::shield(player, input);
-        }
+        STATE_SHIELD_SWING => run_out(player, who),
+        STATE_SHIELD_UP..=STATE_SHIELD_RIGHT => shield::step(player, who, input, own_bank),
         15 | 16 => throwing(player, who),
         STATE_SMASH_LEFT => smashing(player, who, -SMASH_SLIDE, smash_lunge_at(who, true)),
         STATE_SMASH_RIGHT => smashing(player, who, SMASH_SLIDE, smash_lunge_at(who, false)),

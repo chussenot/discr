@@ -44,9 +44,9 @@ Implements: combat / "Shield stance"
 Depends on: live-opponent-animation#3
 Validation: `mise run core-check`
 
-- [ ] 5.1 Record player 1 holding each shield side with and without an incoming disc, and an AI shield by player 2; commit fixtures
-- [ ] 5.2 Transcribe sequences; implement entry, hold, swing choice and exit for states 7-10
-- [ ] 5.3 Gate the fixtures
+- [x] 5.1 Record player 1 holding each shield side with and without an incoming disc, and an AI shield by player 2; commit fixtures
+- [x] 5.2 Transcribe sequences; implement entry, hold, swing choice and exit for states 7-10
+- [x] 5.3 Gate the fixtures
 
 ## 6. Shield deflection
 
@@ -54,6 +54,6 @@ Implements: combat / "Shield deflection"
 Depends on: 5
 Validation: `mise run core-check`; `mise run app-check`
 
-- [ ] 6.1 Record deflections by each player of own and opposing discs; commit fixtures
-- [ ] 6.2 Implement the deflect box, velocity change, transfer and push-back; emit the block event; drop unused `reflect`
-- [ ] 6.3 Gate the fixtures and update `docs/state-schema.md`
+- [x] 6.1 Record deflections by each player of own and opposing discs; commit fixtures
+- [x] 6.2 Implement the deflect box, velocity change, transfer and push-back; emit the block event; drop unused `reflect`
+- [x] 6.3 Gate the fixtures and update `docs/state-schema.md`

@@ -261,6 +261,12 @@ pub struct Player {
     /// ST `player+$34` (`$6cd4` / `$6d54`): the X step of a diagonal jump
     /// (states 29 and 30), written when it starts.
     pub diag_step: i16,
+    /// ST `player+$24`..`+$28` (`$6cc4`, `$6cc6`, `$6cc8`): what a shield adds
+    /// to a disc's `vel_x`, and the two ends of the box it covers, from
+    /// `world_x`. Written by the stances' handlers and read by the disc loop
+    /// in states 7 to 10, so it outlives the stance: see
+    /// [`crate::player`]'s shield code. No trace column.
+    pub shield_box: [i16; 3],
     /// ST `player+$76` (`$6d16` / `$6d96`): the energy a strike subtracts from.
     ///
     /// `$11178`-`$111c6`: `d5 = $6d16`, minus the striking disc's `+$16` unless
@@ -552,11 +558,14 @@ pub enum Event {
         /// Who is falling.
         player: PlayerId,
     },
-    /// A disc turned around.
+    /// A shield turned a disc back: the block.
     ///
-    /// ST `$a606`: `neg.w ($000a,a5)` -- the sign of `disc+$0a` is flipped.
+    /// ST `$11096` (player 1) and `$c8e8` (player 2), where the parry sample
+    /// also starts (`$11064`, `$c8b2`).
     DiscReflected {
         /// Index into [`crate::GameState::discs`].
         slot: usize,
+        /// Whose shield.
+        player: PlayerId,
     },
 }
