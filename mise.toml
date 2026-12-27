@@ -145,9 +145,13 @@ HANDOVER_SKIP_MIN_AGREE = "222"
 #
 # Full (nothing waived, player 2 computed): 150, the same boundary. 22 while
 # player 2's animation was fed and not every state it reaches was modelled.
+#
+# Since bonus-system 3 the claim is simulated and both runs agree on the whole
+# recording: 151 ticks (150 before). The text above on where it stopped is
+# history.
 BONUS = "tests/fixtures/bonus.ndjson"
-BONUS_MIN_AGREE = "150"
-BONUS_FULL_MIN_AGREE = "150"
+BONUS_MIN_AGREE = "151"
+BONUS_FULL_MIN_AGREE = "151"
 
 # The sixth fixture, minted in Part 12 (tests/fixtures/farbank.provenance.md):
 # discr-ovl.3's own capture, confirming the far bank ($7596, tiles_far) is
@@ -170,8 +174,12 @@ BONUS_FULL_MIN_AGREE = "150"
 # recipe and what was tried; `disc::step`'s far-wall branch is modelled from
 # the disassembly regardless (mirrors discr-ovl.1's player-1 racket path:
 # code-correct, fixture-unexercised).
+#
+# Since bonus-system 3: 106 (34 before). The claim on frame 35 agrees; frame
+# 107 is player 2's throw under fast throw, which serves depth speed 5 and is
+# not simulated yet (bonus-system group 5).
 FARBANK = "tests/fixtures/farbank.ndjson"
-FARBANK_MIN_AGREE = "34"
+FARBANK_MIN_AGREE = "106"
 
 # A far-wall destroy and its collapse, from a poked seed (tests/fixtures/
 # farhit.provenance.md): far cell 16 is cleared at frame 51, near floor is not.
@@ -213,6 +221,9 @@ MATCH_SCORE_FULL_MIN_AGREE = "104"
 # fixture's job is crates/disc-core/src/ai.rs's rng_verify test and
 # tile.rs's tile_bonus_code1 test, both of which DO gate `cargo test`.
 #
+# With player 2 fed the roll cannot be made (no draws of the opponent's from
+# $6c5d), so both runs stop at the tile placed on frame 47.
+#
 # --skip-waived: 46. 27 until player 1's right walk and right turn were
 # transcribed (41, live-opponent-animation group 1), 46 since gap jumps.
 # Full (player 2 computed): 46, the same boundary. 17 while player 2's
@@ -222,16 +233,18 @@ BONUS_CODE1_MIN_AGREE = "46"
 BONUS_CODE1_FULL_MIN_AGREE = "46"
 
 # The idle full match (tests/fixtures/match_idle.provenance.md) and BONUS_CODE1
-# with the opponent and $6c5d COMPUTED (main-loop-pacing group 4). Both stop at
-# the first draw the bonus gate makes, every 20 frames ($9d2c), which nothing
-# models. The second number of each pair takes $6c5d from the trace after each
-# frame (--resync rng), so it measures the opponent's bytes past those draws:
-# match_idle then stops at the bonus placed on frame 37, bonus_code1 at an
-# unexplained aim on frame 21.
+# with the opponent and $6c5d COMPUTED (main-loop-pacing group 4). The bonus
+# roll draws and places too (bonus-system 2), so match_idle now agrees through
+# the tile placed on frame 37 and the claims after it, `rng` compared: it stops
+# at frame 389 on players[0].state_index (18, the ST 17). The second number of
+# each pair takes $6c5d from the trace after each frame (--resync rng), under
+# recorded and under own pacing; own pacing is the limit, at frame 283.
+# bonus_code1 stops at an unexplained aim on frame 21.
 MATCH_IDLE = "tests/fixtures/match_idle.ndjson"
-MATCH_IDLE_COMPUTED_MIN_AGREE = "16"
-MATCH_IDLE_DRAWS_MIN_AGREE = "36"
-BONUS_CODE1_COMPUTED_MIN_AGREE = "6"
+MATCH_IDLE_COMPUTED_MIN_AGREE = "388"
+MATCH_IDLE_DRAWS_MIN_AGREE = "388"
+MATCH_IDLE_OWN_MIN_AGREE = "282"
+BONUS_CODE1_COMPUTED_MIN_AGREE = "20"
 BONUS_CODE1_DRAWS_MIN_AGREE = "20"
 
 # The repository's first three commits predate conventional commits (`bd init`
@@ -320,7 +333,7 @@ run = [
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_wall.ndjson --min-agree 239",
   "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_IDLE --computed-opponent --min-agree $MATCH_IDLE_COMPUTED_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_IDLE --computed-opponent --resync rng --min-agree $MATCH_IDLE_DRAWS_MIN_AGREE",
-  "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_IDLE --computed-opponent --own-pacing --resync rng --min-agree $MATCH_IDLE_DRAWS_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_IDLE --computed-opponent --own-pacing --resync rng --min-agree $MATCH_IDLE_OWN_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $BONUS_CODE1 --computed-opponent --min-agree $BONUS_CODE1_COMPUTED_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $BONUS_CODE1 --computed-opponent --resync rng --min-agree $BONUS_CODE1_DRAWS_MIN_AGREE",
 ]

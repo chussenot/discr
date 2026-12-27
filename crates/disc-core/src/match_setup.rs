@@ -4,9 +4,10 @@
 //! The values come from [`tables`], generated from the ST image. What is
 //! checked against the original: `tests/match_setup.rs`.
 //!
-//! Not set here, because the simulation does not model it yet: the bonus
-//! state `$9a52` clears (and, in training, sets: code 4 on both sides for
-//! 5000), and the clock's countdown, which `$81dc` runs from the first frame.
+//! `$9a52`, the bonus setup, is [`crate::Bonus::new_match`].
+//!
+//! Not set here, because the simulation does not model it yet: the clock's
+//! countdown, which `$81dc` runs from the first frame.
 
 pub mod tables;
 
@@ -151,6 +152,7 @@ impl GameState {
             ..GameState::default()
         };
         st.seed_rng();
+        st.bonus = crate::Bonus::new_match(config.mode);
 
         // $9e92: entries 1..=16 of both banks.
         for (i, &(tile_type, hp)) in tables::ARENAS[n].iter().enumerate() {

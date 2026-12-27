@@ -61,28 +61,31 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::Parser;
+use disc_core::bonus::{self, Bonus, Held};
 use disc_core::{DISC_SLOTS, DirBits, DiscSlot, GameState, Input, Mode, Player, TILE_CELLS, Tile};
 use serde::Deserialize;
 
-/// `docs/state-schema.md`, "Compared fields": 25 rows marked `compared`.
+/// `docs/state-schema.md`, "Compared fields": 35 rows marked `compared`.
 ///
 /// 18 through Part 10, +2 in Part 12 (discr-ovl.3, the far bank's
 /// `tiles_far[n].tile_type`/`.hp`), +2 in Part 12 (discr-st8,
 /// `players[0].discs_out`/`.disc_cap`), +3 in Part 12 (discr-rxx.1,
 /// `players[0].anim_cursor`/`.x_delta`/`.hit_box`), +4 (falling group 3, the
-/// end flags and `finished`), +1 (round-rules 3, `match_record.score`). The
+/// end flags and `finished`), +1 (round-rules 3, `match_record.score`), +5
+/// (bonus-system 2 and 3: the countdown, the code on offer and player 2's
+/// held power). The
 /// three animation rows cover both players since `live-opponent-animation`
 /// group 3, which adds no row.
-const SCHEMA_COMPARED: usize = 30;
-/// `docs/state-schema.md`, "Waived and excluded": 11 rows marked `waived:`.
+const SCHEMA_COMPARED: usize = 35;
+/// `docs/state-schema.md`, "Waived and excluded": 10 rows marked `waived:`.
 ///
 /// 17 through Part 10, -2 in Part 12 (discr-ovl.3: the far bank's rows moved
 /// to compared), -1 in Part 12 (discr-st8: `disc_cap`'s standalone row folded
 /// into compared/players[1].*), -3 in Part 12 (discr-rxx.1: the generic
 /// `anim_cursor`/`hit_box`/`x_delta` rows split by player, player 1's moving
 /// to compared and player 2's folding into `players[1].*`, same shape as
-/// `disc_cap`'s fold).
-const SCHEMA_WAIVED: usize = 11;
+/// `disc_cap`'s fold), -1 in bonus-system 2 (what places a bonus is modelled).
+const SCHEMA_WAIVED: usize = 10;
 /// `docs/state-schema.md`, "Waived and excluded": 5 rows marked `excluded:`.
 const SCHEMA_EXCLUDED: usize = 5;
 /// serde default for [`Frame::updates`]: a trace recorded before Part 11f has no
@@ -129,6 +132,21 @@ fn not_in_trace(f: &Frame) -> Vec<&'static str> {
     }
     if f.score.is_none() {
         v.push("match_record.score ($6d12, $6d92)");
+    }
+    if f.gate_6e3c.is_none() {
+        v.push("bonus.countdown ($6e3c)");
+    }
+    if f.mint_6e3a.is_none() {
+        v.push("bonus.code ($6e3a)");
+    }
+    if f.bonus_6d9a.is_none() {
+        v.push("bonus.held[1].code ($6d9a)");
+    }
+    if f.code_6d9e.is_none() {
+        v.push("bonus.held[1].uses ($6d9e)");
+    }
+    if f.code_6d9c.is_none() {
+        v.push("bonus.held[1].frames ($6d9c)");
     }
     v
 }
@@ -292,6 +310,25 @@ struct Frame {
     /// ST `$6c83`, the finished end sequences. Absent likewise.
     #[serde(default)]
     finished: Option<u8>,
+    /// ST `$6c5d`, the random byte.
+    #[serde(default)]
+    rng_6c5d: Option<u8>,
+    /// ST `$6c80`, the match clock runs.
+    #[serde(default)]
+    clock_run: Option<u8>,
+    /// ST `$6e3c`, the countdown to the next bonus roll.
+    #[serde(default)]
+    gate_6e3c: Option<u16>,
+    /// ST `$6e3a`, the bonus code on offer.
+    #[serde(default)]
+    mint_6e3a: Option<u16>,
+    /// ST `$6d9a`, `$6d9e`, `$6d9c`: player 2's power, its uses and frames.
+    #[serde(default)]
+    bonus_6d9a: Option<u16>,
+    #[serde(default)]
+    code_6d9e: Option<u16>,
+    #[serde(default)]
+    code_6d9c: Option<u16>,
     /// ST `$6d12`, `$6d92`, the two score words. Absent likewise.
     #[serde(default)]
     score: Option<[u16; 2]>,
@@ -640,6 +677,34 @@ impl Frame {
         for (tile, &(tile_type, hp)) in st.tiles_far.iter_mut().zip(&self.banks) {
             *tile = Tile { tile_type, hp };
         }
+        // The bonus state. A trace has no column for player 1's power, nor for
+        // the object's life or position: an object is out where a position is
+        // marked, with its whole life ahead of it.
+        st.rng = self.rng_6c5d.unwrap_or(0);
+        st.match_record.clock_running = self.clock_run.is_none_or(|r| r != 0);
+        st.bonus = Bonus {
+            code: self.mint_6e3a.unwrap_or(0),
+            // Player 2's byte is fed, so the opponent's draws from `$6c5d`
+            // never happen and a roll could not give the original's outcome.
+            no_placement: true,
+            ..Bonus::new_match(st.match_record.mode)
+        };
+        st.bonus.countdown = self.gate_6e3c.unwrap_or(st.bonus.countdown);
+        st.bonus.held = [
+            Held::default(),
+            Held {
+                code: self.bonus_6d9a.unwrap_or(0),
+                uses: self.code_6d9e.unwrap_or(0),
+                frames: self.code_6d9c.unwrap_or(0),
+            },
+        ];
+        let marked = (1..=8).find(|&c| (st.tiles[c].hp | st.tiles_far[c].hp) & bonus::MARK != 0);
+        if let Some(cell) = marked {
+            st.bonus.tile = 0xff;
+            st.bonus.pos = cell as u16 - 1;
+            st.bonus.life = 250;
+            st.bonus.grown = 7;
+        }
         st
     }
 }
@@ -667,6 +732,16 @@ fn seed_from(frames: &[Frame]) -> GameState {
         panic!("seed_from: empty trace");
     };
     let mut st = first.seed();
+    // Without the `mint_6e3a` column the code of a tile already out is only
+    // known from who claims it: take it from the first row where player 2
+    // holds one.
+    if first.mint_6e3a.is_none() && st.bonus.tile != 0 {
+        st.bonus.code = frames
+            .iter()
+            .filter_map(|f| f.bonus_6d9a)
+            .find(|&c| c != 0)
+            .unwrap_or(0);
+    }
     for (i, p) in st.players.iter_mut().enumerate() {
         let cursor = first.player[i].anim;
         if let Some((anim, cell)) = disc_core::player::anim_cell_for_cursor(cursor) {
@@ -925,6 +1000,26 @@ fn checks(expected: &Frame, got: &GameState) -> Vec<Check> {
         push(format!("tiles_far[{n}].hp"), hp.into(), g.hp.into());
     }
 
+    let p2 = got.bonus.held[1];
+    // The countdown and the code on offer follow the roll, so they are only
+    // compared when the replay places what it rolls (`$6c5d` computed).
+    let rolls = !got.bonus.no_placement;
+    for (field, e, g) in [
+        (
+            "countdown",
+            expected.gate_6e3c.filter(|_| rolls),
+            got.bonus.countdown,
+        ),
+        ("code", expected.mint_6e3a.filter(|_| rolls), got.bonus.code),
+        ("held[1].code", expected.bonus_6d9a, p2.code),
+        ("held[1].uses", expected.code_6d9e, p2.uses),
+        ("held[1].frames", expected.code_6d9c, p2.frames),
+    ] {
+        if let Some(e) = e {
+            push(format!("bonus.{field}"), e.into(), g.into());
+        }
+    }
+
     v
 }
 
@@ -1071,6 +1166,24 @@ fn resync(state: &mut GameState, want: &GameState, skip: &impl Fn(&str) -> bool)
         }
         if skip(&format!("discs[{n}].damage")) {
             s.damage = w.damage;
+        }
+    }
+    {
+        let (s, w) = (&mut state.bonus, &want.bonus);
+        if skip("bonus.countdown") {
+            s.countdown = w.countdown;
+        }
+        if skip("bonus.code") {
+            s.code = w.code;
+        }
+        if skip("bonus.held[1].code") {
+            s.held[1].code = w.held[1].code;
+        }
+        if skip("bonus.held[1].uses") {
+            s.held[1].uses = w.held[1].uses;
+        }
+        if skip("bonus.held[1].frames") {
+            s.held[1].frames = w.held[1].frames;
         }
     }
     for n in 0..TILE_CELLS {
@@ -1476,8 +1589,9 @@ mod tests {
             // it), so the far bank's 17 entries are compared too. discr-st8
             // (Part 12/round) added discs_out/disc_cap for BOTH players (8
             // each). anim_cursor, x_delta and the four hit_box words make
-            // 14 per player, both players.
-            1 + 14 * 2 + DISC_SLOTS * 9 + (TILE_CELLS - 1) * 2 + TILE_CELLS * 2,
+            // 14 per player, both players. bonus-system added player 2's held
+            // code, the one bonus column this trace has.
+            1 + 14 * 2 + DISC_SLOTS * 9 + (TILE_CELLS - 1) * 2 + TILE_CELLS * 2 + 1,
             "one check per compared field instance"
         );
     }

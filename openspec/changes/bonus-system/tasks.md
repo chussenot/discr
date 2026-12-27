@@ -14,8 +14,8 @@ Implements: bonuses / "Bonus roll"; "Bonus tile"
 Depends on: 1; main-loop-pacing#3; round-rules#2
 Validation: `mise run core-check`
 
-- [ ] 2.1 Gate, roll, marking and expiry in the simulation; test every roll value against 1.1.
-- [ ] 2.2 Mask the mark in damage and walk code; add gate, code and mark columns to compared fields.
+- [x] 2.1 Gate, roll, marking and expiry in the simulation; test every roll value against 1.1.
+- [x] 2.2 Mask the mark in damage and walk code; add gate, code and mark columns to compared fields.
 
 ## 3. Claim and hold a power
 
@@ -23,8 +23,8 @@ Implements: bonuses / "Claiming a bonus"; "Power duration"
 Depends on: 2; round-rules#3
 Validation: `mise run core-check`
 
-- [ ] 3.1 Claim on both walls with point and replacement; `bonus.ndjson` and `farbank.ndjson` pass their pickup frames.
-- [ ] 3.2 Use counts and frame countdowns; reset at match setup and the training shield.
+- [x] 3.1 Claim on both walls with point and replacement; `bonus.ndjson` and `farbank.ndjson` pass their pickup frames.
+- [x] 3.2 Use counts and frame countdowns; reset at match setup and the training shield.
 
 ## 4. Damage powers
 

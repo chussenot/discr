@@ -90,6 +90,28 @@ pink disc, mid-court. For 6.1: `barrier_window.ndjson` turns one disc at frame
 itself at 0000 (`$81ee`). Depth speed under fast throw replaces the fighter's
 speed before the input's own adjustment, at all eight sites.
 
+## Findings (groups 2 and 3)
+
+`disc_core::bonus`, tested against `bonus_probes.ndjson` (oracle-only).
+
+* **A claim before the object has appeared leaves the other wall's mark.** On
+  the first pass after the roll the sprite pointer is still at its first frame,
+  so the claim removes the object at once (`$a2f8`, `$a00e`) and the gate never
+  runs `$9ca8` for it (**ST bug**, kept; the claim probes with `anim` `$1d51c`
+  show both halves). A later claim of that mark gives code 0.
+* **The barrier's lifetime is part of group 2**: the countdown stops while one
+  is out, so later rolls depend on it. Its deflection stays group 6.
+* **Player 2 must be computed for a roll to be replayed.** With `$6da1` fed, the
+  opponent's draws from `$6c5d` are missing; such a replay counts down and
+  places nothing. With `--computed-opponent`, `match_idle.ndjson` agrees to frame
+  388 (16 before), through the placement on frame 37 and the claims, `rng`
+  compared.
+* `match_score.ndjson` (marks patched out) is replayed with player 2 fed, so the
+  patch needs nothing: no tile is placed.
+* Not modelled: the one video frame in which the clock finds itself at 0000,
+  where the countdowns skip (no clock is counted yet); training's code 10
+  tiles, so training places no bonus.
+
 ## Open Questions
 
 - Whether two claims of one object in one pass can happen in play (both discs on

@@ -99,6 +99,7 @@ fn wall_pass(d: &mut DiscSlot, players: &mut [Player; 2], rec: &mut MatchRecord,
         &mut far,
         &mut [None; 4],
         rec,
+        &mut disc_core::Bonus::default(),
         &mut Vec::new(),
     );
 }

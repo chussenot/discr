@@ -30,10 +30,12 @@
 //!      when a disc hits one.
 //!    * `$10eac` -- player 1's state dispatch, then the opponent's decision
 //!      (`$d2cc`) if the computer plays, then player 2's dispatch.
+//!    * `$9c52` -- the bonus gate ([`bonus`]).
 
 #![forbid(unsafe_code)]
 
 pub mod ai;
+pub mod bonus;
 pub mod disc;
 pub mod match_setup;
 pub mod player;
@@ -43,6 +45,7 @@ pub mod tile;
 mod types;
 
 pub use ai::{Ai, Opponent};
+pub use bonus::{Bonus, Held};
 pub use match_setup::{MatchConfig, MatchRecord, Mode};
 pub use tile::{COLLAPSE_SLOTS, Collapse};
 pub use types::{
@@ -126,9 +129,10 @@ pub struct GameState {
     pub frame: u32,
     /// ST `$6c5d`, the one random byte the game shares. Every draw adds the low
     /// byte of [`Self::frame`] (`$6ab5`) to it; [`Self::seed_rng`] starts it.
-    /// The opponent is the only thing that draws here so far (bonus rolls are
-    /// not modelled).
+    /// The opponent and the bonus roll draw from it.
     pub rng: u8,
+    /// The bonus tile or barrier in play, and the powers held.
+    pub bonus: Bonus,
     /// The computer's side of player 2, `None` when the caller supplies player
     /// 2's joystick (two humans, or a replay feeding `$6da1`).
     pub opponent: Option<Opponent>,
@@ -153,9 +157,8 @@ impl GameState {
             rng: self.rng,
             // The row a pass is counted in: `reports/main-loop-pacing.md`.
             stride: self.frame as u8,
-            // No bonus is modelled yet (OpenSpec change `bonus-system`).
-            bonus_code: 0,
-            bonus_cell: None,
+            bonus_code: self.bonus.held[PlayerId::Two.index()].code as i16,
+            bonus_cell: self.bonus.tile_cell(),
         };
         let stick = opponent.ai.p2_policy(self, &mut env);
         let fire = stick & 0x80 != 0;
@@ -266,6 +269,7 @@ impl GameState {
                 &mut self.tiles_far,
                 &mut self.collapse_far,
                 &mut self.match_record,
+                &mut self.bonus,
                 events,
             );
         }
@@ -293,6 +297,15 @@ impl GameState {
         // ST $012582: the render pass counts every retired slot down. After the
         // disc loop, so a disc caught this tick already reads one lower.
         disc::retire_tick(&mut self.discs);
+
+        // ST $96c6 bsr $9c52: bonus tiles and the barrier, after the players.
+        self.bonus.gate(
+            &mut self.rng,
+            self.frame as u8,
+            self.match_record.mode,
+            &mut self.tiles,
+            &mut self.tiles_far,
+        );
     }
 
     /// Run one PAL VBL with no timing supplied: a loop iteration starts in it,
@@ -355,6 +368,8 @@ impl GameState {
 
         // ST $8198: addq.w #1,$6ab4 is the VBL handler's first instruction.
         self.frame = self.frame.wrapping_add(1);
+        // ST $8230, later in the same handler: the timed powers run out.
+        self.bonus.frame_tick(self.match_record.clock_running);
 
         // ST $96be-$96c6, once per pass.
         for inputs in passes {
@@ -385,6 +400,10 @@ impl GameState {
         // (tests/fixtures/fall_p1.ndjson, frame 55).
         if outer > 0 {
             self.check_floors(&mut events);
+        }
+        // ST $96dc bsr $9c36, once per outer iteration too.
+        for _ in 0..outer {
+            self.bonus.removal_draw();
         }
 
         events

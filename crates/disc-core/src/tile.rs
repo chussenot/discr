@@ -181,9 +181,8 @@ pub const INDESTRUCTIBLE_HP: i16 = 7;
 /// (`move.b #$03,$6c5c`) on destruction; sound is out of scope for
 /// `disc-core`, so that store is deliberately not modelled.
 ///
-/// UNKNOWN: a second, unidentified writer sets and later clears bit 7 of the
-/// HP word — `(1,5) -> (1,133)`, `(0,0) -> (0,128)`. `$a34c` stores a plain
-/// value and cannot produce it, so it is not modelled here. See bd discr-dc0.
+/// Bit 7 of the HP word marks the bonus tile. A marked position never gets
+/// here: [`crate::bonus::wall_strike`] claims it first.
 ///
 /// # Panics
 ///
@@ -200,7 +199,8 @@ pub fn damage(
 
     // $9f98 (far) / $a28a (near): cmp.w #7; beq -- an indestructible tile. The
     // compare is on the whole hp word and only bonus code 3 skips it
-    // (tests/fixtures/match_tiles.ndjson); bonuses are not in the state yet.
+    // (tests/fixtures/match_tiles.ndjson); the breaker is not applied yet
+    // (OpenSpec `bonus-system` group 4).
     if tile.hp == INDESTRUCTIBLE_HP {
         return false;
     }

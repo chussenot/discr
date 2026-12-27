@@ -66,10 +66,21 @@ tag or index.
 | `players[n].round_over` | `bool` | `player+$0d` (`$6cad` / `$6d2d`) | compared |
 | `finished` | `u8` | `$6c83` | compared |
 | `match_record.score` | `[u16; 2]` | `$6d12`, `$6d92` | compared |
+| `bonus.countdown` | `u16` | `$6e3c` | compared |
+| `bonus.code` | `u16` | `$6e3a` | compared |
+| `bonus.held[1].code` | `u16` | `$6d9a` | compared |
+| `bonus.held[1].uses` | `u16` | `$6d9e` | compared |
+| `bonus.held[1].frames` | `u16` | `$6d9c` | compared |
 
-30 compared fields. The last five come from the `end_flags`, `finished` and
-`score` columns (both players, never resynced); a trace recorded before those
-columns is compared on 25.
+35 compared fields. The end flags, `finished` and `score` come from their
+columns (both players, never resynced), the bonus rows from `gate_6e3c`,
+`mint_6e3a`, `bonus_6d9a`, `code_6d9e` and `code_6d9c`; a trace recorded before
+a column is not compared on it. `countdown` and `code` follow the roll, so they
+are compared only under `--computed-opponent`: with player 2 fed, the draws from
+`$6c5d` are missing and the replay rolls but places nothing
+(`Bonus::no_placement`). Player 1's power (`$6d1c`..`$6d20`) and the object's
+life, position and state (`$6e38`, `$6e36`, `$6e16`, `$6e17`) have no column; a
+tile's position is compared as bit 7 of `tiles[n].hp`.
 
 Notes on individual rows:
 
@@ -118,9 +129,8 @@ Notes on individual rows:
   and `disc::impact` exist as explicit calls with no trigger.
 * `tiles[n].hp` -- `$a31c  sub.w ($0016,a5),d6` subtracts the striking disc's
   `+$16`; `$a34a  clr.w d6` clamps at 0, so it is never negative; `$a34c`
-  stores it. A second, unidentified writer sets bit 7 of this word
-  (`(1,5)->(1,133)`) and clears it later -- **discr-dc0**. Until that is
-  explained, a trace comparison on `hp` may see a spurious `+128`.
+  stores it. Bit 7 marks the bonus tile (`$9b2c`/`$9b36` set it, a claim or
+  the expiry clears it): `disc_core::bonus`.
 * `tiles[n].tile_type` -- `{0,1,2}`; 0 = destroyed = unwalkable, and the
   movement code `tst.w`s it as its walkability gate. `$a354` clears it when HP
   reaches 0.
@@ -148,9 +158,7 @@ Notes on individual rows:
   `tiles_far` instead of duplicating them. The oracle has emitted this
   column since Part 10e (`banks`); this bead is
   the first to seed *and compare* it rather than only seed it. Same known
-  gap as `tiles[n].hp` above (bit 7, discr-dc0) applies identically here --
-  `tests/fixtures/farbank.ndjson` hits exactly that gap at its own
-  min-agree boundary. **Untested by any committed fixture is the damage
+  bit 7 as `tiles[n].hp` above applies identically here. **Untested by any committed fixture is the damage
   subtraction itself** (`$a5d6`'s arm, gated on the disc already being
   owned by real player 1) -- every trace that reaches the far wall does so
   on a disc's first arrival (the transfer arm, `$a5e2`), the same
@@ -206,8 +214,7 @@ the compared table above (`MatchRecord::award_point`).
 | -- (round init, round-over threshold, win/loss) | -- | `$aa50`, `$6c83`, `$6ca0`, `player+$72` | waived:discr-st8 |
 | -- (player state semantics) | -- | `$10e2c` entries 5,11,14,19,20,21,23,24,27,31 | waived:discr-75o |
 | -- (player states 16, 17) | -- | `$10e2c` entries 16, 17 | waived:discr-rf9 |
-| -- (what places a bonus on a cell) | -- | `tile+$02` bit 7, and `$6e3a` | waived:discr-ovl.4 |
-| -- (the bonus effects) | -- | `$6d9a`/`$6d9c`/`$6d9e`, table `$9aa2` | waived:discr-z8m |
+| -- (the bonus effects) | -- | damage, throws and reach under a held power; the barrier's deflection | waived:discr-z8m |
 | -- (the animation engine) | `pending_state`, `anim_hold`, `anim_cell`, `anim_shown` | `$6caa`, `$6cda`, `$6ce2`, `$6ce4` | waived:discr-75o |
 | `players[n].reach` | `i16` | `player+$12` | waived:discr-b6x |
 | -- (disc screen X) | -- | `disc+$0c` | excluded:projection |
@@ -311,8 +318,8 @@ Why each waiver or exclusion:
   `rng_6c5d`, `$6da1`, `latch_id`, `latch_prio`, `opp_6c60` and `$6d2b`; the
   plan, its cursor and the watched disc have no column and come from
   `<trace>.ai.json`. `--resync rng` takes `$6c5d` from each row instead, past
-  draws by parts of the game that are not simulated (the bonus gate, `$9d2c`,
-  `$9afa`). The latch is shown in a divergence report, not compared.
+  draws the simulation misses. The bonus gate's draws are made (and place) in
+  this mode. The latch is shown in a divergence report, not compared.
   Still fed in that mode: `$6c58`, the loop timing (`outer`, unless
   `--own-pacing`), `player+$12`/`$6e`/`$70`, `disc+$11`, the seed state from the
   first rows, and `$6c5d` under `--resync rng`.
@@ -344,16 +351,15 @@ Why each waiver or exclusion:
   `players[n].anim_cursor`/`x_delta`/`hit_box` note above. What stays waived
   is the behaviour of the handlers not yet modelled. State 17
   is partly explained -- `$c0c4 move.b #$11,$6d2e` is the serve setting it.
-* The tile unknowns are **narrower than they were**. Bit 7 of `tile+$02` is now
-  known to mark a cell as carrying a bonus, and `$a29c andi.w #$0f` is the
-  writer that clears it on pickup, which closes the old discr-dc0. What is left
-  is who *places* a bonus (**discr-ovl.4**) and the separate frame-119 writer that
-  clears a cell's *type* while leaving its hp (**discr-b4q**).
+* The tile unknowns are **narrower than they were**. Bit 7 of `tile+$02` marks
+  the bonus tile; who places and removes it is modelled (`disc_core::bonus`).
+  What is left is the separate frame-119 writer that clears a cell's *type* while
+  leaving its hp (**discr-b4q**).
 * The bonus system (**discr-z8m**, retargeted): `$6d9a` is not a damage
   multiplier and not a difficulty rank -- `$824c` clears it on a VBL countdown.
   It is the active bonus code, 1..5, with its payload and duration in the table
-  at `$9aa2`. The five effects are documented in `docs/disc-notes.md` and none
-  is modelled, because `bonus_6d9a` is 0 on every frame of both fixtures.
+  at `$9aa2`. Placing, claiming, holding and running out are modelled
+  (`disc_core::bonus`); what the five powers do is not yet.
 * **The far wall's grid is COMPARED as of Part 12, discr-ovl.3.** `$9f5e` is
   `$a24c` with `$7596` substituted for `$7616` (and `$6d1c` for `$6d9a`), so
   the second bank is the same code, not a second mechanism: `disc-core`

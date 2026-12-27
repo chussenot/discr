@@ -147,6 +147,8 @@ impl Computed {
     pub fn seed(&self, state: &mut GameState) {
         state.rng = self.rows[0].rng_6c5d.unwrap_or_default();
         state.opponent = Some(self.start);
+        // With every draw from `$6c5d` made, the bonus roll can be too.
+        state.bonus.no_placement = false;
     }
 
     /// The comparisons for the frame that row `n` records. `before` is the
