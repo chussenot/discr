@@ -7,7 +7,7 @@ Define what the player sees besides the court: the in-match display and the scre
 ## ADDED Requirements
 
 ### Requirement: Match display layout
-During a match the top of the screen SHALL show, at the original's pixel positions: each player's name and two-digit score on their side, the word TIME and the clock at the centre, each player's life meter below the name and their disc icons below the meter, and each player's bonus picture beside their name. The display SHALL be drawn over everything else in bit plane 2 alone, so that the backdrop's other planes show through.
+During a match the top of the screen SHALL show, at the original's pixel positions: each player's name and two-digit score on their side, the word TIME and the clock at the centre, each player's life meter below the name and their disc icons below the meter, and each player's bonus picture beside their name. The display SHALL be drawn over everything else in bit plane 2 alone.
 
 Evidence: measured - `hud_frames.ndjson` (oracle; 37 frames, 68 calls); `$123be`, `$9a1a`
 
