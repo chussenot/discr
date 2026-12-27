@@ -53,6 +53,7 @@ All are reproduced on every row with nothing waived (`mise run core-check`).
         --oracle oracle/disc-oracle --work DIR --out tests/fixtures \
         hit_jump_left hit_jump_right hit_stumble_left hit_stumble_right
 
-Oracle only. The `gap_*` runs of the same name with one disc per player poked
+Recorded on the oracle; **confirmed on Hatari** (`drops_hatari.provenance.md`).
+The `gap_*` runs of the same name with one disc per player poked
 into slots 0 and 1. Both players are struck in the named state: 21 and 22 keep
 it, 13 and 14 end in the knock-down (11, or 12 in `hit_stumble_left`).

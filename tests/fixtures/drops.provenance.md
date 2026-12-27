@@ -1,6 +1,8 @@
 # `drop_*.ndjson` — provenance
 
-Oracle-only, **not compared with Hatari**. OpenSpec change
+Recorded on the oracle; **confirmed on Hatari** (bd discr-1e1.2.2.11): all 23
+recordings agree pass by pass with nothing fed, the ST bugs included
+(`drops_hatari.provenance.md`). OpenSpec change
 `falling-and-floor-loss`, group 5 (bead `discr-1e1.2.2.5`): movement in depth,
 what stops it (states 24, 25, 13, 14) and the diagonal jumps (29, 30).
 

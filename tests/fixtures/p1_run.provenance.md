@@ -1,6 +1,6 @@
 # `p1_run.ndjson` — provenance
 
-289 rows in eight runs, oracle-only, **not compared with Hatari**. Minted for
+289 rows in eight runs, recorded on the oracle; confirmed on Hatari (below). Minted for
 OpenSpec change `player-one-offense`, group 3 (bead `discr-1e1.2.1.3`). A
 one-player CHALLENGE match from the seed, nothing poked: player 1 presses fire
 while walking each way, with and without room ahead.
@@ -66,3 +66,10 @@ ten on its fifth cell, and releases on its eighth, 27 frames after entry here
 
 `crates/disc-core/tests/p1_run.rs` computes player 1 and the discs it owns in
 every run and compares them on every row, as `p1_catch.rs` does.
+
+## Confirmed on Hatari
+
+With the frame counter and the gate's countdown fed at each pass, player 1 and
+its discs are equal on Hatari at all 281 covered passes, the running throws each
+way included. With Hatari's own pacing the game parts long before the recorded
+frames. See `p1_hatari.provenance.md`.

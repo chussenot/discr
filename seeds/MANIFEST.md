@@ -25,3 +25,13 @@ Its **Hatari reference is still ground truth** and is used as such: states 11 an
 
 A new capture does not give the same bytes (the frame it lands on varies), so a
 rebuilt seed changes `tests/fixtures/modes_training.*`.
+
+## Poked copies for the Hatari comparisons and the power runs
+
+Rebuilt byte for byte from `match_challenge.seed` (sha256 `e0132ceb...`); never
+committed.
+
+| seeds | what | how to rebuild |
+|---|---|---|
+| `powers/power_{breaker,shield,reach}.seed` | `$6c5d` changed (and one tile's hit points, breaker) so a power is rolled | `scripts/power_runs.py --seeds seeds/powers` |
+| `drops_hatari/{drop,hit}_*.seed` | the pokes of `depth_probes.py` and `edge_probes.py` | `scripts/drops_hatari.py --seeds seeds/drops_hatari` |

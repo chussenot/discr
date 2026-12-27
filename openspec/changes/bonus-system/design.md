@@ -132,7 +132,11 @@ speed before the input's own adjustment, at all eight sites.
   hit; its two hits stay covered by `tile::tile_bonus_code1`.
 * **Placeholders** (`disc-app`, `marks.rs`): a diamond on the marked far wall
   tile (the near wall is not on screen) and a row per held power.
-* Tile breaker, shield and long reach have no trace: probes only.
+* Tile breaker, shield and long reach had no trace: probes only. **Since
+  discr-1e1.2.4.11** they are recorded in play (`power_breaker`, `power_shield`,
+  `power_reach`; `powers.provenance.md`), held and used by player 2, replayed to
+  the last row with the opponent computed, and confirmed on Hatari. Player 1
+  holding one of them is still covered by probes only.
 
 ## Findings (group 6)
 

@@ -1,6 +1,6 @@
 # `p1_catch.ndjson` — provenance
 
-223 rows in six runs, oracle-only, **not compared with Hatari**. Minted for
+223 rows in six runs, recorded on the oracle; confirmed on Hatari (below). Minted for
 OpenSpec change `player-one-offense`, group 4 (bead `discr-1e1.2.1.4`). A
 one-player CHALLENGE match from the seed, nothing poked: player 1 catches the
 discs it threw, misses two and is hit by one.
@@ -58,3 +58,10 @@ columns the test reads are kept.
 `crates/disc-core/tests/p1_catch.rs` computes player 1 and the discs it owns in
 every run and compares them on every row; player 2, its discs and the tiles are
 copied from the trace. The countdown byte of a retired slot is not compared.
+
+## Confirmed on Hatari
+
+With the frame counter and the gate's countdown fed at each pass, player 1 and
+its discs are equal on Hatari at all 220 covered passes: every catch, commit,
+miss and own-disc hit. With Hatari's own pacing the game parts long before the
+recorded frames. See `p1_hatari.provenance.md`.

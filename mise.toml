@@ -409,6 +409,11 @@ run = [
   "cargo run -q -p disc-tools --bin tracecheck -- $RALLY --computed-opponent --resync rng --min-agree $RALLY_DRAWS_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $BARRIER_MATCH --computed-opponent --min-agree $BARRIER_MATCH_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $DOUBLE_DAMAGE --computed-opponent --min-agree $DOUBLE_DAMAGE_COMPUTED_MIN_AGREE",
+  # Tile breaker, shield and long reach, held and used in play, the opponent
+  # computed (tests/fixtures/powers.provenance.md; confirmed on Hatari).
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/power_breaker.ndjson --computed-opponent --min-agree 200",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/power_shield.ndjson --computed-opponent --min-agree 400",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/power_reach.ndjson --computed-opponent --min-agree 200",
 ]
 
 [tasks.tracecheck]
