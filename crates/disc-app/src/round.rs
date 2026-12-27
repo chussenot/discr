@@ -43,7 +43,7 @@
 //! lib.rs`). There is no core entry point that would let player 1 serve, so
 //! there is nothing here to alternate; player 2 (the AI) always serves.
 
-use disc_core::player::STATE_DEAD;
+use disc_core::player::{STATE_DEAD, STATE_FALLING, STATE_WON};
 use disc_core::{GameState, Player, Tile, WALK_X_MAX, WALK_X_MIN};
 
 /// First-to-N round wins ends the match. **Not decoded** -- see the module
@@ -117,18 +117,14 @@ const P1_THROW_DAMAGE: i16 = 1;
 /// reaches it.
 const FRESH_WORLD_Y_P1: i16 = 18;
 
-/// Player 2's starting `world_y`. `disc::serve`'s own parameter build uses
-/// the THROWER's `world_y` as the served disc's starting `world_z` (depth) --
-/// `$c088 d1.high = $6d26 - 1`, i.e. `thrower.world_y - 1`. With
-/// `GameState::default()`'s `world_y = 0`, that starting depth is `-1`,
-/// already past [`disc_core::disc::Z_NEAR`] (0) before the disc has moved at
-/// all: the very next `disc::step` reads it as an untravelled wall crossing.
-/// `disc_core::disc::Z_FAR` (79) puts the served disc's starting depth at 78
-/// -- near the far wall, matching this crate's own near/far rendering
-/// (`main.rs`'s two-platform layout) and giving it the full court to cross at
-/// [`P2_THROW_DIR_KIND`]'s 3-per-tick before reaching player 1. Not a decoded
-/// spawn value; chosen for these two reasons.
-const FRESH_WORLD_Y_P2: i16 = disc_core::disc::Z_FAR;
+/// Player 2's starting `world_y`: 54, the original's own start row
+/// (`$ccba`, `openspec/changes/round-rules/design.md`). `disc::serve` starts a
+/// disc at `world_y - 1` in depth, so it has most of the court to cross at
+/// [`P2_THROW_DIR_KIND`]'s 3 per tick.
+///
+/// It must be a row of the far floor: `disc-core`'s floor check (`$c76c`)
+/// takes the far row for `world_y <= 58`, and the AI reads the cell it stores.
+const FRESH_WORLD_Y_P2: i16 = 54;
 
 /// Which mode this match is being played in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -284,7 +280,13 @@ impl Match {
                     }
                     self.was_dead[i] = dead_now;
                 }
-                if self.deaths_this_round >= self.mode.deaths_to_end_round() {
+                // A fall (state 31) is final: no revival, the round ends here
+                // whatever the mode, and the faller stays down.
+                let fallen = players.iter().position(|p| p.state_index == STATE_FALLING);
+                if fallen.is_some() {
+                    self.last_to_die = fallen;
+                }
+                if fallen.is_some() || self.deaths_this_round >= self.mode.deaths_to_end_round() {
                     // Round-winner policy: NOT decoded, see module docs.
                     let loser = self.last_to_die.unwrap_or(0);
                     let winner = 1 - loser;
@@ -326,6 +328,11 @@ impl Match {
                             revive(&mut players[i], i);
                             players[1 - i].round_over = false;
                             self.was_dead[i] = false;
+                            // `disc-core` has already sent an idle survivor
+                            // into its victory sequence, which is terminal.
+                            if players[1 - i].state_index == STATE_WON {
+                                stand_up(&mut players[1 - i], 1 - i);
+                            }
                         }
                     }
                 }
@@ -360,6 +367,12 @@ impl Match {
 fn revive(player: &mut Player, index: usize) {
     player.energy = FRESH_ENERGY;
     player.down = false;
+    stand_up(player, index);
+}
+
+/// Put a player whose end sequence started back in the idle state.
+fn stand_up(player: &mut Player, index: usize) {
+    player.end_done = false;
     player.state_index = disc_core::player::STATE_IDLE;
     let who = if index == 0 {
         disc_core::PlayerId::One
@@ -389,6 +402,25 @@ mod tests {
                 ..Player::default()
             },
         ]
+    }
+
+    /// A fall ends even a challenge round at once, and the faller is left in
+    /// state 31 rather than revived.
+    #[test]
+    fn a_fall_ends_the_round_and_leaves_the_player_down() {
+        let mut m = Match::new(Mode::Challenge);
+        let mut gs = Match::fresh_round_state();
+        gs.tiles = [Tile {
+            tile_type: 0,
+            hp: 0,
+        }; disc_core::TILE_CELLS];
+        for _ in 0..3 {
+            gs.tick([disc_core::Input::default(); 2]);
+            m.observe(&mut gs.players);
+        }
+        assert!(matches!(m.phase, Phase::RoundOver { winner: 1, .. }));
+        assert_eq!(gs.players[0].state_index, STATE_FALLING);
+        assert!(gs.players[0].down);
     }
 
     #[test]

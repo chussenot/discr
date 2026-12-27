@@ -63,8 +63,8 @@ destroying all tiles as a win condition unless it falls out of the above.
 
 - ~~Does the far-wall destroy claim a far walk copy?~~ Yes, see Findings (group 2).
 - What enters states 24/25 other than the limit clamp, and what do 28 and 26 do?
-- Which hook runs during a fall (`$138e4`, `$1334a`, `$14324`, `$1455c`) and
-  does any of it affect game state beyond drawing?
+- ~~Which hook runs during a fall and does any of it affect game state?~~ See
+  Findings (group 3).
 
 ## Findings (group 1)
 
@@ -92,4 +92,21 @@ destroying all tiles as a win condition unless it falls out of the above.
 - Read, not modelled: a slot whose `+$02` word is non-zero takes `$14aa4`
   (far) / `$14c80` (near), which writes that word back into the walk copy. Both
   claims store 0. Who stores non-zero is not traced.
+
+## Findings (group 3)
+
+- `tests/fixtures/fall_p1.ndjson` and `fall_p2.ndjson` (oracle only, poked
+  seeds): state 31 starts on the row the walk copy is cleared; the lost and won
+  flags one row later; `finished` reaches 2 about 250 rows later.
+- The hook is chosen by the faller's row (`$138e4`/`$1334a`,
+  `$14324`/`$1455c`). All draw. Their one game effect is counting `+$0b` down
+  from 2 to 0 after the end sequence, which stops the player being dispatched
+  (`$10eb2`). Modelled as `Player::end_done`.
+- A match ends on two finished sequences, so this group also had to model the
+  winner's state 26 (`$f122` / `$abd0`); without it `finished` stops at 1.
+- A dead player (state 23) whose floor then vanishes also enters state 31
+  (the check does not skip state 23): code reading only, not recorded.
+- The fall's sound cue (`$6c5c` priority 5 or 4) is not modelled.
+- Not compared with Hatari. The risk above ("confirm one fall in Hatari") is
+  still open.
 

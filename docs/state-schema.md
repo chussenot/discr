@@ -61,8 +61,14 @@ tag or index.
 | `players[0].anim_cursor` | `u32` | `player+$3a` (`$6cda`) | compared |
 | `players[0].x_delta` | `i16` | `player+$1a` (`$6cba`) | compared |
 | `players[0].hit_box` | `[i16; 4]` | `player+$1c`..`+$22` (`$6cbc`..`$6cc2`) | compared |
+| `players[n].end_done` | `bool` | `player+$0b` (`$6cab` / `$6d2b`), bit 7 clear | compared |
+| `players[n].down` | `bool` | `player+$0c` (`$6cac` / `$6d2c`) | compared |
+| `players[n].round_over` | `bool` | `player+$0d` (`$6cad` / `$6d2d`) | compared |
+| `finished` | `u8` | `$6c83` | compared |
 
-25 compared fields.
+29 compared fields. The last four come from the `end_flags` and `finished`
+columns (both players, never resynced); a trace recorded before those columns
+is compared on 25.
 
 Notes on individual rows:
 
@@ -221,7 +227,7 @@ one row moved from `excluded:rendering` to `waived:discr-75o`, because
 rendering detail. What changed is not how many unknowns there are but where
 they sit: six of them used to stand between the disc model and the fixture,
 and now one does.
-`reports/part10-report.md` has the before-and-after gate numbers. With the 25
+`reports/part10-report.md` has the before-and-after gate numbers. With the 29
 compared rows above, that is the whole table, and
 `tracecheck`'s header prints these three numbers so a drift between tool and
 file is visible on every run.
@@ -390,9 +396,11 @@ the row above is passing for the wrong reason.
 
 ## Match record columns (oracle trace only)
 
-Added by `round-rules` 1.1. `disc-core` has no match record yet, so tracecheck
-reads none of these; `round-rules` 2-4 move them into the tables above as the
-fields appear. Traces recorded earlier do not have them.
+Added by `round-rules` 1.1. `end_flags` and `finished` are compared
+(falling-and-floor-loss 3, the table above). `disc-core` has no match record
+for the rest yet, so tracecheck reads none of them; `round-rules` 2-4 move them
+into the tables above as the fields appear. Traces recorded earlier do not have
+them.
 
 | column | ST address | meaning |
 | --- | --- | --- |

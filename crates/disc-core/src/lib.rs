@@ -77,6 +77,10 @@ pub struct GameState {
     /// ST `$775e`..`$778e`: the far bank's own four slots, claimed at `$a13a`
     /// and advanced by `$a1f0`. A slot's bank is the pool it sits in.
     pub collapse_far: [Option<tile::Collapse>; COLLAPSE_SLOTS],
+    /// ST `$6c83`: how many end sequences have finished (`$10abe`, `$c3b6`),
+    /// the loser's and then the winner's. The match loop ends at 2 (1 in
+    /// training); that test is not modelled here.
+    pub finished: u8,
     /// **Retired in Part 11g**: the number of passes is `passes.len()`, and each
     /// pass carries its own input, because `$10ec6 bsr $d2cc` rewrites `$6da1`
     /// inside the repeat loop. Kept only as documentation of what a frame is.
@@ -163,6 +167,39 @@ impl GameState {
         Some(input)
     }
 
+    /// One player's handler, `$f104` or `$abb2`, and what it tells the match.
+    fn dispatch(
+        &mut self,
+        who: PlayerId,
+        input: Input,
+        own_bank: &[Tile; TILE_CELLS],
+        events: &mut Vec<Event>,
+    ) {
+        let i = who.index();
+        let p = &mut self.players[i];
+        let was_done = p.end_done;
+        player::step(p, who, input, own_bank, events);
+        let entering = !was_done && p.end_done;
+        // ST $f1b4 (entering the death state) and $10de0 / $c6a0 (the falling
+        // handler): `st` the won flag of the OTHER player, and the disc loop
+        // reads it to clear the board. Set here, between the two dispatches,
+        // because `$10eac` runs player 1 first: player 2 sees player 1's flag
+        // in the same pass.
+        if matches!(p.state_index, player::STATE_DEAD | player::STATE_FALLING) {
+            self.players[1 - i].round_over = true;
+        }
+        // $10abe / $c3b6: one more end sequence finished.
+        if entering {
+            self.finished = self.finished.wrapping_add(1);
+            // $6d2b turns positive: `$10ec0` stops running the AI too.
+            if who == PlayerId::Two
+                && let Some(opponent) = &mut self.opponent
+            {
+                opponent.in_play = false;
+            }
+        }
+    }
+
     /// One pass of `$96be`-`$96c6`: the disc loop, the player dispatcher and
     /// player 2's throw. Run `$6ab8 + 1` times per loop iteration.
     fn update(&mut self, inputs: [Input; 2], events: &mut Vec<Event>) {
@@ -202,22 +239,14 @@ impl GameState {
         // walkability gate for both, because only player 1's movement reads it.
         let (near, far) = (self.tiles, self.tiles_far);
         let [p1_input, supplied] = inputs;
-        player::step(&mut self.players[0], PlayerId::One, p1_input, &near, events);
+        self.dispatch(PlayerId::One, p1_input, &near, events);
         let p2_input = if self.opponent.is_some() {
             self.opponent_input()
         } else {
             Some(supplied)
         };
         if let Some(input) = p2_input {
-            player::step(&mut self.players[1], PlayerId::Two, input, &far, events);
-        }
-
-        // ST $f1b4: `st $6d2d` -- entering the death state sets the flag on the
-        // OTHER player, and the disc loop reads it to clear the board.
-        for i in 0..2 {
-            if self.players[i].state_index == player::STATE_DEAD {
-                self.players[1 - i].round_over = true;
-            }
+            self.dispatch(PlayerId::Two, input, &far, events);
         }
 
         // ST $012582: the render pass counts every retired slot down. After the
@@ -333,7 +362,27 @@ impl GameState {
             tile::collapse_step(&mut self.collapse, &mut self.tiles, &mut events);
         }
 
+        // ST $96d0 / $96d4, once per outer iteration after the passes. Here it
+        // follows the collapse step too: that step is the one the original's
+        // NEXT iteration opens with, and it is sampled on the same row
+        // (tests/fixtures/fall_p1.ndjson, frame 55).
+        if outer > 0 {
+            self.check_floors(&mut events);
+        }
+
         events
+    }
+
+    /// `$10f16` then `$c76c`: see [`player::floor_check`].
+    fn check_floors(&mut self, events: &mut Vec<Event>) {
+        for (i, who, bank) in [
+            (0, PlayerId::One, &self.tiles),
+            (1, PlayerId::Two, &self.tiles_far),
+        ] {
+            if player::floor_check(&mut self.players[i], who, bank) {
+                events.push(Event::PlayerFell { player: who });
+            }
+        }
     }
 }
 
@@ -352,7 +401,16 @@ mod tests {
 
     #[test]
     fn tick_advances_the_frame_counter_by_one() {
-        let mut st = GameState::default();
+        // An all-zero floor is a hole under both players, so lay one.
+        let floor = [Tile {
+            tile_type: 1,
+            hp: 1,
+        }; TILE_CELLS];
+        let mut st = GameState {
+            tiles: floor,
+            tiles_far: floor,
+            ..GameState::default()
+        };
         assert!(st.tick([Input::default(); 2]).is_empty());
         assert_eq!(st.frame, 1);
         st.tick([Input::default(); 2]);

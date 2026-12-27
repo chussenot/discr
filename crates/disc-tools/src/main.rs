@@ -62,7 +62,7 @@ use serde::Deserialize;
 /// `tiles_far[n].tile_type`/`.hp`), +2 in Part 12 (discr-st8,
 /// `players[0].discs_out`/`.disc_cap`), +3 in Part 12 (discr-rxx.1,
 /// `players[0].anim_cursor`/`.x_delta`/`.hit_box`).
-const SCHEMA_COMPARED: usize = 25;
+const SCHEMA_COMPARED: usize = 29;
 /// `docs/state-schema.md`, "Waived and excluded": 11 rows marked `waived:`.
 ///
 /// 17 through Part 10, -2 in Part 12 (discr-ovl.3: the far bank's rows moved
@@ -107,6 +107,14 @@ fn not_in_trace(f: &Frame) -> Vec<&'static str> {
     }
     if f.grid.len() < TILE_CELLS {
         v.push("tiles[16] (walk copy at $7696)");
+    }
+    if f.end_flags.is_none() {
+        v.push("players[n].down (+$0c)");
+        v.push("players[n].round_over (+$0d)");
+        v.push("players[n].end_done (+$0b)");
+    }
+    if f.finished.is_none() {
+        v.push("finished ($6c83)");
     }
     v
 }
@@ -250,6 +258,13 @@ struct Frame {
     /// comparing against nothing.
     #[serde(default)]
     banks: Vec<(u16, i16)>,
+    /// `player+$0b`, `+$0c`, `+$0d` of each player. Absent on traces minted
+    /// before the match-record columns.
+    #[serde(default)]
+    end_flags: Option<[[u8; 3]; 2]>,
+    /// ST `$6c83`, the finished end sequences. Absent likewise.
+    #[serde(default)]
+    finished: Option<u8>,
 }
 
 /// Deserialize [`Frame::grid`]: 16 or 17 pairs. Any other width is a malformed
@@ -473,8 +488,17 @@ impl Frame {
                 threw_left: false,
                 round_over: false,
                 down: false,
+                end_done: false,
             };
         }
+        if let Some(flags) = self.end_flags {
+            for (p, [done, lost, won]) in st.players.iter_mut().zip(flags) {
+                p.end_done = done < 0x80;
+                p.down = lost != 0;
+                p.round_over = won != 0;
+            }
+        }
+        st.finished = self.finished.unwrap_or(0);
         for (d, t) in st.discs.iter_mut().zip(&self.disc) {
             *d = DiscSlot {
                 // Part 10: `disc+$10` bit 7 is the ST's own liveness bit
@@ -768,6 +792,29 @@ fn checks(expected: &Frame, got: &GameState) -> Vec<Check> {
                 );
             }
         }
+    }
+
+    if let Some(flags) = expected.end_flags {
+        for (n, ([done, lost, won], g)) in flags.iter().zip(&got.players).enumerate() {
+            push(
+                format!("players[{n}].end_done"),
+                (*done < 0x80).into(),
+                g.end_done.into(),
+            );
+            push(
+                format!("players[{n}].down"),
+                (*lost != 0).into(),
+                g.down.into(),
+            );
+            push(
+                format!("players[{n}].round_over"),
+                (*won != 0).into(),
+                g.round_over.into(),
+            );
+        }
+    }
+    if let Some(finished) = expected.finished {
+        push("finished".into(), finished.into(), got.finished.into());
     }
 
     for (n, (e, g)) in expected.disc.iter().zip(&got.discs).enumerate() {
@@ -1402,6 +1449,39 @@ mod tests {
             );
         }
         assert_eq!(f.len() - 1, 99, "the fixture is 100 frames");
+    }
+
+    /// falling-and-floor-loss 3.3: the floor vanishing under each player, the
+    /// fall, the flags and the finished count, to the last recorded row.
+    /// `tests/fixtures/fall.provenance.md`.
+    #[test]
+    fn the_fall_fixtures_reproduce_to_the_last_row() {
+        for text in [
+            include_str!("../../../tests/fixtures/fall_p1.ndjson"),
+            include_str!("../../../tests/fixtures/fall_p2.ndjson"),
+        ] {
+            let frames: Vec<Frame> = text
+                .lines()
+                .map(|l| serde_json::from_str(l).expect("fixture line"))
+                .collect();
+            let cli = Cli::parse_from(["tracecheck", "--skip-waived"]);
+            let skip = |field: &str| cli.waiver(field).is_some();
+            let mut state = seed_from(&frames);
+            let mut bytes = (frames[0].joy_6c58, frames[0].ai_6da1);
+            for w in frames.windows(2) {
+                let (prev, expected) = (&w[0], &w[1]);
+                feed_disc_inputs(&mut state, &prev.seed());
+                drive(&mut state, expected, false, &mut bytes).expect("pacing");
+                resync(&mut state, &expected.seed(), &skip);
+                if let Some(c) = first_divergence(expected, &state) {
+                    panic!(
+                        "frame {}: {} expected {} got {}",
+                        expected.frame, c.field, c.expected, c.got
+                    );
+                }
+            }
+            assert_eq!(state.finished, 2);
+        }
     }
 
     /// **Resyncing buys nothing on either fixture any more.** The default run --

@@ -83,7 +83,7 @@ const ARENA_H: f32 = 40.0;
 /// (`disc_core::player::STRUCK_Y_FLOOR..RISE_Y_CEILING` is 2..25); player 2's
 /// measured bounds sit much higher (`RISE_Y_FLOOR_P2..STRUCK_Y_CEILING_P2` is
 /// 50..69, and `disc_core::ai`'s own escape targets use rows 54/64), and this
-/// crate's own `round::FRESH_WORLD_Y_P2` starts it at 78. These are the two
+/// crate's own `round::FRESH_WORLD_Y_P2` starts it at 54. These are the two
 /// assumed rendering bands used to place each player within its own platform
 /// band -- a rendering choice, not a decoded range; using player 1's narrow
 /// band for both would leave player 2 pinned to one edge of its platform for

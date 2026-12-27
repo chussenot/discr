@@ -5,7 +5,7 @@
 //! what.
 
 use disc_core::ai::Surroundings;
-use disc_core::{DirBits, GameState, Input, Opponent, Tile};
+use disc_core::{DirBits, GameState, Input, Opponent, Player, Tile};
 
 /// A court the opponent can act on, started at frame counter `vbl`.
 fn start(vbl: u32) -> GameState {
@@ -135,7 +135,13 @@ fn an_opponent_out_of_play_neither_decides_nor_moves() {
     let before = st.players[1];
     for state in run(st, 50) {
         assert_eq!(state.rng, 7);
-        assert_eq!(state.players[1], before);
+        // `$c76c` still stores the cell (`+$10`) of a player that is not
+        // dispatched; here (80, 64), column 3 of the near row.
+        let expected = Player {
+            grid_cell: 11,
+            ..before
+        };
+        assert_eq!(state.players[1], expected);
     }
 }
 

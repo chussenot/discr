@@ -179,6 +179,13 @@ FARBANK_MIN_AGREE = "34"
 FARHIT = "tests/fixtures/farhit.ndjson"
 FARHIT_MIN_AGREE = "114"
 
+# A player whose floor is destroyed falls (state 31) and the match ends:
+# both recordings reproduce to their last row (falling-and-floor-loss, group 3).
+FALL_P1 = "tests/fixtures/fall_p1.ndjson"
+FALL_P1_MIN_AGREE = "321"
+FALL_P2 = "tests/fixtures/fall_p2.ndjson"
+FALL_P2_MIN_AGREE = "310"
+
 # The seventh fixture, minted in Part 12 (tests/fixtures/bonus_code1.
 # provenance.md): the first with the shared $6c5d PRNG stream columns
 # (rng_6c5d, latch_id/latch_prio, gate_6e3c/mint_6e3a/code_6d9e/code_6d9c --
@@ -265,6 +272,8 @@ run = [
 
   "cargo run -q -p disc-tools --bin tracecheck -- $FARBANK --min-agree $FARBANK_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $FARHIT --skip-waived --min-agree $FARHIT_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $FALL_P1 --skip-waived --min-agree $FALL_P1_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $FALL_P2 --skip-waived --min-agree $FALL_P2_MIN_AGREE",
 ]
 
 [tasks.tracecheck]

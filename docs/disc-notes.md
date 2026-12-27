@@ -2813,7 +2813,7 @@ A dump taken 10 frames later (`dumps/state5_hunt/b.bin`, VBL 17922 against
 the baseline's 16684) shows player 1 fully reset: `$6cae` = 0, `$6ca6` = 18
 (the starting `world_y`, not the clamped 25), `$6cac` = 0, and player 2's
 `$6d2d` = 0 -- all back to their pre-jump values. **Entering state 31 forces
-an immediate round reset**, confirmed live and not just from the disassembly:
+an immediate round reset** (retracted: see "Falling and the end sequences"), confirmed live and not just from the disassembly:
 sustaining an upward jump is a way to end the current round outright, not (as
 first guessed, before this run) some kind of aerial power move that leaves
 the jumping player briefly vulnerable.
@@ -2831,7 +2831,7 @@ the jumping player briefly vulnerable.
 | 23 | `$10a72` | out of energy; terminal, tests the terminator before copying | decoded + implemented (Part 10b/10d) |
 | 24 | `$10ac4` | the hover atop state 5's rise; on completion, Up still held -> unclamped `world_y += 1`, sound cue, -> state 31 with the same `$1334a` hook; else -> idle | decoded, not implemented |
 | 27 | `$10c8a` | reaching for a disc without moving, runs its sequence out via `run_out` | decoded + implemented (Part 10i) |
-| 31 | `$10dda` | reached from 14 or 24; unconditionally sets player 2's `$6d2d` and player 1's `$6cac` every call -- an immediate round reset, live-confirmed | decoded, not implemented |
+| 31 | `$10dda` | falling; see "Falling and the end sequences" below (retracted: "an immediate round reset") | decoded + implemented (falling-and-floor-loss 3) |
 
 Plus one correction to code that shipped before this part: `intercept()`
 (state 18) was using player 2's release checkpoints for both players; it now
@@ -3868,3 +3868,44 @@ DOWN clear, `$fb90` clears the fire bit and movement continues.
 A destination cell with no floor steps the player back into 24, or sends them to
 29 or 30 (`$fcdc`-`$fe2e`, `$ffa0`-`$100f8`). Read, not measured, not
 implemented.
+
+## Falling and the end sequences (falling-and-floor-loss 3)
+
+Disassembled from `seeds/match_challenge.seed` and recorded in
+`tests/fixtures/fall_p1.ndjson` / `fall_p2.ndjson` (oracle, poked seeds).
+
+**Floor check.** After the passes of each main-loop iteration, `$96d0 bsr
+$10f16` (player 1) and `$96d4 bsr $c76c` (player 2). Each stores the cell in
+`+$10` (column(x) + 8, plus 4 when Y > 14 for player 1, Y <= 58 for player 2),
+returns if the state is `$15`, `$16`, `$1d`, `$1e` or `$1f`, and otherwise
+tests the walk copy. On 0: state `$1f`, sequence `$2f92` / `$49a6` (six cells
+of four), sound priority 5 / 4, and a draw hook in `$6cce` / `$6d4e` chosen by
+the row (`$138e4` or `$1334a`; `$14324` or `$1455c`). The four hooks read as
+drawing code (projection and blit); the one game byte they touch is the
+countdown of `$6cab` / `$6d2b` described below (read in `$138e4`, `$1334a`,
+`$14324`, `$1455c`, and the standing hook `$12d30`; their ends not read).
+
+**State 31** (`$10dda` / `$c69a`) sets the faller's lost flag (`$6cac` /
+`$6d2c`) and the other player's won flag (`$6d2d` / `$6cad`) on every run,
+then plays the sequence. It shares its shape with states 23 and 26: test the
+terminator first, copy, advance, never change state; on the terminator
+`$10aba` / `$c3b2` adds 3 to `$6cab` / `$6d2b` and 1 to `$6c83`.
+
+**State 26** (`$10c38` / `$c52c`) is the winner's end sequence: the idle path
+enters it when the won flag is set (`$f122`, `$abd0`), with `$2dd4` / `$47e8`
+(20 cells).
+
+**The control byte `+$0b`** is `$ff` during play. `+3` makes it 2; the render
+list includes the player while it is non-zero and the hook counts it down, so
+it reads 1 then 0 on the next rows and stays 0. `$10eb2 tst.b $6cab; bpl` then
+skips the player for good, which is why each sequence is counted once.
+
+**Retraction.** Part 12 read state 31 as "an immediate round reset" from a
+Hatari dump taken 10 frames after entry that showed player 1 back at its
+starting state. The fall itself resets nothing: in the recordings the faller
+stays in state 31 to the last frame. What the dump showed was most likely the
+training match ending on one finished sequence (`$9746`) and being set up
+again; that run was not re-examined.
+
+The trace columns do not include `$6cce`, so which hook ran is from the code,
+not from a recording.

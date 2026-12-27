@@ -238,6 +238,7 @@ impl Frame {
                 threw_left: false,
                 round_over: false,
                 down: false,
+                end_done: false,
             };
         }
         for (d, t) in st.discs.iter_mut().zip(&self.disc) {

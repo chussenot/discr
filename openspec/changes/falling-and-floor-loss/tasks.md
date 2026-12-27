@@ -24,9 +24,9 @@ Implements: player-movement / "Falling when the floor vanishes"
 Depends on: 1, 2
 Validation: `mise run core-check`; `mise run app-check`
 
-- [ ] 3.1 Record the floor vanishing under each player, and the round's end; commit fixtures
-- [ ] 3.2 Add the post-pass floor check, state 31, its sequences, flags and death count
-- [ ] 3.3 Gate the fixtures; update the state 31 notes; a fall in the app leaves the player down
+- [x] 3.1 Record the floor vanishing under each player, and the round's end; commit fixtures
+- [x] 3.2 Add the post-pass floor check, state 31, its sequences, flags and death count
+- [x] 3.3 Gate the fixtures; update the state 31 notes; a fall in the app leaves the player down
 
 ## 4. Gaps and edges, sideways
 

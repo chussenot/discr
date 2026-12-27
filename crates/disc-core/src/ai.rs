@@ -1208,8 +1208,8 @@ pub struct Opponent {
     /// The rule table and the maneuver in progress.
     pub ai: Ai,
     /// `$6d2b` bit 7, "may act" (`$10ec0`): while clear, neither `$d2cc` nor
-    /// player 2's control routine `$abb2` runs. Set by `new`; round code
-    /// clears it, and nothing in the simulation does yet.
+    /// player 2's control routine `$abb2` runs. Set by `new`; cleared when
+    /// player 2's end sequence finishes. Match setup is not modelled.
     pub in_play: bool,
     /// `$6da1`: the joystick byte of the last decision.
     pub stick: u8,

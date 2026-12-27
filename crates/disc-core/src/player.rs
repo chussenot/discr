@@ -102,6 +102,12 @@ pub const STATE_STRUCK_UP: u8 = 0x0c;
 /// ST state 23: out of energy (`$10a72`). Terminal -- nothing leaves it.
 pub const STATE_DEAD: u8 = 0x17;
 
+/// ST state 26: the winner's end sequence (`$10c38` / `$c52c`). Terminal.
+pub const STATE_WON: u8 = 0x1a;
+
+/// ST state 31: falling through a hole (`$10dda` / `$c69a`). Terminal.
+pub const STATE_FALLING: u8 = 0x1f;
+
 /// ST state 5: holding UP from a standing start, moving away from the near
 /// side of the arena in rows (`$fb6e` for player 1, `$b550` for player 2,
 /// which this crate only animates).
@@ -1004,6 +1010,119 @@ const FRAMES_P2_DOWN: [Frame; 6] = [
     },
 ];
 
+// ANIM_P1_FALL ($2f92) and ANIM_P2_FALL ($49a6): different frame blocks,
+// the same holds and hit boxes.
+const FRAMES_FALL: [Frame; 6] = [
+    Frame {
+        x_delta: 0,
+        hit_box: [-7, 11, -20, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-4, 11, -20, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-7, 11, -20, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-4, 11, -20, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-7, 11, -20, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-4, 11, -20, 17],
+    },
+];
+
+// ANIM_P1_WON ($2dd4) and ANIM_P2_WON ($47e8): the same holds and hit boxes.
+const FRAMES_WON: [Frame; 20] = [
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -18, 15],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -19, 16],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -21, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -19, 16],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -21, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -19, 16],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -21, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -21, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -19, 16],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -18, 15],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -19, 16],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -18, 15],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -15, 13],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -25, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -29, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 5, -35, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -25, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-4, 11, -15, 13],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -20, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -20, 18],
+    },
+];
+
 anims! {
     ANIM_P1_IDLE      = 0x2c78, [6, 6, 6, 6, 48, 6, 6, 6, 48, 6, 6, 6, 48, 6, 6, 6], FRAMES_P1_IDLE,
         "ST `$2c78`, loaded at `$f202`: player 1 standing, with three long pauses.";
@@ -1084,6 +1203,14 @@ anims! {
         "ST `$459a`, loaded at `$acc4`: player 2 holding DOWN from standing \
          (state 6) -- the same six frame blocks as `ANIM_P2_UP`, in reverse \
          (discr-rxx.2).";
+    ANIM_P1_FALL = 0x2f92, [4, 4, 4, 4, 4, 4], FRAMES_FALL,
+        "ST `$2f92`, loaded at `$10fa2`: player 1 falling.";
+    ANIM_P2_FALL = 0x49a6, [4, 4, 4, 4, 4, 4], FRAMES_FALL,
+        "ST `$49a6`, loaded at `$c7f0`: player 2 falling.";
+    ANIM_P1_WON = 0x2dd4, [6, 6, 6, 6, 6, 6, 6, 6, 10, 6, 6, 6, 6, 6, 6, 6, 6, 6, 40, 80], FRAMES_WON,
+        "ST `$2dd4`, loaded at `$f154`: player 1 has won.";
+    ANIM_P2_WON = 0x47e8, [6, 6, 6, 6, 6, 6, 6, 6, 10, 6, 6, 6, 6, 6, 6, 6, 6, 6, 40, 80], FRAMES_WON,
+        "ST `$47e8`, loaded at `$ac00`: player 2 has won.";
 }
 
 /// The sequence a handler loaded, by its ST address.
@@ -1412,11 +1539,11 @@ fn enter_turn(player: &mut Player, who: PlayerId, dir: u8) {
 /// State 0, the idle path inlined in `$f104` rather than reached through the
 /// jump table -- entry 0 of `$10e2c` is a null pointer.
 ///
-/// Up (`$f222` -> state 5), down (`$f240` -> state 6) and the two walks are
+/// The `$6cac` (defeat) and `$6cad` (victory, state 26) paths come first. Up
+/// (`$f222` -> state 5), down (`$f240` -> state 6) and the two walks are
 /// modelled. Player 1's fire (`$f21e bmi` -> `$f306`: throws and the shield)
-/// and the `$6cac`/`$6cad` paths that reach state 26 are not, so this leaves
-/// `state_index` alone for them rather than entering a state it cannot then
-/// run. `// UNKNOWN: see bd discr-75o`.
+/// is not, so this leaves `state_index` alone for it rather than entering a
+/// state it cannot then run. `// UNKNOWN: see bd discr-75o`.
 /// The idle path's own share of the shared tail: run it, and if the idle
 /// sequence itself just ran out (`golden.ndjson`/`tile_damage.ndjson` both
 /// wrap `ANIM_P1_IDLE`'s 16 cells back to cell 0 -- `tile_damage` frame 157
@@ -1445,6 +1572,22 @@ fn idle(player: &mut Player, who: PlayerId, input: Input, own_bank: &[Tile; TILE
         player.state_index = STATE_DEAD;
         enter_anim(player, ANIM_DEAD);
         // $f1b8 bra $f1c4: the tail runs on the entering tick too.
+        anim_tick(player);
+        return;
+    }
+
+    // $f122 / $abd0: the won flag (`+$0d`) sends an idle player into its
+    // victory sequence, ahead of any input.
+    if player.round_over {
+        player.state_index = STATE_WON;
+        enter_anim(
+            player,
+            match who {
+                PlayerId::One => ANIM_P1_WON,
+                PlayerId::Two => ANIM_P2_WON,
+            },
+        );
+        // $f16c / $ac18: the tail runs on the entering tick too.
         anim_tick(player);
         return;
     }
@@ -1709,17 +1852,78 @@ fn struck_down(player: &mut Player, who: PlayerId) {
     player.grid_cell = grid_cell(player.world_x, player.world_y);
 }
 
-/// State 23, out of energy. ST `$10a72`.
+/// The handler shape states 23, 26 and 31 share. ST `$10a72`, `$10c38`,
+/// `$10dda` and player 2's `$c36a`, `$c52c`, `$c69a`.
 ///
-/// A **variant of the animation tail**, and the difference is the point: it
-/// tests for the terminator *before* copying, and on reaching it does not
-/// change state at all. It bumps `$6cab` -- the control-lockout counter -- by 3
-/// and `$6c83` by 1, and returns. So state 23 is terminal, which is what makes
-/// it the end of a round rather than another transient.
-/// `// UNKNOWN ($6c83, and what ever leaves this state): see bd discr-st8`.
+/// A **variant of the animation tail**: it tests for the terminator *before*
+/// copying, and on reaching it changes no state. It adds 3 to `$6cab` (the
+/// player's control byte, `$ff` until then) and 1 to `$6c83`, the count of
+/// finished end sequences (`$10aba` / `$c3b2`). The draw hook then counts
+/// `$6cab` down to 0, where the dispatcher skips the player for good
+/// (`$10eb2 tst.b $6cab; bpl`): [`Player::end_done`].
+fn end_sequence(player: &mut Player) {
+    let cells = anim_for(player.anim_base).map(|a| a.holds.len());
+    if cells == Some(usize::from(player.anim_cell)) {
+        player.end_done = true;
+    } else {
+        anim_tick(player);
+    }
+}
+
+/// State 31, falling. ST `$10dda` / `$c69a`: every run sets this player's
+/// lost flag (`st $6cac`) and then plays the sequence out. The other player's
+/// won flag (`st $6d2d`) is set by [`crate::GameState`]'s dispatch. No input is
+/// read, so the fall cannot be interrupted.
+fn falling(player: &mut Player) {
+    player.down = true;
+    end_sequence(player);
+}
+
+/// The floor check after the passes of one main-loop iteration: `$10f16` for
+/// player 1, `$c76c` for player 2. `bank` is the player's own floor.
+///
+/// It stores the cell (`+$10`; the far row is Y > 14 for player 1 and Y <= 58
+/// for player 2) and, unless the player is in state 21, 22, 29, 30 or 31, tests
+/// that cell's walk copy. On a hole it enters state 31 with the falling
+/// sequence; the frame block is not copied until the handler first runs.
+/// Returns whether the fall started. The sound cue (`$6c5c`) and the draw hook
+/// (`$6cce` / `$6d4e`) it also installs are presentation, not modelled.
+pub fn floor_check(player: &mut Player, who: PlayerId, bank: &[Tile; TILE_CELLS]) -> bool {
+    let far_row = match who {
+        PlayerId::One => player.world_y > FAR_ROW_Y,
+        PlayerId::Two => player.world_y <= FAR_ROW_Y_P2,
+    };
+    player.grid_cell =
+        GRID_CELL_BASE + column(player.world_x) + if far_row { GRID_CELL_FAR_ROW } else { 0 };
+    if matches!(
+        player.state_index,
+        0x15 | 0x16 | 0x1d | 0x1e | STATE_FALLING
+    ) {
+        return false;
+    }
+    if bank
+        .get(usize::from(player.grid_cell))
+        .is_some_and(|t| t.walkable())
+    {
+        return false;
+    }
+    player.state_index = STATE_FALLING;
+    let anim = match who {
+        PlayerId::One => ANIM_P1_FALL,
+        PlayerId::Two => ANIM_P2_FALL,
+    };
+    enter_anim(player, anim);
+    true
+}
+
+/// Player 2's row boundary. ST `$c77c cmpi.w #$3a,$6d26; bgt`.
+const FAR_ROW_Y_P2: i16 = 58;
+
+/// State 23, out of energy. ST `$10a72`: an [`end_sequence`], so it is
+/// terminal and counts once.
 fn dead(player: &mut Player) {
     player.facing = STATE_DEAD;
-    anim_tick(player);
+    end_sequence(player);
 }
 
 /// State 17. ST `$1089a` / `$c192`: `bra` to the shared animation tail and
@@ -2788,6 +2992,11 @@ pub fn step(
     // snapshot/restore below and `disc-tools`' feed of these three fields for
     // player 2 are still in place: OpenSpec change `live-opponent-animation`
     // removes both together once every reachable opponent state animates.
+    // $10eb2 / $10ec0: `tst.b $6cab; bpl` -- a player whose end sequence has
+    // finished is not dispatched again.
+    if player.end_done {
+        return;
+    }
     let snapshot = (player.anim_cursor, player.x_delta, player.hit_box);
     step_inner(player, who, input, own_bank, events);
     if who == PlayerId::Two {
@@ -2883,16 +3092,15 @@ fn step_inner(
         // Decoded in full (docs/disc-notes.md, Part 12) but not implemented:
         // each one either falls into a subroutine this crate does not carry
         // ($f306's aerial throw commit, or $aae8's parabola calculation) or
-        // -- states 24 and 31 -- ends in a mechanism (installing the $1334a
-        // hook, then state 31's unconditional round-reset) this crate has no
-        // event for. Inventing one would be exactly the guess the house
-        // rules forbid; see bd discr-75o.
+        // -- states 14 and 24 -- hands over to state 31 with a draw hook.
+        // See bd discr-75o.
         // Depth movement. Player 2's half only animates -- see [`vertical`].
         STATE_UP => vertical(player, who, input, false),
         STATE_DOWN => vertical(player, who, input, true),
         14 => {} // $106b2: Right+Fire windup. -> 31 when it completes.
         24 => {} // $10ac4: the hover atop a rise. -> 31 when it completes.
-        31 => {} // $10dda: sets $6d2d and $6cac every frame -- a round reset.
+        STATE_WON => end_sequence(player),
+        STATE_FALLING => falling(player),
         // States 16 and 17 used to sit here under bd discr-rf9, "never observed
         // in Hatari"; player 2 spends much of both fixtures in them and they
         // are modelled above. Every other index is still unattested.
@@ -3112,7 +3320,7 @@ mod tests {
         // handler stamps $6ca9 with its own index as its first instruction,
         // modelled or not -- with 17 the single exception, a four-byte stub
         // that stamps nothing. 5 left the list with depth movement.
-        for state in [14, 16, 24, 31] {
+        for state in [14, 16, 24] {
             let before = walking(state, 117);
             let mut p = before;
             run(&mut p, press(DirBits::LEFT), &FLOOR);

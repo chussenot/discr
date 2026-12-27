@@ -329,6 +329,10 @@ pub struct Player {
     /// (`$f11c`). No trace column: this crate produces it and nothing checks
     /// it. `// UNKNOWN (what clears it): see bd discr-75o`.
     pub down: bool,
+    /// ST `player+$0b` (`$6cab` / `$6d2b`), as "no longer negative": this
+    /// player's end sequence (defeat, fall or victory) has finished, and
+    /// `$10eb2 tst.b $6cab; bpl` stops dispatching it.
+    pub end_done: bool,
 }
 
 /// The width of one arena column in world-X units. ST `$7bfe` is 152 bytes of
@@ -535,6 +539,13 @@ pub enum Event {
     DiscServed {
         /// Index into [`crate::GameState::discs`].
         slot: usize,
+    },
+    /// A player's floor vanished and they started to fall.
+    ///
+    /// ST `$10f16` / `$c76c`: state 31.
+    PlayerFell {
+        /// Who is falling.
+        player: PlayerId,
     },
     /// A disc turned around.
     ///
