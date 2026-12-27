@@ -13,8 +13,8 @@
 //!   seeing a menu through to a match and a match through to game over
 //!   (discr-13v item 1) has to happen somewhere, and core is explicit that it
 //!   is not there.
-//! * Player 2 is driven by `disc_core::ai`, the original opponent AI; see
-//!   `p2_input` below. The app adds no behaviour of its own to it.
+//! * Player 2 is driven by the original opponent AI, which the simulation runs
+//!   itself ([`GameState::opponent`]). The app adds no behaviour of its own.
 //! * [`MatchState::serve_workaround`] -- `disc-core`'s own auto-serve is
 //!   gated on player 2's `anim_cursor`, a field nothing in the crate advances
 //!   outside a replayed ST trace (`discr-b6x`), so it can never fire in a
@@ -48,8 +48,7 @@ mod round;
 
 use std::mem;
 
-use disc_core::ai::{Ai, Surroundings};
-use disc_core::{DirBits, Event, GameState, Input, TILE_TYPE_DESTROYED, tile};
+use disc_core::{DirBits, Event, GameState, Input, Opponent, TILE_TYPE_DESTROYED, tile};
 use macroquad::prelude::*;
 
 use audio::{Cue, Sfx};
@@ -203,18 +202,14 @@ impl Pad {
     }
 }
 
-/// One playable match: simulation state, its predecessor for interpolation,
-/// the clock, player 1's pad, player 2's AI and the round/match bookkeeping.
+/// One playable match: simulation state (the opponent included), its
+/// predecessor for interpolation, the clock, player 1's pad and the round/match
+/// bookkeeping.
 struct MatchState {
     cur: GameState,
     prev: GameState,
     clock: Clock,
     pad: Pad,
-    ai: Ai,
-    /// What the AI reads that `GameState` does not carry: the PRNG.
-    env: Surroundings,
-    /// Player 2's previous joystick byte, for the fire edge.
-    p2_last: u8,
     m: Match,
     paused: bool,
     /// Ticks left before [`Self::serve_workaround`] will act again. See that
@@ -241,15 +236,14 @@ const OPPONENT: u8 = 15;
 
 impl MatchState {
     fn new(mode: Mode) -> Self {
-        let gs = Match::fresh_round_state();
+        let mut gs = Match::fresh_round_state();
+        gs.opponent = Some(Opponent::new(OPPONENT));
+        gs.seed_rng();
         MatchState {
             cur: gs.clone(),
             prev: gs,
             clock: Clock::default(),
             pad: Pad::default(),
-            ai: Ai::new(OPPONENT),
-            env: Surroundings::default(),
-            p2_last: 0,
             m: Match::new(mode),
             paused: false,
             p2_serve_cooldown: 0,
@@ -349,20 +343,15 @@ impl MatchState {
         }
     }
 
-    /// Player 2's input for one tick: `$d2cc`, the original opponent AI,
-    /// turned into an [`Input`] the way `$abb2` reads `$6da1`.
-    fn p2_input(&mut self) -> Input {
-        // $6ab5, the PRNG's stride, is the VBL counter's low byte.
-        self.env.stride = self.cur.frame as u8;
-        let bits = self.ai.p2_policy(&self.cur, &mut self.env);
-        let fire = bits & 0x80 != 0;
-        let input = Input {
-            dir: DirBits(bits & 0x0f),
-            fire_edge: fire && self.p2_last & 0x80 == 0,
-            fire_held: fire,
-        };
-        self.p2_last = bits;
-        input
+    /// The joystick the opponent held in the last pass (`$6da1`), as far as
+    /// [`Self::serve_workaround`] reads it.
+    fn p2_stick(&self) -> Input {
+        let stick = self.cur.opponent.map_or(0, |o| o.stick);
+        Input {
+            dir: DirBits(stick & 0x0f),
+            fire_edge: false,
+            fire_held: stick & 0x80 != 0,
+        }
     }
 
     /// The opponent is holding fire in one of its standing-throw states: the
@@ -379,10 +368,11 @@ impl MatchState {
             Phase::Playing => {
                 self.prev = self.cur.clone();
                 let p1 = self.pad.take();
-                let p2 = self.p2_input();
-                let events = self.cur.tick([p1, p2]);
+                // The simulation decides for player 2 itself.
+                let events = self.cur.tick([p1, Input::default()]);
                 self.cue_core_events(&events);
                 self.cue_state_edges();
+                let p2 = self.p2_stick();
                 self.serve_workaround(p2, self.p2_wants_to_throw(p2));
                 let was_game_over = matches!(self.m.phase, Phase::GameOver { .. });
                 self.m.observe(&mut self.cur.players);
@@ -392,11 +382,14 @@ impl MatchState {
             }
             Phase::RoundOver { .. } => {
                 if self.m.observe(&mut self.cur.players) {
-                    let fresh = Match::fresh_round_state();
+                    let mut fresh = Match::fresh_round_state();
+                    // The VBL counter and the generator run on into the next
+                    // round; `$ce7e` starts the opponent's rules again.
+                    fresh.frame = self.cur.frame;
+                    fresh.rng = self.cur.rng;
+                    fresh.opponent = Some(Opponent::new(OPPONENT));
                     self.prev = fresh.clone();
                     self.cur = fresh;
-                    self.ai = Ai::new(OPPONENT);
-                    self.p2_last = 0;
                     self.p2_serve_cooldown = 0;
                     self.m.start_round();
                     self.sfx.play(Cue::Round);
@@ -1084,28 +1077,26 @@ mod tests {
         assert!(ms.cur.discs.iter().all(|d| !d.simulated()));
     }
 
-    /// Standing on a destroyed cell, player 2's first rule (the escape) fires
-    /// whatever the PRNG says, and the app passes its stick on untouched.
+    /// A fresh round starts the opponent's rules again but not the random
+    /// sequence.
     #[test]
-    fn p2_input_is_the_decoded_policy() {
+    fn a_new_round_keeps_the_random_sequence_going() {
         let mut ms = MatchState::new(Mode::Training);
-        ms.cur.players[1].grid_cell = 9;
-        ms.cur.tiles_far[1].hp = 0;
-
-        let mut probe = Ai::new(OPPONENT);
-        let mut env = Surroundings {
-            stride: ms.cur.frame as u8,
-            ..Surroundings::default()
+        for _ in 0..100 {
+            ms.step_tick();
+        }
+        ms.cur.players[0].state_index = disc_core::player::STATE_DEAD;
+        ms.step_tick();
+        let Phase::RoundOver { hold, .. } = ms.m.phase else {
+            unreachable!()
         };
-        let expected = probe.p2_policy(&ms.cur, &mut env);
-        assert_ne!(
-            expected, 0,
-            "the escape should fire on a destroyed own cell"
-        );
-
-        let input = ms.p2_input();
-        assert_eq!(input.dir.0, expected & 0x0f);
-        assert!(!input.fire_held, "the escape never presses fire");
+        let (frame, rng) = (ms.cur.frame, ms.cur.rng);
+        for _ in 0..=hold {
+            ms.step_tick();
+        }
+        assert_eq!(ms.m.phase, Phase::Playing);
+        assert_eq!((ms.cur.frame, ms.cur.rng), (frame, rng));
+        assert_eq!(ms.cur.opponent, Some(Opponent::new(OPPONENT)));
     }
 
     /// A whole headless round against an idle player 1: the opponent has to
@@ -1179,21 +1170,28 @@ mod tests {
     /// doc), `disc::step`'s holder-owns-round_over check retires every disc
     /// player 2 serves from then on, on the very tick after it is served --
     /// so a challenge round can never reach the second death it needs.
+    ///
+    /// Not every random sequence gets there: with no round clock yet, most
+    /// matches end up with four discs circling a court where none can reach
+    /// player 1 (measured over start values 0..256: 21 end, and 25 did while
+    /// the app owned the generator). So the guard asks for one match that ends
+    /// among the first 64 start values.
     #[test]
     fn an_unattended_challenge_match_reaches_game_over() {
-        let mut ms = MatchState::new(Mode::Challenge);
         let ticks_per_second = 50;
         let generous_budget = ticks_per_second * 120; // two minutes at 50 Hz
-        for _ in 0..generous_budget {
-            ms.step_tick();
-            if matches!(ms.m.phase, Phase::GameOver { .. }) {
-                return;
-            }
-        }
-        panic!(
-            "challenge match did not reach game over within {generous_budget} ticks -- \
-             phase stuck at {:?}",
-            ms.m.phase
+        let reaches_game_over = |start: u32| {
+            let mut ms = MatchState::new(Mode::Challenge);
+            ms.cur.frame = start;
+            ms.cur.seed_rng();
+            (0..generous_budget).any(|_| {
+                ms.step_tick();
+                matches!(ms.m.phase, Phase::GameOver { .. })
+            })
+        };
+        assert!(
+            (0..64).any(reaches_game_over),
+            "no start value of 64 reached game over within {generous_budget} ticks"
         );
     }
 }

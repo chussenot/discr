@@ -339,3 +339,17 @@ aborted on an unstubbed `write.w $ff8606` (DMA mode/status) at PC `$000162`
 during a 400-frame `leftright` run. The abort-by-default rule caught it instead
 of returning 0 and producing a plausible-but-wrong trace. Keep oracle runs
 inside the round, or stub the FDC before extending them past it.
+
+# main-loop-pacing additions (the opponent inside the simulation)
+
+## The blind throw's redraw spin is approximated (`$da0e`)
+
+The opponent's blind throw draws until it gets a usable stick value. With a
+stride of 0, or one whose cycle holds no such value, the ST spins until a VBL
+moves `$6ab5` on, so both the number of draws and the generator value
+afterwards depend on CPU time. Measured: **2 of 34,516** calls on the oracle
+(1,800 and 1,743 draws, `reports/main-loop-pacing.md`). No cost model is
+invented: after 256 failed draws `ai.rs` `throw_blind` adds 1 to its own copy
+of the stride, for that call only. A replay with a computed opponent can
+diverge at such a call, and the frame the original loses there is not
+reproduced (discr-1e1.1.2.5).

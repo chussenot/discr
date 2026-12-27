@@ -60,7 +60,8 @@ timing, so the oracle's schedule is itself approximate; Hatari is the reference.
   fell behind without a cost model. This change keeps timing as declared data
   for those. Accept?
 - How should the generator behave when `$da0e` spins until a VBL? The number
-  of draws before it depends on CPU time.
+  of draws before it depends on CPU time. Group 3 kept the approximation and
+  lists it as a known deviation; a cost model would be needed to close it.
 
 ## Findings (group 1)
 
@@ -91,3 +92,31 @@ Detail and method: `reports/main-loop-pacing.md`.
   handover at 21, bonus_code1 at 17; those keep recorded timing.
 - Leaving and re-entering the loop (`$9690` clears `$6ab8`) is
   `loop_frames = 0`; nothing models a re-entry yet (round-rules).
+
+## Findings (group 3)
+
+- **Who supplies player 2.** `GameState::opponent: Option<Opponent>` is the
+  ST's `$6da0`. `None` (the default, and what `tracecheck` seeds) keeps the
+  caller's `inputs[1]`. `Some` makes the simulation call `$d2cc` in every pass,
+  between `$f104` and `$abb2`, and ignore `inputs[1]`. `GameState::rng` is
+  `$6c5d`; `seed_rng` is `$968a`. The stride is `frame as u8` after the frame
+  counter has advanced, the row the pass is counted in. `new_match`
+  (round-rules) will call `seed_rng`; the front end does meanwhile, from frame
+  0, and carries `frame` and `rng` from one round to the next.
+- **"In play"** is `$6d2b` bit 7 (`$10ec0 tst.b; bpl`), which skips `$d2cc` and
+  `$abb2` alike: `Opponent::in_play`. Writers seen in the image: `st` at round
+  set-up (`$cd30`, `$ce18`), `clr.b` at `$cdb0` (the entrance, going by the
+  sequence it loads), `addq.b #3` at `$c3b2` (end of the death handler) and
+  `subq.b #1` in the drawing code (`$14078` and others). The simulation sets
+  none of them; that is round-rules'. Player 1's gate at `$10eb2` is not
+  modelled.
+- **`$da0e`'s spin: known deviation.** Measured 2 of 34,516 calls (1,800 and
+  1,743 draws). `throw_blind` still bumps the stride after 256 failed draws, but
+  `p2_policy` restores it, so the bump lives only as long as the call. The
+  original also loses a frame there (the next iteration runs two passes); that
+  is not reproduced.
+- **Front-end matches that never end.** With no round clock, most unattended
+  matches settle with four discs that cannot reach player 1: over start values
+  0..256, 21 reach game over (25 before this group, with the app's own
+  generator). The old test passed because start value 0 happened to be one of
+  them; it now asks for one of the first 64. Not a measurement of the original.

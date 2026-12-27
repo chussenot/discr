@@ -286,6 +286,11 @@ Why each waiver or exclusion:
   unmodelled and that some of its states are, not that the rows cannot match.
   On the idle fixture the same run reaches 161 of 214 and stops at the running
   smash (`$aef0`).
+  In play the simulation runs the policy itself: `GameState::rng` is `$6c5d`,
+  `GameState::opponent` holds the latch and plan (`$6da6`, `$6daa`, `$6dac`,
+  `$6dfc`, `$6e00`), the byte `$6da1`, and bit 7 of `$6d2b` as `in_play`.
+  A replay holds no opponent and keeps feeding `$6da1`, so none of these is
+  compared yet (OpenSpec `main-loop-pacing` group 4).
   Note the timing, because a replay gets it wrong by default: `$6da1` is written
   and consumed inside one VBL (`$10ec6` then `$10ece`), so the byte a tick uses
   is the one visible at the *next* sampling point, not the current one.

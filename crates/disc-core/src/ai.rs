@@ -1,5 +1,8 @@
 //! Player 2's AI policy -- ST `$d2cc`, the whole routine.
 //!
+//! In play [`GameState`] calls it itself, once per game pass, when it holds an
+//! [`Opponent`]; a replay that supplies player 2's joystick holds none.
+//!
 //! Once per main-loop pass `$d2cc` walks the opponent's rule table and leaves
 //! a synthetic joystick byte in `$6da1`, which `$abb2` consumes exactly where
 //! a human's `$6c59` would go. A rule is `(priority, threshold, test, action,
@@ -158,13 +161,15 @@ pub enum Step {
 /// The most steps any action compiles, terminator included.
 pub const PLAN_LEN: usize = 5;
 
-/// What `$d2cc` reads that [`GameState`] does not carry.
+/// What `$d2cc` reads beside the court: the generator, its stride and the
+/// bonus. [`GameState`] builds one for each call of its own.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Surroundings {
     /// `$6c5d`, the PRNG accumulator the whole game shares. Read and written.
     pub rng: u8,
     /// `$6ab5`, the VBL counter's low byte: the PRNG's stride.
+    /// [`Ai::p2_policy`] leaves it as it found it.
     pub stride: u8,
     /// `$6d9a`: the active bonus code, 0 for none.
     pub bonus_code: i16,
@@ -924,8 +929,12 @@ impl<'a> Call<'a> {
                 };
             }
             if tries.is_multiple_of(256) {
-                // A stride of 0 (or a short cycle) spins here on the ST too,
-                // until the VBL handler moves $6ab5 on.
+                // KNOWN DEVIATION (KNOWN_ISSUES.md, discr-1e1.1.2.5): a stride
+                // of 0 or a short cycle spins here on the ST until the VBL
+                // handler moves $6ab5 on, so the number of draws depends on CPU
+                // time. Measured: 2 of 34,516 calls (1,800 and 1,743 draws).
+                // No cost model: the stride is bumped after 256 failures, for
+                // the rest of this call only.
                 self.env.stride = self.env.stride.wrapping_add(1);
             }
         }
@@ -1120,6 +1129,9 @@ impl Ai {
     /// bits, plus `$80` for fire.
     #[must_use]
     pub fn p2_policy(&mut self, state: &GameState, env: &mut Surroundings) -> u8 {
+        // `$6ab5` belongs to the VBL handler; only `throw_blind`'s
+        // approximation moves it, and not beyond this call.
+        let stride = env.stride;
         let mut call = Call::new(state, env);
         for row in self.rows() {
             // $d2ec / $d2f2: the latch may have moved earlier in this loop.
@@ -1142,7 +1154,9 @@ impl Ai {
             }
             self.latch = Some((row.latch, row.priority));
         }
-        self.run(&call)
+        let out = self.run(&call);
+        call.env.stride = stride;
+        out
     }
 
     /// `$e222` / `$e244` / `$e274` / `$e290`: run the current step, or end the
@@ -1183,6 +1197,33 @@ impl Ai {
         self.latch = None;
         self.at = 0;
         0
+    }
+}
+
+/// The computer playing player 2 (`$6da0` set): what [`GameState`] keeps of
+/// `$d2cc` from one game pass to the next.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Opponent {
+    /// The rule table and the maneuver in progress.
+    pub ai: Ai,
+    /// `$6d2b` bit 7, "may act" (`$10ec0`): while clear, neither `$d2cc` nor
+    /// player 2's control routine `$abb2` runs. Set by `new`; round code
+    /// clears it, and nothing in the simulation does yet.
+    pub in_play: bool,
+    /// `$6da1`: the joystick byte of the last decision.
+    pub stick: u8,
+}
+
+impl Opponent {
+    /// Opponent `number` (`$6c60`), in play, nothing latched: `$ce7e`.
+    #[must_use]
+    pub fn new(number: u8) -> Self {
+        Opponent {
+            ai: Ai::new(number),
+            in_play: true,
+            stick: 0,
+        }
     }
 }
 
@@ -1312,6 +1353,33 @@ mod tests {
             .map(|r| (r.priority, r.threshold, pointer(r.latch)))
             .collect();
         assert_eq!(generated, rng::ROWS);
+    }
+
+    /// `$da0e` with a stride of 0 never leaves a bad nibble on its own. The
+    /// approximation that gets it out must not move the caller's `$6ab5`.
+    #[test]
+    fn a_spinning_blind_throw_leaves_the_stride_alone() {
+        let number = (1..=18)
+            .find(|&n| Ai::new(n).rows().iter().any(|r| r.test == Test::ThrowBlind))
+            .unwrap();
+        let mut ai = Ai::new(number);
+        let row = ai
+            .rows()
+            .iter()
+            .find(|r| r.test == Test::ThrowBlind)
+            .unwrap();
+        // Latched just under the row, so it is the first that may roll.
+        ai.latch = Some((Latch::Move, row.priority - 1));
+        let mut state = GameState::default();
+        state.players[1].disc_cap = 1;
+        let mut env = Surroundings {
+            rng: 0x0c,
+            stride: 0,
+            ..Surroundings::default()
+        };
+        let _ = ai.p2_policy(&state, &mut env);
+        assert_ne!(env.rng, 0x0c, "the spin was entered and left");
+        assert_eq!(env.stride, 0);
     }
 
     #[test]

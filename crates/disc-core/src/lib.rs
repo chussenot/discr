@@ -10,17 +10,26 @@
 //! * No dependencies. `serde` is optional and exists only so the tracecheck
 //!   tool can serialize these types.
 //!
+//! # Who plays player 2
+//!
+//! The caller, through `inputs[1]` -- a second human, or a replay feeding the
+//! recorded byte -- unless [`GameState::opponent`] is set. Then the computer
+//! does, deciding inside each pass, and `inputs[1]` is ignored.
+//!
 //! # Frame order
 //!
 //! [`GameState::tick`] runs one PAL VBL, in the order the ST does:
 //!
 //! 1. `$8198` -- the VBL handler's first instruction is `addq.w #1,$6ab4`,
 //!    so the frame counter advances first.
-//! 2. `$f5d0` -- the player state dispatch, once per player.
-//! 3. `$a4ea` -- the disc update loop (`lea $6e3e,a5`), once per slot. Tile
-//!    damage happens *inside* this loop at `$a31c`-`$a360`, so [`tile::damage`]
-//!    is called from [`disc::step`] rather than from `tick`. There is no
-//!    per-frame tile pass on the ST: cells change only when a disc hits one.
+//! 2. Once per game pass:
+//!    * `$a4ea` -- the disc update loop (`lea $6e3e,a5`), once per slot. Tile
+//!      damage happens *inside* this loop at `$a31c`-`$a360`, so
+//!      [`tile::damage`] is called from [`disc::step`] rather than from
+//!      `tick`. There is no per-frame tile pass on the ST: cells change only
+//!      when a disc hits one.
+//!    * `$10eac` -- player 1's state dispatch, then the opponent's decision
+//!      (`$d2cc`) if the computer plays, then player 2's dispatch.
 
 #![forbid(unsafe_code)]
 
@@ -32,7 +41,7 @@ pub mod tile;
 
 mod types;
 
-pub use ai::Ai;
+pub use ai::{Ai, Opponent};
 pub use tile::{COLLAPSE_SLOTS, Collapse};
 pub use types::{
     COLUMN_TABLE_LEN, COLUMN_WIDTH, DISC_SLOTS, DirBits, DiscSlot, Event, FACING_LEFT,
@@ -110,9 +119,50 @@ pub struct GameState {
     /// as a `u32` so the simulation has an unambiguous frame number; compare
     /// against the ST word as `frame as u16`.
     pub frame: u32,
+    /// ST `$6c5d`, the one random byte the game shares. Every draw adds the low
+    /// byte of [`Self::frame`] (`$6ab5`) to it; [`Self::seed_rng`] starts it.
+    /// The opponent is the only thing that draws here so far (bonus rolls are
+    /// not modelled).
+    pub rng: u8,
+    /// The computer's side of player 2, `None` when the caller supplies player
+    /// 2's joystick (two humans, or a replay feeding `$6da1`).
+    pub opponent: Option<Opponent>,
 }
 
 impl GameState {
+    /// ST `$968a`, `move.b $6ab5,$6c5d`: at match start the generator takes the
+    /// low byte of the frame counter. Set [`Self::frame`] first; the same value
+    /// with the same inputs gives the same match.
+    pub fn seed_rng(&mut self) {
+        self.rng = self.frame as u8;
+    }
+
+    /// `$10ec0`-`$10ece` against the computer: `$d2cc` leaves a joystick byte
+    /// that `$abb2` reads like a human's. `None` while the opponent is out of
+    /// play, when the original runs neither.
+    fn opponent_input(&mut self) -> Option<Input> {
+        let mut opponent = self.opponent.filter(|o| o.in_play)?;
+        let mut env = ai::Surroundings {
+            rng: self.rng,
+            // The row a pass is counted in: `reports/main-loop-pacing.md`.
+            stride: self.frame as u8,
+            // No bonus is modelled yet (OpenSpec change `bonus-system`).
+            bonus_code: 0,
+            bonus_cell: None,
+        };
+        let stick = opponent.ai.p2_policy(self, &mut env);
+        let fire = stick & 0x80 != 0;
+        let input = Input {
+            dir: DirBits(stick & 0x0f),
+            fire_edge: fire && opponent.stick & 0x80 == 0,
+            fire_held: fire,
+        };
+        opponent.stick = stick;
+        self.rng = env.rng;
+        self.opponent = Some(opponent);
+        Some(input)
+    }
+
     /// One pass of `$96be`-`$96c6`: the disc loop, the player dispatcher and
     /// player 2's throw. Run `$6ab8 + 1` times per loop iteration.
     fn update(&mut self, inputs: [Input; 2], events: &mut Vec<Event>) {
@@ -146,18 +196,20 @@ impl GameState {
         // same one-frame lag by a different route).
         let throw_gate_cursor = self.players[1].anim_cursor;
 
-        // ST $f5d0: the player state dispatch, per player.
-        // A player's "own bank" is the one their movement code indexes: $7616
-        // for player 1, $7596 for player 2. `tiles` is the walkability gate for
-        // both, because only player 1's movement reads it.
+        // ST $10eac: player 1's dispatch, then the opponent's decision, then
+        // player 2's. A player's "own bank" is the one their movement code
+        // indexes: $7616 for player 1, $7596 for player 2. `tiles` is the
+        // walkability gate for both, because only player 1's movement reads it.
         let (near, far) = (self.tiles, self.tiles_far);
-        for (i, (p, input)) in self.players.iter_mut().zip(inputs).enumerate() {
-            let (who, own) = if i == 0 {
-                (PlayerId::One, &near)
-            } else {
-                (PlayerId::Two, &far)
-            };
-            player::step(p, who, input, own, events);
+        let [p1_input, supplied] = inputs;
+        player::step(&mut self.players[0], PlayerId::One, p1_input, &near, events);
+        let p2_input = if self.opponent.is_some() {
+            self.opponent_input()
+        } else {
+            Some(supplied)
+        };
+        if let Some(input) = p2_input {
+            player::step(&mut self.players[1], PlayerId::Two, input, &far, events);
         }
 
         // ST $f1b4: `st $6d2d` -- entering the death state sets the flag on the
@@ -181,13 +233,14 @@ impl GameState {
         // Only PLAYER 2 throws here. Player 1's control routine $f104 has its
         // own $a972 call sites and its own parameter builds, none decoded.
         // // UNKNOWN: see bd discr-b6x.
-        if let Some(&(_, _, x_offset, step)) =
-            disc::THROW_STATES.iter().find(|&&(state, gate, _, _)| {
-                self.players[1].state_index == state && throw_gate_cursor == gate
-            })
+        if let Some(input) = p2_input
+            && let Some(&(_, _, x_offset, step)) =
+                disc::THROW_STATES.iter().find(|&&(state, gate, _, _)| {
+                    self.players[1].state_index == state && throw_gate_cursor == gate
+                })
         {
             let thrower = self.players[1];
-            if disc::serve(&mut self.discs, &thrower, inputs[1], x_offset, step, events).is_some() {
+            if disc::serve(&mut self.discs, &thrower, input, x_offset, step, events).is_some() {
                 // $c0c4 / $c158: the thrower goes to state 17 on this frame.
                 self.players[1].state_index = disc::STATE_AFTER_THROW;
                 // $a9aa: addq.w #$01,$6d8a.
@@ -199,7 +252,8 @@ impl GameState {
     /// Run one PAL VBL with no timing supplied: a loop iteration starts in it,
     /// so an unloaded match gets one pass and one collapse step per frame.
     ///
-    /// `inputs` is indexed by [`PlayerId::index`]. See the module docs for the
+    /// `inputs` is indexed by [`PlayerId::index`]; player 2's is ignored when
+    /// [`Self::opponent`] is set. See the module docs for the
     /// frame order and the ST sites it mirrors.
     pub fn tick(&mut self, inputs: [Input; 2]) -> Vec<Event> {
         self.tick_timed(true, |_| inputs)
@@ -218,8 +272,9 @@ impl GameState {
     /// `false` for the rest of them. The pass count follows: [`Self::passes_due`].
     ///
     /// `inputs(k)` gives pass `k` its own joystick bytes, because
-    /// `$10ec6 bsr $d2cc` rewrites `$6da1` inside the repeat loop. It is not
-    /// called in a frame with no iteration.
+    /// `$10ec6 bsr $d2cc` rewrites `$6da1` inside the repeat loop (a replay
+    /// supplies each; with [`Self::opponent`] set the simulation decides each).
+    /// It is not called in a frame with no iteration.
     pub fn tick_timed(
         &mut self,
         iteration_starts: bool,

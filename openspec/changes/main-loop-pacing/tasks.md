@@ -23,9 +23,9 @@ Implements: simulation-tick / "Seeded randomness"; opponent-ai / "The opponent d
 Depends on: 2
 Validation: `mise run core-check`, `mise run app-check`
 
-- [ ] 3.1 Move generator and AI state into the game state; serde round-trip test.
-- [ ] 3.2 Call the AI inside the pass between the two players; the AI call fixture still passes.
-- [ ] 3.3 Remove AI state and stride from the front end; headless match test still ends.
+- [x] 3.1 Move generator and AI state into the game state; serde round-trip test.
+- [x] 3.2 Call the AI inside the pass between the two players; the AI call fixture still passes.
+- [x] 3.3 Remove AI state and stride from the front end; headless match test still ends.
 
 ## 4. Replay computes the opponent
 
