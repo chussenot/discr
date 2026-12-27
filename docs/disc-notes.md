@@ -4627,3 +4627,70 @@ Hatari only; nothing was listened to (`tests/fixtures/music.provenance.md`).
 title until fire or Space; `PROGRAM.HA` has no player. Addresses and data layout:
 `openspec/changes/original-audio/design.md`, findings of group 5. The
 recreation does not play it (owner decision, discr-1e1.6.1.5).
+
+## The front screens, decoded (match-hud-and-screens 5)
+
+`PROGRAM.HA` `$8c10`-`$95aa` with the blitters at `$11a40`-`$11d52`. The
+pictures and places below, drawn over `DECOR00.DAT`, give the recorded screen
+memory of every `screens_*` record of a menu, a grid, a versus screen or a
+credit card (`crates/disc-app/src/front`, its tests).
+
+### Pictures
+
+A record points at 16 pixel groups of four plane words, rows of groups with no
+header: `u32` address, `u16` groups a row less 1, `u16` rows less 1.
+
+| what | records | drawn by |
+|---|---|---|
+| rank plates, 64x12 | `$5f56`-`$5f9c`, ten bytes, the last word a mask | `$11b46` |
+| VERSUS, 48x12 | `$5fa6` | `$11a40`: colour 0 is clear |
+| buttons and titles, 13 lines | `$5fb0`-`$605a`, ten bytes | `$11b46` |
+| pointer, 16x13, 4 frames | `$6064`-`$607c`; order at `$9292` (8 entries, 5 VBLs each) | `$11bce`: a fifth word a group, 1 = keep |
+| portraits, 32x37 | 23 of twelve bytes from `$6084`: with a second address, the lit picture | `$11ac6`: opaque |
+| name plates, 32x10 | 23 of ten bytes from `$6198` | `$11b46` |
+| portrait frame 48x39, name frames 48x12 | `$627e`; `$6286` opponent, `$628e` character | `$11a40` |
+
+`$11b46` writes every pixel, except that in the last group the pixels outside
+the record's mask word are ORed on what is there. The "lit" picture is one plane
+of 2 x 37 words: its pixels become colour 11 on an opponent (`$11c58`) and 3 on
+a character (`$11cb8`).
+
+**Who has which.** `$9810` fills 23 player records from `$77de`: name from
+`$9852`, portrait `$6084 + 12 i`, name plate `$6198 + 10 i`, and for the first
+15 the points at `$990a`. So `i` 0-14 are the opponents, the strongest first,
+and 15-22 the characters; `HEADS.DAT` is then loaded over the last eight.
+The rank plate is the first of the thresholds at `$11e9a` (16384, 8192, ..,
+256, 0) the points reach.
+
+### Places (x, y)
+
+| screen | contents |
+|---|---|
+| main menu `$904a` | buttons (84,180), (162,180); pointer at x 145 or 223, y 185 |
+| character grid `$8f10` | portraits at x 54 + 59 c, y 19 or 90; name 41 lower; rank plate 10 left and 14 higher; title (84,180) |
+| CONTINUE / RESET `$90c6` | portrait (144,41), name (144,82), rank (134,27); buttons as the main menu, CONTINUE left |
+| ranked list `$8d32` | portraits at x 6 + 39 c, y 5 or 63, name 41 lower |
+| game types `$916c` | buttons at x 6, 84, 162, 240; pointer at 67, 145, 223, 301 |
+| opponents `$8cdc` | the list; title (84,180) |
+| versus `$92b6` | portraits (100,41), (186,41), names 82, ranks 10 left at 27; VERSUS (138,56); ADVANTAGE (90 or 176,100); round label `$941c` (124,7); mode (124,180) |
+
+The versus screen names a two player match CHALLENGE and marks the side whose
+player has more wins (`$6c9a - $6c98` positive: the left).
+
+### Time
+
+* Every screen is drawn under a black palette and faded in by the handler's
+  `$6c4c`; a choice waits for the fade in to end, sets `$6c4d` and waits for
+  black (`palette_fade.ndjson` has the routine). The loops read the controls
+  during a fade in, not during a fade out.
+* The grids blink: lit at first, changed every 4 VBLs (`$8de4`); a move lights
+  the new face at once without restarting the count.
+* Credit cards (`$9536`): the logo (`DISC.DAT`, 8 groups x 67 rows at (96,23),
+  colour 0 clear) fades in, then each card dissolves in over 8 VBLs, holds, and
+  is taken off 209 VBLs after its first step; 211 VBLs a card
+  (`screens_dissolve.ndjson`). Step `k` ANDs each row of the card with word
+  `row mod 16` of the k-th sixteen words at `$ee6` and ORs colour 1 into the
+  buffer not shown, so the screen shows the steps `k`, `k-2`, .. together. A
+  key or fire is looked for only while a card is held.
+* The match is set up after the versus screen is left, so the time spent there
+  seeds it (`$968a`).

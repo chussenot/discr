@@ -1,0 +1,16 @@
+# match-hud-and-screens 5: the dissolve of the credit cards ($11fa0) step by
+# step. A capture at $12000 is the step just shown (d5 counts 7 down to 0), one
+# at $12070 the card taken off again ($12024). `vbls` is the number of VBLs
+# since the capture before.
+#
+#   python3 scripts/screens_hatari.py scenarios/screens_dissolve.yaml --work DIR
+name: screens_dissolve
+steps:
+  - {boot: true}
+  # The title only listens once its loop runs.
+  - {until: "pc = $2e32 && d0 & $ffff = 5"}
+  - capture_seq:
+      - {tag: "card0_step%d", pc: 0x12000, reg: d5, values: [7, 6, 5, 4, 3, 2, 1, 0], also: "a5 & $ffff = $5f10", timed: true}
+      - {tag: "card0_off%d", pc: 0x12070, reg: a5, values: [0x5f10], timed: true, after: true}
+      - {tag: "card1_step%d", pc: 0x12000, reg: d5, values: [7, 6, 5, 4, 3, 2, 1, 0], also: "a5 & $ffff = $5f1a", timed: true, after: true}
+    key_after: 57

@@ -119,8 +119,30 @@ Records: `tests/fixtures/hud_frames.ndjson`; the code is `disc-app/src/status.rs
   time.
 - The requirement's seven credit cards are not in tasks 4.1-4.2 and are not drawn:
   they are `PROGRAM.HA`'s (`$9536`, `DISC.DAT`, `GENERIC.DAT`) with a dissolve. Leaving
-  the title goes straight to the menu.
+  the title goes straight to the menu. (Group 4's state; group 5 draws them.)
 - The opening is silent until original-audio group 5.
+
+## Findings (group 5)
+
+The layouts are in `docs/disc-notes.md`, "The front screens, decoded"; the code
+is `disc-app/src/front.rs` and `front/show.rs`.
+
+- Every recorded menu, grid, versus and credit screen is reproduced exactly
+  (screen hash and palette), and the credit cards' dissolve step by step
+  (`screens_dissolve.ndjson`, recorded for this group).
+- The opponents' records from `$77de` are built at start-up (`$9810`), not
+  stored: names at `$9852`, points at `$990a`, pictures by index.
+- The fades between screens are the match's fade routine and are implemented
+  from the code and `palette_fade.ndjson`; their length in the original's
+  menus was not timed.
+- The versus screen's and credits' decisions on input are code-read. On the
+  credits a key or fire pressed during the dissolve takes effect at the hold
+  (the original misses a tap released before it).
+- The winner's screen is group 6's: until then a two player series, abandoned
+  or won, ends on the front end's text banner.
+- Escape while paused: the original's pause loop (`$1208a`) only ends on P, so
+  Escape cannot act before it (code-read). The recreation abandons at once; not
+  changed here.
 
 ## Findings (hatari2: endings)
 

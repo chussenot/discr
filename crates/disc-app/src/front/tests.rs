@@ -1,0 +1,529 @@
+//! Every screen outside a match but the winner's and the victory picture,
+//! against the screen memory recorded from the original
+//! (`tests/fixtures/screens_*.ndjson`). The menus are worked by the presses
+//! the recording scenarios make.
+
+use std::collections::HashMap;
+
+use disc_core::career::{Career, GameType, MatchResult};
+
+use super::show::{CARD_VBLS, Show};
+use super::*;
+use crate::flow::Session;
+use crate::frame::fixtures::sha256;
+use crate::menu::{Button, Menu, Page, Setup};
+
+use Button::{Down, Escape, Fire, Left, Right, Up};
+
+fn art() -> Art {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/disch/DSC");
+    Art::load(&DiskImage::open(path).expect("the tracked disk image")).expect("the pictures")
+}
+
+/// The frame as ST screen memory.
+fn screen(frame: &Frame) -> Vec<u8> {
+    let mut out = Vec::with_capacity(SCREEN_BYTES);
+    for group in frame.pixels.chunks(16) {
+        for plane in 0..4 {
+            let word = group
+                .iter()
+                .fold(0u16, |w, &i| w << 1 | u16::from(i >> plane & 1));
+            out.extend(word.to_be_bytes());
+        }
+    }
+    out
+}
+
+/// The recorded screens of one fixture, and which were compared.
+struct Recorded {
+    art: Art,
+    screens: HashMap<String, (String, String)>,
+    seen: Vec<String>,
+}
+
+impl Recorded {
+    fn new(fixture: &str) -> Self {
+        let screens = fixture
+            .lines()
+            .map(|l| serde_json::from_str::<serde_json::Value>(l).expect("json"))
+            .filter(|r| r["screen"].is_string())
+            .map(|r| {
+                let text = |key: &str| r[key].as_str().expect("text").to_string();
+                (text("tag"), (text("screen"), text("palette")))
+            })
+            .collect();
+        Self {
+            art: art(),
+            screens,
+            seen: Vec::new(),
+        }
+    }
+
+    #[track_caller]
+    fn is(&mut self, tag: &str, view: &View) {
+        let (hash, palette) = self
+            .screens
+            .get(tag)
+            .unwrap_or_else(|| panic!("{tag} was not recorded"));
+        let frame = self.art.draw(view);
+        assert_eq!(&sha256(&screen(&frame)), hash, "{tag}: {view:?}");
+        let colours: String = frame.palette[0]
+            .iter()
+            .map(|c| format!("{c:04x}"))
+            .collect();
+        assert_eq!(&colours, palette, "{tag}");
+        self.seen.push(tag.to_string());
+    }
+
+    /// Every recorded screen was compared, but those `left` names.
+    #[track_caller]
+    fn all_but(&self, left: &[&str]) {
+        let mut missed: Vec<&str> = self
+            .screens
+            .keys()
+            .map(String::as_str)
+            .filter(|t| !self.seen.iter().any(|s| s == t) && !left.contains(t))
+            .collect();
+        missed.sort_unstable();
+        assert!(missed.is_empty(), "not compared: {missed:?}");
+    }
+}
+
+/// The menus as they are worked.
+struct Walk {
+    session: Session,
+    menu: Menu,
+    chosen: Option<Setup>,
+}
+
+impl Walk {
+    fn new() -> Self {
+        Walk {
+            session: Session::default(),
+            menu: Menu::credits(true),
+            chosen: None,
+        }
+    }
+
+    fn press(&mut self, buttons: &[Button]) -> &mut Self {
+        for &button in buttons {
+            self.chosen = self.menu.press(button, &mut self.session.career);
+        }
+        self
+    }
+
+    /// The menu again, after the game chosen.
+    fn back(&mut self) {
+        let setup = self.chosen.take().expect("a game was chosen");
+        self.session.career.game = None;
+        self.menu = Menu::after(setup, true);
+    }
+
+    fn view(&self) -> View {
+        menu_view(&self.menu, &self.session.career)
+    }
+
+    fn start(&mut self) -> View {
+        let setup = self.chosen.expect("a game was chosen");
+        let config = self.session.start(setup).expect("a match");
+        versus_view(&self.session.career, config.opponent).expect("a versus screen")
+    }
+}
+
+#[test]
+fn the_menus_and_the_character_grid_are_the_original_s() {
+    const FIXTURE: &str = include_str!("../../../../tests/fixtures/screens_menus.ndjson");
+    let mut r = Recorded::new(FIXTURE);
+    let mut w = Walk::new();
+    w.press(&[Fire]);
+    r.is("main_one", &w.view());
+    w.press(&[Left]);
+    r.is("main_left_at_end", &w.view());
+    w.press(&[Up, Down]);
+    r.is("main_after_up_down", &w.view());
+    w.press(&[Right]);
+    r.is("main_two", &w.view());
+    w.press(&[Right]);
+    r.is("main_right_at_end", &w.view());
+    w.press(&[Left, Fire]);
+    r.is("select_first", &w.view());
+    w.press(&[Left]);
+    r.is("select_left_of_first", &w.view());
+    w.press(&[Right, Up]);
+    r.is("select_up_from_top_row", &w.view());
+    w.press(&[Down]);
+    r.is("select_down", &w.view());
+    w.press(&[Down]);
+    r.is("select_down_from_bottom_row", &w.view());
+    w.press(&[Up, Escape]);
+    r.is("select_after_escape", &w.view());
+    for i in 0..8 {
+        for _ in 0..i {
+            w.press(&[Right]);
+        }
+        r.is(&format!("select_face{i}"), &w.view());
+        w.press(&[Fire]);
+        r.is(&format!("modes_as_face{i}"), &w.view());
+        w.press(&[Escape]);
+        r.is(
+            &format!("credits_from_modes{i}"),
+            &View::Credits {
+                card: 0,
+                step: Some(DISSOLVE_STEPS - 1),
+            },
+        );
+        w.press(&[Fire]);
+        r.is(&format!("main_from_modes{i}"), &w.view());
+        w.press(&[Fire]);
+    }
+    w.press(&[Fire]);
+    r.is("modes_training", &w.view());
+    w.press(&[Left]);
+    r.is("modes_left_at_end", &w.view());
+    w.press(&[Right]);
+    r.is("modes_challenge", &w.view());
+    w.press(&[Right]);
+    r.is("modes_tournament", &w.view());
+    w.press(&[Right]);
+    r.is("modes_championship", &w.view());
+    w.press(&[Right]);
+    r.is("modes_right_at_end", &w.view());
+    r.all_but(&[]);
+}
+
+#[test]
+fn every_opponent_s_grid_and_versus_screen_are_the_original_s() {
+    const FIXTURE: &str = include_str!("../../../../tests/fixtures/screens_opponents.ndjson");
+    let mut r = Recorded::new(FIXTURE);
+    let mut w = Walk::new();
+    w.press(&[Fire, Fire, Fire]);
+    for i in 0..16 {
+        w.press(&[Right, Fire]);
+        for _ in 0..i {
+            w.press(&[Right]);
+        }
+        r.is(&format!("opponent{i}"), &w.view());
+        w.press(&[Fire]);
+        let versus = w.start();
+        r.is(&format!("versus{i}"), &versus);
+        w.back();
+        r.is(&format!("modes_after_escape{i}"), &w.view());
+    }
+    r.all_but(&[]);
+}
+
+/// The grid with the player ranked above some, and the question a character
+/// with points is asked. The winner's screens are `match-hud-and-screens` 6's.
+#[test]
+fn the_ranked_grid_and_the_points_question_are_the_original_s() {
+    const FIXTURE: &str = include_str!("../../../../tests/fixtures/screens_results.ndjson");
+    let mut r = Recorded::new(FIXTURE);
+    let mut w = Walk::new();
+    w.press(&[Fire, Fire, Fire, Right, Fire]);
+    w.press(&[Right; 8]);
+    r.is("opponent_dough", &w.view());
+    w.press(&[Fire]);
+    r.is("versus_dough", &w.start());
+    w.session.career.ratings[0] = 128;
+    w.back();
+    r.is("modes_after_won", &w.view());
+    w.press(&[Right, Fire]);
+    r.is("opponents_after_won", &w.view());
+    w.press(&[Right; 8]);
+    w.press(&[Fire]);
+    let versus = w.start();
+    r.is("versus_after_won", &versus);
+    r.is("versus_before_draw", &versus);
+    w.back();
+    r.is("modes_after_lost", &w.view());
+    w.session.career.ratings[0] = 256;
+    r.is("modes_after_draw", &w.view());
+    w.press(&[Escape]);
+    r.is(
+        "credits_after_escape",
+        &View::Credits {
+            card: 0,
+            step: Some(DISSOLVE_STEPS - 1),
+        },
+    );
+    w.press(&[Fire, Fire]);
+    r.is("select_with_points", &w.view());
+    w.press(&[Fire]);
+    r.is("keep_points", &w.view());
+    w.press(&[Right]);
+    r.is("erase_points", &w.view());
+    w.press(&[Left, Fire]);
+    r.is("modes_points_kept", &w.view());
+    w.press(&[Escape, Fire, Fire, Fire, Right, Fire]);
+    r.is("modes_points_erased", &w.view());
+    r.all_but(&["result_won", "result_lost", "result_after_draw"]);
+}
+
+/// The first seat's side won, or the other's.
+fn series_match(career: &mut Career, first_won: bool) {
+    let result = MatchResult {
+        won: first_won,
+        ..MatchResult::default()
+    };
+    career.finish(result, &mut 0, 1);
+}
+
+#[test]
+fn two_players_selections_and_versus_screens_are_the_original_s() {
+    const FIXTURE: &str = include_str!("../../../../tests/fixtures/screens_two_players.ndjson");
+    let mut r = Recorded::new(FIXTURE);
+    let mut w = Walk::new();
+    w.press(&[Fire, Right, Fire]);
+    r.is("two_select_first", &w.view());
+    r.is("two_select_again", &w.view());
+    w.press(&[Fire]);
+    r.is("two_select_second", &w.view());
+    r.is("two_select_second_again", &w.view());
+    w.press(&[Right]);
+    r.is("two_select_second_right", &w.view());
+    w.press(&[Left]);
+    r.is("two_select_second_left", &w.view());
+    w.press(&[Fire]);
+    let first = w.start();
+    for tag in [
+        "two_versus_match1",
+        "two_split_match1",
+        "two_abandon_match1",
+        "two_second_match1",
+        "two_nil_match1",
+        "two_level_match1",
+    ] {
+        r.is(tag, &first);
+    }
+    let after = |wins: &[bool]| {
+        let mut career = w.session.career;
+        for &first_won in wins {
+            series_match(&mut career, first_won);
+        }
+        versus_view(&career, 1).expect("a versus screen")
+    };
+    // MACDO, on the first side, wins and changes sides.
+    for tag in [
+        "two_versus_match2",
+        "two_abandon_match2",
+        "two_level_match2",
+    ] {
+        r.is(tag, &after(&[true]));
+    }
+    r.is("two_split_match2", &after(&[true]));
+    // Then YEYE, on the first side now.
+    r.is("two_split_match3", &after(&[true, true]));
+    r.is("two_level_match3", &after(&[true, true]));
+    r.is("two_split_match4", &after(&[true, true, true]));
+    // YEYE wins the first match from the second side.
+    r.is("two_second_match2", &after(&[false]));
+    r.is(
+        "two_credits",
+        &View::Credits {
+            card: 0,
+            step: Some(DISSOLVE_STEPS - 1),
+        },
+    );
+    w.back();
+    w.press(&[Fire]);
+    r.is("two_menu_after", &w.view());
+    for tag in r.screens.keys().cloned().collect::<Vec<_>>() {
+        if tag.contains("credits") {
+            r.is(
+                &tag,
+                &View::Credits {
+                    card: 0,
+                    step: Some(DISSOLVE_STEPS - 1),
+                },
+            );
+        }
+    }
+    r.all_but(&[
+        "two_result",
+        "two_split_result",
+        "two_abandon_result",
+        "two_second_result",
+        "two_nil_result",
+        "two_level_result",
+    ]);
+}
+
+/// The tournament's four versus screens and the championship's, with the
+/// opponents and points the recordings had.
+#[test]
+fn the_tournament_and_championship_versus_screens_are_the_original_s() {
+    const TOURNAMENT: &str = include_str!("../../../../tests/fixtures/screens_tournament.ndjson");
+    const CHAMPIONSHIP: &str =
+        include_str!("../../../../tests/fixtures/screens_championship.ndjson");
+    let face = |who, points| Face { who, points };
+    let versus = |kind, round, points, opponent, theirs| View::Versus {
+        players: [
+            face(Ranked::Player(0), points),
+            face(Ranked::Opponent(opponent), theirs),
+        ],
+        kind,
+        round,
+        advantage: None,
+    };
+    let mut r = Recorded::new(TOURNAMENT);
+    for (round, points, opponent, theirs) in [
+        (1, 0, 1, 64),
+        (2, 8, 2, 128),
+        (3, 24, 3, 256),
+        (4, 56, 4, 360),
+    ] {
+        let view = versus(GameType::Tournament, round, points, opponent, theirs);
+        r.is(&format!("versus_round{round}"), &view);
+    }
+    r.is(
+        "versus_round1_again",
+        &versus(GameType::Tournament, 1, 1101, 1, 64),
+    );
+    let mut career = Career::default();
+    career.start_championship(0).expect("a championship");
+    let view = versus_view(&career, 1).expect("a versus screen");
+    let mut c = Recorded::new(CHAMPIONSHIP);
+    c.is("versus_first", &view);
+    c.is(
+        "versus_second",
+        &versus(GameType::Championship, 2, 8, 2, 128),
+    );
+    c.is(
+        "versus_last",
+        &versus(GameType::Championship, 15, 8, 15, 16384),
+    );
+}
+
+#[test]
+fn the_credit_cards_and_their_dissolve_are_the_original_s() {
+    const OPENING: &str = include_str!("../../../../tests/fixtures/screens_opening.ndjson");
+    const DISSOLVE: &str = include_str!("../../../../tests/fixtures/screens_dissolve.ndjson");
+    let mut r = Recorded::new(OPENING);
+    for card in 0..CARDS {
+        r.is(
+            &format!("credit{card}"),
+            &View::Credits {
+                card,
+                step: Some(DISSOLVE_STEPS - 1),
+            },
+        );
+    }
+    let mut d = Recorded::new(DISSOLVE);
+    for card in 0..2 {
+        for step in 0..DISSOLVE_STEPS {
+            d.is(
+                &format!("card{card}_step{step}"),
+                &View::Credits {
+                    card,
+                    step: Some(step),
+                },
+            );
+        }
+    }
+    d.is(
+        "card0_off0",
+        &View::Credits {
+            card: 0,
+            step: None,
+        },
+    );
+    d.all_but(&[]);
+}
+
+/// The cards in time: a step a VBL, the card off 209 VBLs after its first, the
+/// next 211 after it (`screens_dissolve.ndjson`).
+#[test]
+fn a_card_comes_and_goes_on_the_original_s_vbls() {
+    let art = art();
+    let credits = View::Credits {
+        card: 0,
+        step: None,
+    };
+    let mut show = Show::new(credits);
+    let mut vbls = 0;
+    // Under black and while it fades in there is the logo alone.
+    while show.view() == credits {
+        assert!(!show.vbl(Some(credits), &art.colours));
+        vbls += 1;
+        assert!(vbls < 100, "the fade in never ends");
+    }
+    let mut seen = Vec::new();
+    for _ in 0..2 * CARD_VBLS {
+        seen.push(show.view());
+        show.vbl(Some(credits), &art.colours);
+    }
+    let at = |card: usize, vbl: u32| seen[(card as u32 * CARD_VBLS + vbl) as usize];
+    for card in 0..2 {
+        for vbl in 0..CARD_VBLS {
+            let step = (vbl < 209).then(|| vbl.min(7) as u8);
+            assert_eq!(at(card, vbl), View::Credits { card, step }, "{vbl}");
+        }
+    }
+}
+
+/// A choice is followed by a fade out, during which no control is read, and the
+/// next screen's fade in.
+#[test]
+fn a_screen_fades_out_before_the_next_fades_in() {
+    let art = art();
+    let first = View::PlayerCount {
+        cursor: 0,
+        pointer: 0,
+    };
+    let career = Career::default();
+    let mut menu = Menu::new(true);
+    menu.press(Fire, &mut Career::default());
+    assert_eq!(menu.page(), Page::Character { seat: 0 });
+    let next = menu_view(&menu, &career);
+    let mut show = Show::new(first);
+    let full = |show: &Show| show.faded(art.draw(&first)).palette[0] == art.colours;
+    let mut vbls = 0;
+    while !full(&show) {
+        show.vbl(Some(first), &art.colours);
+        vbls += 1;
+    }
+    // Seven levels, a level every third VBL.
+    assert_eq!(vbls, 19);
+    // The handler takes one more step to see that it has arrived.
+    for _ in 0..3 {
+        show.vbl(Some(first), &art.colours);
+    }
+    assert!(!show.leaving());
+    show.vbl(Some(next), &art.colours);
+    assert!(show.leaving());
+    let mut vbls = 1;
+    while show.leaving() {
+        assert!(matches!(show.view(), View::PlayerCount { .. }));
+        show.vbl(Some(next), &art.colours);
+        vbls += 1;
+    }
+    assert!(vbls <= 24, "{vbls}");
+    assert!(matches!(show.view(), View::Characters { .. }));
+}
+
+/// The pointer turns every 5 VBLs, the chosen face changes every 4.
+#[test]
+fn the_pointer_turns_and_the_face_blinks() {
+    let art = art();
+    let buttons = View::PlayerCount {
+        cursor: 0,
+        pointer: 0,
+    };
+    let mut show = Show::new(buttons);
+    for vbl in 0..45 {
+        let View::PlayerCount { pointer, .. } = show.view() else {
+            panic!("the screen changed")
+        };
+        assert_eq!(pointer, vbl / 5 % 8);
+        show.vbl(Some(buttons), &art.colours);
+    }
+    let grid = menu_view(&Walk::new().press(&[Fire, Fire]).menu, &Career::default());
+    let mut show = Show::new(grid);
+    for vbl in 0..20 {
+        let View::Characters { lit, .. } = show.view() else {
+            panic!("the screen changed")
+        };
+        assert_eq!(lit, vbl / 4 % 2 == 0, "{vbl}");
+        show.vbl(Some(grid), &art.colours);
+    }
+}

@@ -35,7 +35,9 @@ Steps:
                              the palette and state are reproducible
   capture_seq: [{...}]       one capture for each value of a register, all
                              armed together: tag, pc, reg, values or
-                             first/last, src
+                             first/last, src, also (more of the condition), timed (VBLs since the
+                   capture before; after: true for the first one too); key_after:
+                   an ST key pressed once all are armed
   until: CONDITION           run until the breakpoint hits
   when: CONDITION            arm debugger commands (do: [...]) for that hit
   state: TAG                 record game variables, no screen
@@ -272,7 +274,7 @@ class Session:
                 del state["opp_6c60"], state["p2"]
                 state["points"][1] = None
         elif "capture_seq" in s:
-            self.capture_seq(s["capture_seq"])
+            self.capture_seq(s["capture_seq"], s.get("key_after"))
         elif "until" in s:
             done = self.arm(s["until"], [])
             self.wait_file(done, 0x100, s["until"])
@@ -291,7 +293,7 @@ class Session:
         else:
             raise ValueError("unknown step %r" % s)
 
-    def capture_seq(self, seqs):
+    def capture_seq(self, seqs, key=None):
         """One capture per value of a register, all armed together, so that
         the program runs through the whole sequence without waiting for us."""
         items = []
@@ -299,16 +301,21 @@ class Session:
             values = c.get("values") or range(c.get("first", 0), c.get("last", -1) + 1)
             for n, v in enumerate(values):
                 cond = "pc = $%x && %s & $ffff = %d" % (c["pc"], c["reg"], v)
+                if "also" in c:
+                    cond += " && " + c["also"]
                 tag = c["tag"] % n
                 src = c.get("src", "game")
                 items.append((tag, cond, src, c, self.arm_capture(tag, cond)))
+        # A key pressed once everything is armed: what starts the sequence.
+        if key is not None:
+            self.key(key)
         before = last = None
         for tag, cond, src, seq, armed in items:
             rec, marker = self.finish_capture(tag, armed, cond, src)
             vbl = self.vbl_at(marker)
             # VBLs since the capture before in the same sequence: its timing.
             if seq.get("timed"):
-                rec["vbls"] = vbl - before if seq is last else None
+                rec["vbls"] = vbl - before if seq is last or (before and seq.get("after")) else None
             before, last = vbl, seq
 
 

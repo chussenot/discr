@@ -83,3 +83,5 @@ Endings by a knock-out or a fall, and the points of a lost match, are in
 | `screens_training` | three stages and the return to the mode row (no screens of their own) |
 | `screens_two_players` | both selections, versus with ADVANTAGE, winner, split pair, abandon; a series won by the second player, and abandoned level (0-0, 1-1) |
 | `screens_pause` | the frozen frame, keys that do not resume it, abandon |
+
+`screens_dissolve.ndjson` has its own provenance file.

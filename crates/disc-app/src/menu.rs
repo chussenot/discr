@@ -4,8 +4,7 @@
 //!
 //! Selection only: nothing here draws, and input comes as the two joystick
 //! bytes of [`Controllers`], whatever device feeds them, so
-//! `match-hud-and-screens` can replace the drawing ([`crate::menu_view`]) and
-//! keep this.
+//! the drawing ([`crate::front`]) is separate from it.
 //!
 //! A menu takes one bit of the byte each VBL and clears it (`bclr`,
 //! `$8e12`-`$8e32`, `$922c`-`$923c`), so a held direction or button is one
@@ -154,6 +153,7 @@ pub enum Ranked {
 }
 
 impl Ranked {
+    #[cfg_attr(not(test), allow(dead_code))]
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
@@ -255,9 +255,10 @@ impl Menu {
         self.seats[seat]
     }
 
+    /// Whether two players were chosen (`$6c96`).
     #[must_use]
-    pub const fn two_available(&self) -> bool {
-        self.two_available
+    pub const fn two(&self) -> bool {
+        self.two
     }
 
     /// The joystick that works this page: 0, or 1 where the second player
@@ -943,7 +944,7 @@ mod tests {
     fn the_ranked_list_is_the_recorded_one() {
         let list = ranking(0, 0);
         assert_eq!(list.last(), Some(&Ranked::Player(0)));
-        for (i, entry) in list.iter().take(usize::from(OPPONENTS)).enumerate() {
+        for (i, entry) in list.iter().enumerate().take(usize::from(OPPONENTS)) {
             let seen = record(OPPONENTS_SEEN, &format!("versus{i}"));
             let state = &seen["state"];
             assert_eq!(entry.name(), state["p2"], "entry {i}");

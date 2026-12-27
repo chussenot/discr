@@ -42,9 +42,9 @@ Implements: game-ui / "Main menu and options"; game-ui / "Player and opponent se
 Depends on: 3, 4; game-modes-and-progression; input-devices
 Validation: `mise run app-check`
 
-- [ ] 5.1 Decode the menu and selection graphics found in 3.1
-- [ ] 5.2 Implement menu and selection screens; frames equal references; a scripted input run reaches the same match setup as the original
-- [ ] 5.3 Pause and abandon; remove the text menu
+- [x] 5.1 Decode the menu and selection graphics found in 3.1
+- [x] 5.2 Implement menu and selection screens; frames equal references; a scripted input run reaches the same match setup as the original
+- [x] 5.3 Pause and abandon; remove the text menu
 
 ## 6. End of match screens
 

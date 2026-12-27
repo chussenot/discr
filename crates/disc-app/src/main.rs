@@ -41,10 +41,10 @@ mod dump;
 mod effects;
 mod flow;
 mod frame;
+mod front;
 mod gfx;
 mod hud;
 mod menu;
-mod menu_view;
 mod opening;
 mod players;
 mod project;
@@ -62,9 +62,10 @@ use audio::Sfx;
 use backdrop::Backdrop;
 use controls::Controllers;
 use flow::{BANNER_VBLS, Session, WIPE_VBLS};
-use frame::Fade;
+use frame::{Fade, LineColours};
+use front::show::Show as FrontShow;
 use gfx::{Art, SpriteAtlas};
-use menu::{Menu, Setup};
+use menu::{Menu, Page, Setup};
 use opening::{Movie, Show};
 use screen::Canvas;
 use status::{Name, StatusArt};
@@ -147,6 +148,11 @@ struct MatchState {
     status: StatusArt,
     /// The names the display shows for this match.
     names: [Name; 2],
+    /// What the match was set up from, kept to set it up again once the
+    /// versus screen is left.
+    config: MatchConfig,
+    /// The versus screen, while it is up.
+    versus: Option<FrontShow>,
 }
 
 impl MatchState {
@@ -156,6 +162,8 @@ impl MatchState {
         let cur = GameState::new_match(config, session.vbl);
         let names = match_names(&session, setup, &cur);
         MatchState {
+            config,
+            versus: None,
             seats: session.career.game.map_or(setup.seats, |g| g.seats),
             names,
             status: StatusArt::default(),
@@ -277,12 +285,35 @@ impl MatchState {
 
     /// Set up the next match of the game.
     fn open(&mut self, config: MatchConfig) {
+        self.config = config;
         self.cur = GameState::new_match(config, self.cur.frame);
         self.seats = self.session.career.game.map_or(self.seats, |g| g.seats);
         self.names = match_names(&self.session, self.setup, &self.cur);
         self.prev = self.cur.clone();
         self.phase = Phase::Playing;
         self.opened = true;
+    }
+
+    /// Show the versus screen, if this match has one, before it is played.
+    fn show_versus(&mut self) {
+        self.versus = front::versus_view(&self.session.career, self.cur.match_record.opponent)
+            .map(FrontShow::new);
+    }
+
+    /// One VBL of the versus screen, which `fire` on either joystick leaves.
+    /// The frame counter runs on, and the match is set up from where it has got
+    /// to, as the original seeds it after the screen (`$968a`).
+    fn versus_vbl(&mut self, fire: bool, colours: &LineColours) {
+        let Some(show) = &mut self.versus else { return };
+        self.session.vbl = self.session.vbl.wrapping_add(1);
+        let wanted = (!fire && !show.leaving())
+            .then(|| front::versus_view(&self.session.career, self.cur.match_record.opponent))
+            .flatten();
+        if show.vbl(wanted, colours) {
+            self.versus = None;
+            self.cur = GameState::new_match(self.config, self.session.vbl);
+            self.prev = self.cur.clone();
+        }
     }
 
     /// Escape. In a match this is the original's abandon key; between matches
@@ -370,7 +401,7 @@ fn draw_match(ms: &MatchState, canvas: &Canvas, backdrop: &Backdrop, opening: &F
     draw_text(ms.pads.help(keys), 12.0, screen_height() - 10.0, 14.0, GRAY);
     let banner = match ms.phase {
         Phase::Banner { step, .. } => Some(ms.result_text(&step)),
-        _ if record.paused => Some("PAUSED".to_string()),
+        // Nothing is drawn over a paused match (`$1208a`).
         _ => None,
     };
     if let Some(banner) = banner {
@@ -400,11 +431,17 @@ struct Menus {
     pads: Controllers,
     /// Escape was pressed since the last tick.
     escape: bool,
+    /// The screen on show, its fade and its animation.
+    show: FrontShow,
+    /// The game chosen, while its last screen fades out.
+    chosen: Option<Setup>,
 }
 
 impl Menus {
     fn new(menu: Menu, session: Session) -> Self {
         Menus {
+            show: FrontShow::new(front::menu_view(&menu, &session.career)),
+            chosen: None,
             menu,
             session,
             clock: Clock::default(),
@@ -420,6 +457,28 @@ impl Menus {
         let escape = mem::take(&mut self.escape);
         self.menu
             .vbl(&mut self.pads, escape, &mut self.session.career)
+    }
+
+    /// One VBL as it is shown: [`Menus::step_tick`] between the fades. No
+    /// control is read while a screen fades out, nor by the credits except
+    /// while a card is held. Returns the game to play once its screen is black.
+    fn shown_tick(&mut self, colours: &LineColours) -> Option<Setup> {
+        let deaf = self.chosen.is_some()
+            || self.show.leaving()
+            || (self.menu.page() == Page::Credits && !self.show.card_held());
+        if deaf {
+            self.session.vbl = self.session.vbl.wrapping_add(1);
+        } else {
+            self.chosen = self.step_tick();
+        }
+        let wanted = self
+            .chosen
+            .is_none()
+            .then(|| front::menu_view(&self.menu, &self.session.career));
+        if self.show.vbl(wanted, colours) {
+            return self.chosen;
+        }
+        None
     }
 }
 
@@ -450,6 +509,8 @@ struct Assets {
     backdrops: Vec<Backdrop>,
     /// The logo and title animations.
     movie: Movie,
+    /// The pictures of the screens outside a match.
+    front: front::Art,
 }
 
 /// Read and decode the image at `path`. The error names the path: there is no
@@ -463,11 +524,13 @@ fn load_assets(path: &std::path::Path) -> Result<Assets, String> {
         .map(|opponent| Backdrop::load(&image, &memory, opponent).map_err(fail))
         .collect::<Result<_, _>>()?;
     let movie = Movie::load(&image).map_err(fail)?;
+    let front = front::Art::load(&image).map_err(fail)?;
     Ok(Assets {
         image,
         art,
         backdrops,
         movie,
+        front,
     })
 }
 
@@ -479,7 +542,8 @@ fn exit_without_assets(err: &str) -> ! {
 fn main() {
     let assets = load_assets(&disk_image_path()).unwrap_or_else(|err| exit_without_assets(&err));
     if let Some(request) = dump::Request::from_args(std::env::args().skip(1)) {
-        let done = request.and_then(|r| r.write(&assets.art, &assets.backdrops, &assets.movie));
+        let done = request
+            .and_then(|r| r.write(&assets.art, &assets.backdrops, &assets.movie, &assets.front));
         if let Err(err) = done {
             eprintln!("disc-app: {err}");
             std::process::exit(2);
@@ -520,13 +584,14 @@ async fn run(assets: Assets) {
         clock: Clock::default(),
     };
     let start = |session, setup| {
-        Screen::Match(Box::new(
-            MatchState::new(session, setup)
-                .with_sfx(sfx.clone())
-                .with_gfx(gfx.clone())
-                .with_sprites(sprites.clone())
-                .with_status(status.clone()),
-        ))
+        let mut ms = MatchState::new(session, setup)
+            .with_sfx(sfx.clone())
+            .with_gfx(gfx.clone())
+            .with_sprites(sprites.clone())
+            .with_status(status.clone());
+        ms.show_versus();
+        ms.opened = false;
+        Screen::Match(Box::new(ms))
     };
 
     loop {
@@ -554,14 +619,33 @@ async fn run(assets: Assets) {
                 menus
                     .pads
                     .poll(|k| is_key_down(k.code()), |k| is_key_pressed(k.code()));
-                menus.escape |= is_key_pressed(KeyCode::Escape);
+                menus.escape |= is_key_pressed(KeyCode::Escape)
+                    // Any key leaves the credits (`$9568`).
+                    || (menus.menu.page() == Page::Credits && get_last_key_pressed().is_some());
                 for _ in 0..menus.clock.feed(f64::from(get_frame_time())) {
-                    if let Some(setup) = menus.step_tick() {
+                    if let Some(setup) = menus.shown_tick(&assets.front.colours) {
                         next_screen = Some(start(menus.session, setup));
                         break;
                     }
                 }
-                menu_view::draw(&menus.menu, &menus.session.career);
+                let picture = assets.front.draw(&menus.show.view());
+                canvas.show(&menus.show.faded(picture));
+            }
+            Screen::Match(ms) if ms.versus.is_some() => {
+                // Either fire, as the versus screen waits for it (`$93fa`).
+                let fire = Controllers::either_fire(|k| is_key_pressed(k.code()));
+                let mut fire = fire;
+                for _ in 0..ms.clock.feed(f64::from(get_frame_time())) {
+                    ms.versus_vbl(mem::take(&mut fire), &assets.front.colours);
+                }
+                if let Some(show) = &ms.versus {
+                    let picture = assets.front.draw(&show.view());
+                    canvas.show(&show.faded(picture));
+                } else {
+                    // The keys held now are not the match's first report.
+                    ms.pads.settle(|k| is_key_down(k.code()));
+                    opening = Fade::from_black();
+                }
             }
             Screen::Match(ms) => {
                 ms.pads
@@ -580,6 +664,10 @@ async fn run(assets: Assets) {
                 } else {
                     if mem::take(&mut ms.opened) {
                         opening = Fade::from_black();
+                        ms.show_versus();
+                        if ms.versus.is_some() {
+                            continue;
+                        }
                     }
                     let opponent = usize::from(ms.cur.match_record.opponent);
                     let backdrop = &assets.backdrops[opponent - 1];
@@ -699,6 +787,83 @@ mod tests {
 
     use controls::Key;
     use disc_core::DirBits;
+
+    /// Run the menus as they are shown until `done`, with no key down.
+    fn shown_until(menus: &mut Menus, done: impl Fn(&Menus) -> bool) -> Option<Setup> {
+        let colours = [0x0777; 16];
+        for _ in 0..1000 {
+            if done(menus) {
+                return None;
+            }
+            menus.pads.poll(|_| false, |_| false);
+            if let Some(setup) = menus.shown_tick(&colours) {
+                return Some(setup);
+            }
+        }
+        panic!("never got there: {:?}", menus.menu.page());
+    }
+
+    /// One press of `key` on the menus, once the screen can be read.
+    fn shown_press(menus: &mut Menus, key: Key) -> Option<Setup> {
+        shown_until(menus, |m| {
+            !m.show.leaving() && (m.menu.page() != Page::Credits || m.show.card_held())
+        });
+        menus.pads.poll(|k| k == key, |k| k == key);
+        menus.shown_tick(&[0x0777; 16])
+    }
+
+    /// The presses of `screens_opponents` for its second opponent, through the
+    /// screens as they fade: the versus screen, then a match of MACDO against
+    /// SHARK, seeded when the versus screen is left.
+    #[test]
+    fn a_scripted_run_reaches_the_original_s_match() {
+        let colours = [0x0777; 16];
+        let mut menus = Menus::new(Menu::credits(true), Session::default());
+        // The credits, ONE PLAYER, the first character, CHALLENGE, one face on.
+        let presses = [
+            Key::Space,
+            Key::Space,
+            Key::Space,
+            Key::Right,
+            Key::Space,
+            Key::Right,
+            Key::Space,
+        ];
+        let mut chosen = None;
+        for key in presses {
+            assert_eq!(chosen, None);
+            chosen = shown_press(&mut menus, key);
+        }
+        let setup = chosen
+            .or_else(|| shown_until(&mut menus, |_| false))
+            .expect("a game");
+        assert_eq!(setup.kind, GameType::Challenge);
+        assert_eq!(setup.opponent, 14);
+
+        let mut ms = MatchState::new(menus.session, setup);
+        ms.show_versus();
+        assert_eq!(ms.names, [*b"MACDO   ", *b"SHARK   "]);
+        for _ in 0..100 {
+            ms.versus_vbl(false, &colours);
+        }
+        assert!(ms.versus.is_some(), "the screen waits for fire");
+        ms.versus_vbl(true, &colours);
+        for _ in 0..40 {
+            ms.versus_vbl(false, &colours);
+        }
+        assert!(ms.versus.is_none());
+        assert!(ms.cur.frame > menus.session.vbl + 100);
+        assert_eq!(ms.cur.frame, ms.session.vbl);
+        assert_eq!(ms.cur.match_record.opponent, 14);
+    }
+
+    /// Training goes to its match with no versus screen (`$92b6`).
+    #[test]
+    fn training_has_no_versus_screen() {
+        let mut ms = game(GameType::Training);
+        ms.show_versus();
+        assert!(ms.versus.is_none());
+    }
 
     /// The keys down from now on.
     fn press(ms: &mut MatchState, keys: &[Key]) {

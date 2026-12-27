@@ -4,17 +4,21 @@
 //! frame counter starting at 0.
 //!
 //! `disc-app --dump-frame <path> logo|title <frame>` writes a frame of the
-//! opening instead, counted from 0.
+//! opening instead, counted from 0; `card <n> [step]` credit card `n` after
+//! `step` steps of its dissolve (default: the last); and `screen <name>` one of
+//! the menu screens: `players`, `character`, `second`, `rating`, `modes`,
+//! `opponent`, `versus`, `final` or `series`.
 
-use disc_core::career::GameType;
+use disc_core::career::{Career, GameType};
 
 use crate::MatchState;
 use crate::backdrop::Backdrop;
 use crate::compose;
 use crate::flow::Session;
 use crate::frame::{Frame, HEIGHT, WIDTH};
+use crate::front::{self, Face, View};
 use crate::gfx::{Art, SpriteAtlas};
-use crate::menu::Setup;
+use crate::menu::{Ranked, Setup};
 use crate::opening::{Movie, Part};
 
 const FLAG: &str = "--dump-frame";
@@ -33,6 +37,60 @@ enum What {
     Match(u32),
     /// A frame of the opening.
     Opening(Part, usize),
+    /// A screen outside a match.
+    Front(View),
+}
+
+/// The screens `screen <name>` dumps, as a new player sees them.
+fn screen(name: &str) -> Option<View> {
+    let career = Career::default();
+    let (points, character) = (0, 0);
+    let face = |who| Face { who, points: 0 };
+    let versus = |kind, round, advantage| View::Versus {
+        players: [face(Ranked::Player(0)), face(Ranked::Opponent(15))],
+        kind,
+        round,
+        advantage,
+    };
+    let characters = |seat, two| View::Characters {
+        seat,
+        two,
+        selected: seat as u8,
+        lit: true,
+        points: career.ratings,
+    };
+    Some(match name {
+        "players" => View::PlayerCount {
+            cursor: 0,
+            pointer: 0,
+        },
+        "character" => characters(0, false),
+        "second" => characters(1, true),
+        "rating" => View::KeepRating {
+            face: Face {
+                who: Ranked::Player(0),
+                points: 512,
+            },
+            cursor: 0,
+            pointer: 0,
+        },
+        "modes" => View::GameTypes {
+            character,
+            points,
+            cursor: 1,
+            pointer: 0,
+        },
+        "opponent" => View::Opponents {
+            character,
+            points,
+            selected: 0,
+            lit: true,
+        },
+        "versus" => versus(GameType::Challenge, 1, None),
+        "final" => versus(GameType::Tournament, 4, None),
+        "series" => versus(GameType::TwoPlayers, 1, Some(1)),
+        _ => return None,
+    })
 }
 
 /// The match a dumped frame shows: the first character against EAGLE.
@@ -46,7 +104,12 @@ impl Request {
     /// `None` if `args` does not ask for a dump.
     pub fn from_args(mut args: impl Iterator<Item = String>) -> Option<Result<Self, String>> {
         args.find(|a| a == FLAG)?;
-        let usage = || format!("usage: {FLAG} <file.ppm> [ticks | logo <frame> | title <frame>]");
+        let usage = || {
+            format!(
+                "usage: {FLAG} <file.ppm> \
+                 [ticks | logo <frame> | title <frame> | card <n> [step] | screen <name>]"
+            )
+        };
         Some((|| {
             let path = args.next().ok_or_else(usage)?;
             let what = match args.next().as_deref() {
@@ -60,19 +123,43 @@ impl Request {
                     let n = args.next().and_then(|n| n.parse().ok());
                     What::Opening(part, n.ok_or_else(usage)?)
                 }
+                Some("card") => {
+                    let card: usize = args.next().and_then(|n| n.parse().ok()).ok_or_else(usage)?;
+                    let step = match args.next() {
+                        Some(n) => n.parse().map_err(|_| usage())?,
+                        None => front::DISSOLVE_STEPS - 1,
+                    };
+                    if card >= front::CARDS || step >= front::DISSOLVE_STEPS {
+                        return Err(usage());
+                    }
+                    What::Front(View::Credits {
+                        card,
+                        step: Some(step),
+                    })
+                }
+                Some("screen") => {
+                    What::Front(args.next().as_deref().and_then(screen).ok_or_else(usage)?)
+                }
                 Some(ticks) => What::Match(ticks.parse().map_err(|_| usage())?),
             };
             Ok(Self { path, what })
         })())
     }
 
-    pub fn write(&self, art: &Art, backdrops: &[Backdrop], movie: &Movie) -> Result<(), String> {
+    pub fn write(
+        &self,
+        art: &Art,
+        backdrops: &[Backdrop],
+        movie: &Movie,
+        front: &front::Art,
+    ) -> Result<(), String> {
         let frame = match self.what {
             What::Match(ticks) => match_after(ticks, art, backdrops),
             What::Opening(part, n) => movie
                 .frame(part, n)
                 .ok_or_else(|| format!("the opening has no frame {n} there"))?
                 .clone(),
+            What::Front(view) => front.draw(&view),
         };
         std::fs::write(&self.path, ppm(&frame)).map_err(|e| format!("{}: {e}", self.path))
     }
