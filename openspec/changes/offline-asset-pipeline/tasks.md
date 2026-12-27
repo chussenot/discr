@@ -35,7 +35,7 @@ Depends on: 1
 Validation: `mise run app-check`
 
 - [x] 4.1 `audio.rs` loads samples through `disc-assets` as signed 8-bit PCM; test that each loaded length and hash match the reference
-- [ ] 4.2 Listen to each cue once and record the result in the change notes (rate and triggers stay with `original-audio`)
+- [x] 4.2 Listen to each cue once and record the result in the change notes (rate and triggers stay with `original-audio`)
   Not done: needs a person to listen (see design.md, "Findings (group 4)")
 
 ## 5. Tools and documentation

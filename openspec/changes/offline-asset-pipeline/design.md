@@ -138,3 +138,13 @@ Compared with `seeds/match_challenge.seed` (`crates/disc-assets/tests/resident.r
   decoded by this change so far.
 - The image is read and decoded before the window opens, so a bad image ends the process without
   one (`crates/disc-app/tests/missing_image.rs`).
+
+## Findings (task 4.2, the owner at play)
+
+2026-12-27: the project owner ran `disc-app` on their own machine with the
+disk-image art and sound, won one match and lost one, and reported: picture
+correct, sounds correct, keys fine, pace very good, and that the title is
+silent where the original has music (`original-audio` task 5.2, now decided:
+the original music is wanted). This is the first run on a machine with a
+display and audio. It is a confirmation at play, not a cue-by-cue comparison
+with the original; rate and triggers stay with `original-audio`.
