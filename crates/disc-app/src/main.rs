@@ -39,6 +39,9 @@
 #![forbid(unsafe_code)]
 
 mod audio;
+// Only tests draw into it until faithful-arena-rendering group 2 does.
+#[allow(dead_code)]
+mod frame;
 mod gfx;
 mod hud;
 mod round;

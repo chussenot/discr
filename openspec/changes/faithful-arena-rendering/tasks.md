@@ -4,9 +4,9 @@ Implements: rendering / "Frame fidelity"
 Depends on: offline-asset-pipeline#2
 Validation: `cargo test -p disc-app`; the capture script run twice gives identical hashes
 
-- [ ] 1.1 Capture frame and state at `$9700` from the seed for a few states; write provenance
-- [ ] 1.2 Check one capture and the rebuilt palette bands against a Hatari screenshot; add an oracle palette log if they differ
-- [ ] 1.3 Add the headless index-frame type, the comparison (count and bounding box), and state + hash fixtures
+- [x] 1.1 Capture frame and state at `$9700` from the seed for a few states; write provenance
+- [x] 1.2 Check one capture and the rebuilt palette bands against a Hatari screenshot; add an oracle palette log if they differ
+- [x] 1.3 Add the headless index-frame type, the comparison (count and bounding box), and state + hash fixtures
 
 ## 2. Native canvas, backdrop and palette
 

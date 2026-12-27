@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Capture the original's own frames as the reference for disc-app's renderer.
+
+Runs disc-oracle from a seed and probes two points of the main loop:
+
+  $969e  before the frame's first draw call (state as drawing starts)
+  $9700  before the buffer swap: the buffer at ($6aac) holds a finished frame
+
+For each frame of FRAMES it decodes that buffer to 320x200 colour indices,
+rebuilds the sixteen colours of every line from RAM (the oracle discards
+palette writes; see palette_lines), and writes one record: state plus the
+SHA-256 of the indices and of the palette. No pixel is written to the
+committed fixture. The pictures go to --dump (under tmp/, gitignored), which
+disc-app's tests read to count differing pixels.
+
+    python3 scripts/capture_frames.py            # regenerate the fixture
+    python3 scripts/capture_frames.py --check    # compare, write nothing
+"""
+import argparse, hashlib, json, os, subprocess, sys, tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+DRAW_PC, PRESENT_PC = 0x969E, 0x9700
+STATE = (0x6A00, 0x7800)
+PALETTE = (0x156FC, 0x1571C)
+SCREENS = (0x70600, 0x80000)
+SCREEN_BYTES = 32000
+# Timer B count $28 at $81a6, then $55 at $8350.
+SPLIT_1, SPLIT_2 = 40, 40 + 85
+TOP_COLOUR = 0x0752  # $81c0..$81d4
+
+# Input programmes in the oracle's script format (oracle/README.md).
+SCRIPTS = {
+    "idle": [],
+    "play": ["j 20 04 00", "j 45 00 00", "j 60 80 00", "j 64 00 00",
+             "j 90 08 00", "j 130 00 00", "j 150 81 00", "j 156 00 00"],
+}
+# (name, programme, oracle frame): the first $9700 hit at or after that frame.
+FRAMES = [
+    ("idle_001", "idle", 1),
+    ("idle_160", "idle", 160),
+    ("idle_300", "idle", 300),
+    ("idle_400", "idle", 400),
+    ("idle_700", "idle", 700),
+    ("play_070", "play", 70),
+    ("play_230", "play", 230),
+]
+
+
+def word(mem, at):
+    return int.from_bytes(mem[at:at + 2], "big")
+
+
+def decode(screen):
+    """32000 bytes of ST low resolution -> 64000 colour indices."""
+    out = bytearray()
+    for group in range(0, SCREEN_BYTES, 8):
+        planes = [word(screen, group + 2 * p) for p in range(4)]
+        for bit in range(15, -1, -1):
+            out.append(sum(((planes[p] >> bit) & 1) << p for p in range(4)))
+    return bytes(out)
+
+
+def palette_lines(table, court_15):
+    """The 16 colours of each of the 200 lines of a match frame.
+
+    table    the 16 words at $156FC (the fade target at $6c4e, and what
+             Timer B $8320 copies from $15704); its colour 15 is $1571a
+    court_15 the word at $6c54, colour 15 of the middle band
+    """
+    top = list(table)
+    for i in (4, 5, 6, 7, 12, 13, 14, 15):
+        top[i] = TOP_COLOUR
+    middle = list(table)
+    middle[15] = court_15
+    return ([top] * SPLIT_1 + [middle] * (SPLIT_2 - SPLIT_1)
+            + [list(table)] * (200 - SPLIT_2))
+
+
+def palette_bytes(lines):
+    return b"".join((c & 0x777).to_bytes(2, "big") for line in lines for c in line)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def probes(oracle, seed, name, last_frame, tmp):
+    """Yield (pc, frame, lo, bytes) from one oracle run."""
+    script = os.path.join(tmp, name + ".txt")
+    with open(script, "w") as f:
+        f.write("".join(line + "\n" for line in SCRIPTS[name]))
+    out = os.path.join(tmp, name + ".probe")
+    cmd = [oracle, "--seed", seed, "--script", script,
+           "--frames", str(last_frame + 4), "--trace", os.devnull,
+           "--probe-out", out]
+    for pc, (lo, hi) in ((DRAW_PC, STATE), (PRESENT_PC, STATE),
+                         (PRESENT_PC, PALETTE), (PRESENT_PC, SCREENS)):
+        cmd += ["--probe", hex(pc), hex(lo), hex(hi)]
+    run = subprocess.run(cmd, stderr=subprocess.PIPE, text=True)
+    if run.returncode:
+        sys.exit("capture_frames: oracle failed:\n" + run.stderr)
+    with open(out) as f:
+        for line in f:
+            r = json.loads(line)
+            yield r["pc"], r["frame"], r["lo"], bytes.fromhex(r["mem"])
+    os.unlink(out)
+
+
+def capture(oracle, seed, tmp):
+    """Return [(record, screen bytes)] for FRAMES, plus the seed's own frame."""
+    with open(seed, "rb") as f:
+        ram = f.read()
+    seed_sha = sha(ram)
+    done = {}
+    for programme in SCRIPTS:
+        wanted = [(n, at) for n, p, at in FRAMES if p == programme]
+        draw, present, hit = None, {}, None
+        for pc, frame, lo, mem in probes(oracle, seed, programme,
+                                         max(at for _, at in wanted), tmp):
+            if pc == DRAW_PC:
+                draw = mem
+                continue
+            present[lo] = mem
+            if lo != SCREENS[0]:
+                continue
+            names = [n for n, at in wanted if n not in done and frame >= at]
+            for n in names:
+                done[n] = record(n, programme, frame, seed_sha, draw,
+                                 present[STATE[0]], present[PALETTE[0]], mem)
+        missing = [n for n, _ in wanted if n not in done]
+        if missing:
+            sys.exit("capture_frames: no frame reached for %s" % missing)
+
+    # The seed itself: the displayed buffer, ($6ab0), holds a finished frame,
+    # so a reader of the seed needs no oracle to get this one.
+    rec, screen = record("seed", None, 0, seed_sha, None,
+                         ram[STATE[0]:STATE[1]], ram[PALETTE[0]:PALETTE[1]],
+                         ram[SCREENS[0]:SCREENS[1]], pointer=0x6AB0)
+    return [(rec, screen)] + [done[n] for n, _, _ in FRAMES]
+
+
+def record(name, programme, frame, seed_sha, draw, state, table, screens,
+           pointer=0x6AAC):
+    at = lambda a: a - STATE[0]
+    flags = state[at(0x6C4A):at(0x6C4D) + 1]
+    fade_to = int.from_bytes(state[at(0x6C4E):at(0x6C52)], "big")
+    if not flags[0] or flags[2] or flags[3] or fade_to != PALETTE[0]:
+        sys.exit("capture_frames: %s is not a settled match frame "
+                 "($6c4a..d=%s, $6c4e=$%x): its palette cannot be rebuilt"
+                 % (name, flags.hex(), fade_to))
+    buffer = int.from_bytes(state[at(pointer):at(pointer) + 4], "big")
+    if buffer not in (0x70600, 0x78300):
+        sys.exit("capture_frames: %s: screen pointer $%x" % (name, buffer))
+    screen = screens[buffer - SCREENS[0]:buffer - SCREENS[0] + SCREEN_BYTES]
+    colours = [word(table, 2 * i) for i in range(16)]
+    court_15 = word(state, at(0x6C54))
+    rec = {
+        "name": name,
+        "seed_sha256": seed_sha,
+        "script": SCRIPTS.get(programme, []),
+        "frame": frame,
+        "vbl_6ab4": word(state, at(0x6AB4)),
+        "buffer": buffer,
+        "palette_156fc": "".join("%04x" % c for c in colours),
+        "colour15_6c54": court_15,
+        "index_sha256": sha(decode(screen)),
+        "palette_sha256": sha(palette_bytes(palette_lines(colours, court_15))),
+        "state_lo": STATE[0],
+        "state": state.hex(),
+    }
+    if draw is not None:
+        rec["state_draw"] = draw.hex()
+    return rec, screen
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--seed", default=os.environ.get(
+        "DISCR_SEED", os.path.join(ROOT, "seeds", "match_challenge.seed")))
+    ap.add_argument("--oracle", default=os.path.join(ROOT, "oracle", "disc-oracle"))
+    ap.add_argument("--out", default=os.path.join(ROOT, "tests", "fixtures",
+                                                  "frames.ndjson"))
+    ap.add_argument("--dump", default=os.path.join(ROOT, "tmp", "frames"),
+                    help="where the screen buffers go (never commit these)")
+    ap.add_argument("--check", action="store_true",
+                    help="compare with --out instead of writing it")
+    a = ap.parse_args()
+    for path in (a.seed, a.oracle):
+        if not os.path.exists(path):
+            sys.exit("capture_frames: missing %s" % path)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        frames = capture(os.path.abspath(a.oracle), os.path.abspath(a.seed), tmp)
+    os.makedirs(a.dump, exist_ok=True)
+    for rec, screen in frames:
+        with open(os.path.join(a.dump, rec["name"] + ".scr"), "wb") as f:
+            f.write(screen)
+    text = "".join(json.dumps(rec, separators=(",", ":")) + "\n"
+                   for rec, _ in frames)
+    if a.check:
+        with open(a.out) as f:
+            if f.read() != text:
+                sys.exit("capture_frames: %s differs from a fresh capture" % a.out)
+        print("capture_frames: %d frames identical to %s" % (len(frames), a.out))
+        return
+    with open(a.out, "w") as f:
+        f.write(text)
+    for rec, _ in frames:
+        print("%-9s frame %3d vbl %5d index %s palette %s"
+              % (rec["name"], rec["frame"], rec["vbl_6ab4"],
+                 rec["index_sha256"][:16], rec["palette_sha256"][:16]))
+
+
+if __name__ == "__main__":
+    main()

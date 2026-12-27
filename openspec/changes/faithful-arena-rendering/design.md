@@ -69,3 +69,26 @@ never come from `disc-core` or the renderer.
 - Is the opponent's art per character, or one sprite set for all opponents?
 - Owner: is a CRT or aspect-ratio (4:3 pixel) option wanted? Default proposed: square
   pixels, integer scale, nothing else.
+
+## Findings (task group 1)
+
+Method and numbers: `tests/fixtures/frames.provenance.md`.
+
+- The oracle's screen buffers equal Hatari's (0 bytes differ through +64 VBLs
+  from a common seed), and the palette can be rebuilt from RAM (0 of 64000
+  pixels differ from a screenshot). No palette log is needed in the oracle.
+- Bands are lines 0-39, 40-124 and 125-199. In the court band the table at
+  `$156FC` also supplies colours 4-7 and 12-14; only colour 15 differs from the
+  lower band (`$6c54`).
+- On the ST, colour 15 of line 40 changes 17 to 31 pixels into the line
+  (Timer B latency). The recreation gives a whole line one palette, so "the
+  same sixteen colours on each line" holds except for those pixels of line 40.
+- A frame is drawn partly from the state before the simulation
+  (`$969e`-`$96b6`) and partly after it (`$96d8`-`$96e8`); the fixture holds
+  the state at both `$969e` and `$9700`. Which routine draws what is still the
+  hypothesis of "Context".
+- Over longer runs the oracle and Hatari part (`$6ab6`/`$6ab8` differ first),
+  so the fixture frames cannot be replayed in Hatari frame for frame.
+- Not determined: whether a frame carries residue of the two-buffer drawing
+  (see "Risks"). Every reference holds the HUD too, which
+  `match-hud-and-screens` owns.

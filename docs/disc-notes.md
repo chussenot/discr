@@ -3839,3 +3839,13 @@ iteration, before `$96b6` advances the near pool `$779e`. Measured in
 retracts `disc-core`'s earlier behaviour, where a far destroy cleared the near
 bank's walk copy.
 
+
+
+## The finished frame and its palette bands (faithful-arena-rendering group 1)
+
+At `$9700` the buffer at `($6aac)` holds a complete 320x200 frame; `$9702`
+swaps it into `($6ab0)` and writes the screen base. A match frame has three
+palette bands: lines 0-39 (colours 4-7 and 12-15 are `$0752`, set by `$8198`),
+40-124 (the table at `$156FC`, colour 15 from `$6c54`, set by `$8320`) and
+125-199 (colour 15 from `$1571a`, set by `$8362`). Checked against Hatari: see
+`tests/fixtures/frames.provenance.md`.
