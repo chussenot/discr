@@ -39,6 +39,8 @@ mod frame;
 mod gfx;
 mod hud;
 mod marks;
+mod players;
+mod project;
 mod screen;
 mod tiles;
 

@@ -113,7 +113,10 @@ pub fn records_of(fixture: &'static str) -> Vec<Record> {
         .lines()
         .map(|line| {
             let mut record = Record { line, name: "" };
-            record.name = record.field("name");
+            // A fixture of several kinds names only its frames.
+            if line.contains("\"name\":") {
+                record.name = record.field("name");
+            }
             record
         })
         .collect()

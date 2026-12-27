@@ -194,6 +194,36 @@ impl TileArt {
             dissolve(frame, &backdrop, &art.near[cell], step);
         }
     }
+
+    /// The floor mask at `$6ae80`, one flag per pixel: where a floor tile's
+    /// picture lies and has not dissolved yet. The shadows are drawn on it.
+    /// (`$121d0` sets the wall tiles in it too; no shadow reaches them.)
+    #[must_use]
+    pub fn floor_mask(&self, state: &GameState) -> Vec<bool> {
+        let mut mask = vec![false; WIDTH * HEIGHT];
+        let Some(art) = &self.art else { return mask };
+        for (tiles, bank, collapse) in [
+            (&art.far, &state.tiles_far, &state.collapse_far),
+            (&art.near, &state.tiles, &state.collapse),
+        ] {
+            for (i, tile) in tiles.iter().enumerate() {
+                if bank[i + 1 + WALK_COPY_OFFSET].tile_type != TILE_TYPE_DESTROYED {
+                    for (x, y, c) in tile.picture.at(tile.origin) {
+                        mask[y * WIDTH + x] |= c != 0;
+                    }
+                }
+            }
+            for (cell, step) in steps(collapse) {
+                let tile = &tiles[cell];
+                if let Some(gone) = tile.masks.get(step) {
+                    for (x, y, bit) in gone.at(tile.origin) {
+                        mask[y * WIDTH + x] &= bit == 0;
+                    }
+                }
+            }
+        }
+        mask
+    }
 }
 
 impl Art {
@@ -410,7 +440,7 @@ impl Memory<'_> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::io::Write;
 
     use disc_assets::DiskImage;
@@ -520,7 +550,7 @@ mod tests {
         }
     }
 
-    fn state_of(record: &Record, memory: &[u8]) -> GameState {
+    pub(crate) fn state_of(record: &Record, memory: &[u8]) -> GameState {
         let ram = Ram {
             lo: record.number("state_lo") as usize,
             bytes: unhex(record.field("state")),

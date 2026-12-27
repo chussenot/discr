@@ -9,7 +9,7 @@
 #[cfg(test)]
 pub mod fixtures;
 
-use crate::gfx::st_color_to_rgb;
+use crate::gfx::{SPRITE_OR, SPRITE_TRANSPARENT, st_color_to_rgb};
 
 pub const WIDTH: usize = 320;
 pub const HEIGHT: usize = 200;
@@ -160,15 +160,26 @@ impl Frame {
     }
 
     /// Draws a `width` wide picture of colour indices with its top left
-    /// corner at (`x`, `y`), clipped to the screen. Indices above 15 are
-    /// transparent.
+    /// corner at (`x`, `y`), clipped to the screen. An index with
+    /// [`SPRITE_OR`] ORs its low bits into the pixel there, as the original's
+    /// blitter does where a mask bit and a data bit are both set;
+    /// [`SPRITE_TRANSPARENT`] leaves the pixel.
     pub fn blit(&mut self, x: i32, y: i32, width: u16, indices: &[u8]) {
-        for (row, line) in indices.chunks(usize::from(width.max(1))).enumerate() {
-            for (column, &index) in line.iter().enumerate() {
-                if index < 16 {
-                    self.fill(x + column as i32, y + row as i32, 1, 1, index);
-                }
+        let width = usize::from(width.max(1));
+        for (i, &index) in indices.iter().enumerate() {
+            let (column, row) = (x + (i % width) as i32, y + (i / width) as i32);
+            if index == SPRITE_TRANSPARENT
+                || !(0..WIDTH as i32).contains(&column)
+                || !(0..HEIGHT as i32).contains(&row)
+            {
+                continue;
             }
+            let pixel = &mut self.pixels[row as usize * WIDTH + column as usize];
+            *pixel = if index & SPRITE_OR != 0 {
+                *pixel | (index & 0x0F)
+            } else {
+                index
+            };
         }
     }
 

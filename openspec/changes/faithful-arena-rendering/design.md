@@ -68,7 +68,6 @@ never come from `disc-core` or the renderer.
   the bit-plane pass (`offline-asset-pipeline` design, findings of group 1).
 - Formats of DISC, DISC01, IMPACT01, BONUS01, GENERIC; consumers `$a4a0`/`$14d38`,
   `$a1d4`/`$14f38`/`$14980`, `$ab42`/`$12b2a`, `$9c36`/`$1490c`.
-- Meaning of frame-block byte `+$14` (a third blit path at `$13094`, possibly mirroring).
 - Is the opponent's art per character, or one sprite set for all opponents?
 - Owner: is a CRT or aspect-ratio (4:3 pixel) option wanted? Default proposed: square
   pixels, integer scale, nothing else.
@@ -146,3 +145,33 @@ resident image's tables.
 - `disc-app`'s rounds still fill both banks with (1, 4)
   (`round::FRESH_FLOOR`), not the opponent's table at `$6296` (`$9e92`), so a
   live match shows squares only.
+
+## Findings (task group 3)
+
+Method: `tests/fixtures/players.provenance.md`; the code is
+`disc-app/src/{project,players,gfx}.rs`.
+
+- Projection (`$a668`-`$a6ae`, repeated in each draw hook): `$7abe` and
+  `$7b5e` are empty on the disk and filled at start with 80 and 40 times the
+  depth (`$11592`). Screen y is signed by the leftover high byte for heights
+  below 60. A player's height is always 99 (`$11482`, `$ccbe`).
+- Frame block `+$14` is the width, not mirroring, and the two hooks read it
+  differently (player 1: 0 = 32px, positive = 48px, negative = 16px; player
+  2: 0 = 16px, else 32px). Retracted: width tied to the plane byte `+$15`.
+- A data bit under the mask is ORed into the background; two frames of player
+  2 have such bits (`$5984e`, `$595ba`; the first runs past `ENEMY01.DAT` into
+  `CONVERTX.DAT`). **ST bug**, kept.
+- Each hook draws a shadow first (`$13f34`, `$14868`): colour bits 0 and 1
+  ORed in where the floor mask `$6ae80` is set. No requirement named it.
+- Player 1's picture stays in `$6ce4` while a new sequence has copied none;
+  disc-core keeps no such register, so `SpriteAtlas` remembers the last cell
+  drawn (against decision 4, presentation only).
+- **Not drawn:** the silhouette of a player struck while walking (`$130da`,
+  `$141f6`, four iterations in `$6cd2`/`$6d52`) and the sinking and
+  dissolving of a faller (`$1334a`, `$138e4`, `$14324`, `$1455c`). disc-core
+  has neither counter. A faller is drawn standing, without a shadow.
+- The bonus icon's routine `$1490c` (`$9c36`) overlaps the far player's area
+  in reference frames `idle_300`; those pixels are left out, from its mask, as
+  are the discs' (32, 163 pixels in `idle_160`, `idle_400`).
+- The rest of the player areas equal the original's in all eight reference
+  frames and in 84 frames without discs and hit effects, all oracle-only.

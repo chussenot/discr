@@ -24,9 +24,9 @@ Implements: rendering / "Original projection"; rendering / "Player animation"
 Depends on: 2; live-opponent-animation
 Validation: `mise run app-check`
 
-- [ ] 3.1 Record screen coordinates and player blits (`$a6b2`, `$12d30`) as a fixture with provenance
-- [ ] 3.2 Port the projection from the tables; equals the fixture on every record
-- [ ] 3.3 Draw both players with transparency, anchoring and facing; player areas equal reference frames
+- [x] 3.1 Record screen coordinates and player blits (`$a6b2`, `$12d30`) as a fixture with provenance
+- [x] 3.2 Port the projection from the tables; equals the fixture on every record
+- [x] 3.3 Draw both players with transparency, anchoring and facing; player areas equal reference frames
 
 ## 4. Floor and back wall tiles
 

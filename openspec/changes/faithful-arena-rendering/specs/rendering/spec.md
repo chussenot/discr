@@ -53,16 +53,16 @@ Evidence: measured - VBL $8198, Timer B $8320/$8362 (Hatari screenshot); fade $8
 ### Requirement: Original projection
 Players, discs and effects SHALL appear at the screen position and size the original derives from their three world coordinates.
 
-Evidence: code-read - $a6b2, $12d30, tables $7abe, $59952, $5B252
+Evidence: measured - $a6b2, $12d9a, $140d8, tables $59952, $5B252; tests/fixtures/players.ndjson (discs and both players)
 
 #### Scenario: A disc crossing the court
 - **WHEN** a recorded flight is rendered frame by frame
 - **THEN** the disc's screen position equals the original's stored screen position on every frame
 
 ### Requirement: Player animation
-Each player SHALL be drawn with the frame named by their current animation cell, with the original's transparency, anchoring and facing.
+Each player SHALL be drawn with the frame last copied from their animation cell, with the original's transparency, anchoring and facing, over the original's shadow on the floor.
 
-Evidence: measured - reports/part14-psprites.md (decode); placement code-read at $12d30
+Evidence: measured - $12d30, $14072, $13f34, $14868; tests/fixtures/players.ndjson. The pictures of a struck and of a falling player are code-read and not drawn
 
 #### Scenario: Opponent moves
 - **WHEN** the opponent walks or throws

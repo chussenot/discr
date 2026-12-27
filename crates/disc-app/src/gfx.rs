@@ -46,29 +46,33 @@
 //! ```
 //! Per 16px word-group: `planes` data words then one mask word (mask LAST,
 //! not first), MSB-first, `and.w mask,(dest)` then `or.w data,(dest)+` per
-//! plane -- opaque wherever the mask bit is 0, background preserved where
-//! it's 1. [`decode_sprite_frame`] implements exactly this, generic over
-//! the two widths/plane-counts the disassembly shows (the code also carries
-//! a `ror.l`/`lsr.l` sub-pixel horizontal-shift path and three row-stride
-//! variants selected by frame block +$14 -- both are the blitter's own
-//! runtime screen-positioning machinery, irrelevant to decoding a frame's
-//! pixels in isolation, so this decoder fixes the shift at 0 and ignores
-//! that byte).
+//! plane. So a pixel is opaque where the mask bit is 0, keeps the background
+//! where it is 1 and no data bit is set, and where both are set the data is
+//! ORed into the background ([`SPRITE_OR`]; two of player 2's frames do).
 //!
-//! **Proven, not guessed**: decoding player 1's idle/struck-down/dead/walk
-//! frames and player 2's idle/struck-down frames (`disc_core::player`'s own
-//! `ANIMS` table addresses) all produce a crisp, immediately recognisable
-//! humanoid sprite in the right pose -- the idle frame is pixel-for-pixel
-//! the same art as a live Hatari screenshot of the same standing pose
-//! (`reports/part14-psprites.md` has the side-by-side and the disassembly
-//! transcript in full; a template-match score against that screenshot's own
-//! palette-index ground truth, aligned by search, moved from the prior
-//! pass's ~27% (chance level) to a 100% exact index match on all 453 of the
-//! idle frame's own opaque pixels). Player 2's frame-block pointers land inside
-//! ENEMY01's own resident span (confirmed: `$4ac2c` for player 2's idle
-//! cell 0 sits in `[$4A2F4, $59952)`) -- so in this 1-vs-1 game, "player 2"
-//! and "the enemy" are the same on-screen character, drawn from ENEMY01's
-//! data through the `cb5==0` (16px, 4-plane) path.
+//! Frame block +$15 gives the planes (nonzero: 3, else 4) and +$14 the
+//! width, and the two players' hooks read +$14 differently:
+//!
+//! | +$14 | player 1 (`$12d30`) | player 2 (`$14072`) |
+//! |---|---|---|
+//! | 0 | 32px (`$12dec`, `$12f86`) | 16px (`$14120`) |
+//! | positive | 48px (`$12e70`, `$12ff6`) | 32px (`$14172`) |
+//! | negative | 16px (`$12f2a`, `$13094`) | 32px (`$14172`) |
+//!
+//! Player 2's hook tests only zero or not, and reads no plane byte: 4 planes,
+//! which is what its blocks say.
+//!
+//! **Retracted:** an earlier pass tied the width to the plane byte (32px for 3
+//! planes, 16px for 4) and called +$14 a positioning detail. That halved
+//! player 1's 4-plane frames of two and three groups and player 2's frames
+//! with +$14 set. `reports/part14-psprites.md`'s decode of player 1's idle
+//! frame (3 planes, +$14 = 0) stands.
+//!
+//! Player 2's frame-block pointers land inside ENEMY01's resident span
+//! (`$4ac2c` for its idle cell 0, in `[$4A2F4, $59952)`), so in this 1-vs-1
+//! game "player 2" and "the enemy" are the same character. One frame
+//! (`$5984e`) runs past the file into `CONVERTX.DAT`, and the original draws
+//! those bytes. **ST bug**, kept.
 //!
 //! # Where the bytes come from
 //!
@@ -83,13 +87,17 @@
 //! difference known in the data segment is the opponent's hit boxes (see
 //! `disc_assets::resident`); no pixel field is affected.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 
 use disc_assets::{DiskImage, asset_address};
 use disc_core::Player;
+use disc_core::player::NO_CELL;
 
+use crate::players::Shadows;
+use crate::project::Projection;
 use crate::tiles::TileArt;
 
 /// Decode one Atari ST 9-bit `0RGB` palette register (3 bits/channel) to
@@ -157,6 +165,19 @@ pub fn decode_planar(
 /// can't collide with a real decoded pixel.
 pub const SPRITE_TRANSPARENT: u8 = 0xff;
 
+/// Flag of a pixel whose low four bits are ORed into the background: its mask
+/// bit and a data bit are both set.
+pub const SPRITE_OR: u8 = 0x10;
+
+/// Which player's draw hook reads a frame block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hook {
+    /// Player 1's, `$12d30`, on the near floor.
+    Near,
+    /// Player 2's, `$14072`, on the far one.
+    Far,
+}
+
 /// Decode one player/enemy animation frame straight out of `ram`, per the
 /// blitter format the module doc's "PLAYER01/ENEMY01" section disassembles.
 ///
@@ -167,11 +188,15 @@ pub const SPRITE_TRANSPARENT: u8 = 0xff;
 /// (the resident image) -- both the frame block's own fields and the
 /// pixel data its first field points to are plain ST addresses into it.
 ///
-/// Returns `(width, height, indices)`, row-major, one palette index per
-/// pixel (`SPRITE_TRANSPARENT` where the mask hid it). `None` if `ram` is
-/// too short to hold the frame block or the pixel span its own height
-/// claims -- never panics on truncated or bogus memory.
-pub fn decode_sprite_frame(ram: &[u8], frame_block_addr: u32) -> Option<(usize, usize, Vec<u8>)> {
+/// Returns `(width, height, indices)`, row-major, one byte per pixel: a
+/// palette index, [`SPRITE_TRANSPARENT`], or [`SPRITE_OR`] with the bits to
+/// OR in. `None` if `ram` is too short to hold the frame block or the pixel
+/// span its own height claims -- never panics on truncated or bogus memory.
+pub fn decode_sprite_frame(
+    ram: &[u8],
+    frame_block_addr: u32,
+    hook: Hook,
+) -> Option<(usize, usize, Vec<u8>)> {
     let fb = usize::try_from(frame_block_addr).ok()?;
     let hdr = ram.get(fb..fb + 22)?;
     let ptr = u32::from_be_bytes(hdr[0..4].try_into().ok()?);
@@ -180,10 +205,18 @@ pub fn decode_sprite_frame(ram: &[u8], frame_block_addr: u32) -> Option<(usize, 
         return None;
     }
     let height = height as usize;
-    // Frame block +$15 (`$6cb5` in the blitter): nonzero selects the
-    // 32px/3-plane path ($12f7c), zero the 16px/4-plane one ($12dec).
-    let masked3 = hdr[21] != 0;
-    let (width, planes): (usize, usize) = if masked3 { (32, 3) } else { (16, 4) };
+    // Frame block +$14 (`$6cb4`) and +$15 (`$6cb5`), as the hooks test them.
+    let width = match (hook, hdr[20] as i8) {
+        (Hook::Near, 0) => 32,
+        (Hook::Near, 1..) => 48,
+        (Hook::Near, ..0) | (Hook::Far, 0) => 16,
+        (Hook::Far, _) => 32,
+    };
+    let planes: usize = if hook == Hook::Near && hdr[21] != 0 {
+        3
+    } else {
+        4
+    };
     let groups = width / 16;
     let row_bytes = groups * (planes + 1) * 2;
     let start = usize::try_from(ptr).ok()?;
@@ -203,16 +236,18 @@ pub fn decode_sprite_frame(ram: &[u8], frame_block_addr: u32) -> Option<(usize, 
             pos += 2;
             for bit in 0..16 {
                 let b = 15 - bit;
-                if (mask >> b) & 1 != 0 {
-                    continue; // transparent: leave the SPRITE_TRANSPARENT fill
-                }
                 let mut idx = 0u8;
                 for (p, &w) in words.iter().enumerate().take(planes) {
                     if (w >> b) & 1 != 0 {
                         idx |= 1 << p;
                     }
                 }
-                out[y * width + g * 16 + bit] = idx;
+                let kept = (mask >> b) & 1 != 0;
+                out[y * width + g * 16 + bit] = match (kept, idx) {
+                    (false, _) => idx,
+                    (true, 0) => SPRITE_TRANSPARENT,
+                    (true, _) => SPRITE_OR | idx,
+                };
             }
         }
     }
@@ -228,23 +263,18 @@ pub fn frame_block_addr_for_cursor(ram: &[u8], cursor: u32) -> Option<u32> {
     Some(u32::from_be_bytes(b.try_into().ok()?))
 }
 
-/// One decoded picture: colour indices, row-major, [`SPRITE_TRANSPARENT`]
-/// where nothing is drawn. The line it lands on gives an index its colour.
+/// One decoded player frame: its pixels, row-major, as
+/// [`decode_sprite_frame`] gives them, and where its top left corner lies from
+/// the player's projected point. The line a pixel lands on gives its index a
+/// colour.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Picture {
     pub width: u16,
     pub height: u16,
+    /// Frame block +$06 and +$08 (`$6cb6`, `$6cb8`).
+    pub dx: i16,
+    pub dy: i16,
     pub indices: Vec<u8>,
-}
-
-impl Picture {
-    fn from_indices(width: usize, height: usize, indices: &[u8]) -> Self {
-        Self {
-            width: width as u16,
-            height: height as u16,
-            indices: indices.to_vec(),
-        }
-    }
 }
 
 /// Every picture the front end draws, decoded but not yet on the GPU, so it
@@ -256,6 +286,10 @@ pub struct Art {
     /// One frame per animation cell of every transcribed sequence, keyed by
     /// the cell's ST address (`Player::anim_cursor`).
     pub sprites: HashMap<u32, Picture>,
+    /// The tables that place a player.
+    pub projection: Projection,
+    /// The shadows under the players.
+    pub shadows: Shadows,
 }
 
 /// The sheets a frame block's pixel pointer may point into.
@@ -293,7 +327,12 @@ impl Art {
                 sprites.insert(cursor, picture);
             }
         }
-        Ok(Self { tiles, sprites })
+        Ok(Self {
+            tiles,
+            sprites,
+            projection: Projection::load(&memory)?,
+            shadows: Shadows::load(&memory)?,
+        })
     }
 }
 
@@ -302,46 +341,71 @@ impl Art {
 fn sprite_picture(memory: &[u8], sheets: &[Range<usize>], cursor: u32) -> Option<Picture> {
     let block = frame_block_addr_for_cursor(memory, cursor)?;
     let pixels = frame_block_addr_for_cursor(memory, block)? as usize;
-    if !sheets.iter().any(|s| s.contains(&pixels)) {
-        return None;
-    }
-    let (width, height, indices) = decode_sprite_frame(memory, block)?;
-    Some(Picture::from_indices(width, height, &indices))
+    // The sheets are each player's own, in order.
+    let hook = match sheets.iter().position(|s| s.contains(&pixels))? {
+        0 => Hook::Near,
+        _ => Hook::Far,
+    };
+    let (width, height, indices) = decode_sprite_frame(memory, block, hook)?;
+    let offsets = memory.get(block as usize + 6..block as usize + 10)?;
+    Some(Picture {
+        width: width as u16,
+        height: height as u16,
+        dx: i16::from_be_bytes([offsets[0], offsets[1]]),
+        dy: i16::from_be_bytes([offsets[2], offsets[3]]),
+        indices,
+    })
 }
 
 /// The animation cell to draw for `player`, `known` saying which cells have
-/// a picture. Normally `anim_cursor`. When a sequence has run out and no
-/// handler has loaded another, the cursor stands one past the last cell
-/// (seen after player 1's turn, `$2f7e`); the original goes on blitting the
-/// frame block it last copied (`$6ce4`), which is the last shown cell's.
+/// a picture: the cell whose frame block `$f1ca` copied last (`$6ce4`), which
+/// is `anim_shown`, not the cursor, which may have moved on. On the tick that
+/// enters a sequence nothing of it has been copied yet; then the cursor's cell
+/// ([`SpriteAtlas::picture`] does better where it has drawn before).
 pub fn drawn_cell(player: &Player, known: impl Fn(u32) -> bool) -> u32 {
-    if known(player.anim_cursor) {
-        player.anim_cursor
+    let shown = player.anim_base + 6 * u32::from(player.anim_shown);
+    if player.anim_shown != NO_CELL && known(shown) {
+        shown
     } else {
-        player.anim_base + 6 * u32::from(player.anim_shown)
+        player.anim_cursor
     }
 }
 
-/// Player/enemy frames, one per animation cell. Empty
-/// ([`SpriteAtlas::default`]) only in `#[cfg(test)]`; the game always has
-/// [`SpriteAtlas::load`]'s. Cheap to clone into a `MatchState`.
+/// What the front end draws a player with: a frame per animation cell, the
+/// projection and the shadows. Empty ([`SpriteAtlas::default`]) only in
+/// `#[cfg(test)]`; the game always has [`SpriteAtlas::load`]'s. Cheap to clone
+/// into a `MatchState`.
 #[derive(Clone, Default)]
 pub struct SpriteAtlas {
     frames: Rc<HashMap<u32, Picture>>,
+    pub projection: Projection,
+    pub shadows: Shadows,
+    /// Per player the cell last drawn: the original's `$6ce4` and `$6d64`,
+    /// which keep the old frame while a new sequence has copied none.
+    last: [Cell<Option<u32>>; 2],
 }
 
 impl SpriteAtlas {
     pub fn load(art: &Art) -> Self {
         Self {
             frames: Rc::new(art.sprites.clone()),
+            projection: art.projection.clone(),
+            shadows: art.shadows.clone(),
+            last: Default::default(),
         }
     }
 
-    /// The picture of `player`'s [`drawn_cell`]. `None` for an empty atlas,
-    /// or a player in no catalogued sequence.
-    pub fn picture(&self, player: &Player) -> Option<&Picture> {
-        let cell = drawn_cell(player, |c| self.frames.contains_key(&c));
-        self.frames.get(&cell)
+    /// The picture of player `who` (0 or 1). `None` for an empty atlas, or a
+    /// player in no catalogued sequence.
+    pub fn picture(&self, who: usize, player: &Player) -> Option<&Picture> {
+        let known = |c| self.frames.contains_key(&c);
+        let kept = self.last[who]
+            .get()
+            .filter(|_| player.anim_shown == NO_CELL);
+        let cell = kept.unwrap_or_else(|| drawn_cell(player, known));
+        let picture = self.frames.get(&cell)?;
+        self.last[who].set(Some(cell));
+        Some(picture)
     }
 }
 
@@ -470,28 +534,54 @@ mod tests {
         }
         ram[ptr as usize..ptr as usize + src.len()].copy_from_slice(&src);
 
-        let (w, h, decoded) = decode_sprite_frame(&ram, fb as u32).unwrap();
+        let (w, h, decoded) = decode_sprite_frame(&ram, fb as u32, Hook::Near).unwrap();
         assert_eq!((w, h), (width, height));
         assert_eq!(decoded[0], 5);
         assert_eq!(decoded[1], SPRITE_TRANSPARENT);
         assert_eq!(decoded[width + 16], 2);
     }
 
+    /// Frame block +$14 gives the width, by hook, and a data bit under the
+    /// mask is ORed in.
+    #[test]
+    fn a_frame_block_names_its_width_and_planes() {
+        use Hook::{Far, Near};
+        for (hook, cb4, cb5, width, planes) in [
+            (Near, 0u8, 0u8, 32, 4),
+            (Near, 1, 1, 48, 3),
+            (Near, 0xff, 0, 16, 4),
+            (Far, 0, 0, 16, 4),
+            (Far, 1, 0, 32, 4),
+        ] {
+            let mut ram = vec![0u8; 0x400];
+            ram[0..4].copy_from_slice(&0x200u32.to_be_bytes());
+            ram[5] = 1;
+            (ram[20], ram[21]) = (cb4, cb5);
+            // The leftmost pixel: plane 0 set, under the mask.
+            ram[0x200] = 0x80;
+            ram[0x200 + 2 * planes] = 0x80;
+            let (w, h, pixels) = decode_sprite_frame(&ram, 0, hook).unwrap();
+            assert_eq!((w, h), (width, 1), "{hook:?} {cb4}");
+            assert_eq!(pixels[0], SPRITE_OR | 1);
+            assert_eq!(pixels[1], 0);
+        }
+    }
+
     #[test]
     fn decode_sprite_frame_rejects_short_ram() {
-        assert_eq!(decode_sprite_frame(&[0u8; 4], 0x100), None);
+        assert_eq!(decode_sprite_frame(&[0u8; 4], 0x100, Hook::Near), None);
         // A frame block claiming a huge height must fail closed, not panic.
         let mut ram = vec![0u8; 64];
         ram[0..4].copy_from_slice(&0u32.to_be_bytes());
         ram[4..6].copy_from_slice(&30000i16.to_be_bytes());
-        assert_eq!(decode_sprite_frame(&ram, 0), None);
+        assert_eq!(decode_sprite_frame(&ram, 0, Hook::Near), None);
     }
 
     #[test]
     fn decode_sprite_frame_rejects_nonpositive_height() {
         let mut ram = vec![0u8; 64];
         ram[4..6].copy_from_slice(&0i16.to_be_bytes());
-        assert_eq!(decode_sprite_frame(&ram, 0), None);
+        assert_eq!(decode_sprite_frame(&ram, 0, Hook::Near), None);
     }
 
     #[test]
@@ -504,7 +594,8 @@ mod tests {
 
     #[test]
     fn sprite_atlas_default_has_no_pictures() {
-        assert_eq!(SpriteAtlas::default().picture(&Player::default()), None);
+        let atlas = SpriteAtlas::default();
+        assert_eq!(atlas.picture(0, &Player::default()), None);
     }
 
     fn tracked_image() -> DiskImage {
