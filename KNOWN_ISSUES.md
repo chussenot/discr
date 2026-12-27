@@ -17,8 +17,6 @@ open. A snapshot of 2026-12-27.
   cycles). Options: a cycle-budget model in the simulation; keep one pass per
   frame (recommended in the bead); another. Figures under
   [Fidelity gaps](#fidelity-gaps).
-* **The black during floppy loads** (discr-1e1.4.1.25). Reproduce a fixed
-  length, or leave it out as now.
 * **Decoy files and other image formats.** The decoy files in
   `assets/original/`: replace with true contents, or delete. Support for a
   `.zip` / `.st` image for players without the `DSC` file: wanted or not
@@ -29,12 +27,13 @@ open. A snapshot of 2026-12-27.
   current behaviour is in brackets: keep ratings across restarts (not kept);
   offer the manual's eight-match variants (no; recommended no); a CRT or 4:3
   pixel option (square pixels); `DISC.PCH`, which is not the original's (left
-  out); keep the floppy's pauses in the opening (not kept).
+  out).
 
 Decided on 2026-12-27: the original's files stay in git (`mise run
 strip-originals` removes them from tracking on request); no gamepads; `Tab`
 stays the pause key; the logo hold and the sound mixing stay as they are; the
-title plays the original music; `oracle-check` ignores
+title plays the original music; of the blacks while the floppy is read, only
+the one after a result screen is reproduced; `oracle-check` ignores
 renderer scratch words in long iterations, counting them, and replays the
 joystick arrivals.
 
@@ -59,9 +58,13 @@ What the game does differently from the original.
 * **A VBL inside a match's first pass** splits the generator's stride (measured
   against opponents 5, 6, 7, 9 and others): the game here takes it whole, a
   replay is given the count.
-* **The black while loading from the floppy** between front screens is not
-  reproduced: 96 to 276 VBLs on Hatari, varying between runs
-  (`front_fades.ndjson`). The fades and the shorter blacks are the original's.
+* **The blacks while loading from the floppy** are not reproduced, by
+  decision, except after a result screen. Elsewhere between front screens: 96
+  to 276 VBLs on Hatari (`front_fades.ndjson`). At a match's end
+  (`result_pause.ndjson`, medians): about 242 before the winner's screen and
+  154 before the victory picture; where no screen follows, 293 after Escape,
+  294 after training, 245 and 241 before the next versus screen (championship,
+  two players). The fades and the shorter blacks are the original's.
 * **Opening music**: the front end applies a sequencer tick at once; the
   original spreads it over the mixer's interrupts, 0.2 to 1.8 ms later (about
   4 ms at the first).
@@ -120,10 +123,11 @@ What is true only against the oracle, or never compared.
   player's keys there, so player two's fire also leaves the title and chooses
   on the player count, which the original's joystick 2 does not
   (`joy2_held.ndjson`).
-* **A fire held from a one player result starts TRAINING**, as on the ST
-  (`result_fire.ndjson`), but sooner: the original reads the floppy for about
-  two seconds first, and a button let go then is not taken. The app has no such
-  pause, so holding fire past its half second fade out is enough.
+* **The black after a result screen is a fixed length**: the median of the
+  original's (178 VBLs after a winner's screen, 300 after the victory picture,
+  276 after a two player game), which vary by up to 10 between boots
+  (`result_pause.ndjson`). As on the ST a fire still down at its end is taken,
+  so one held from a one player result starts TRAINING.
 * **Not measured**: a report in the frame a wipe step is swapped is
   counted for the next step (the length is the same).
 * **Code-read only**: the cap of 16383 points; that two-player and abandoned

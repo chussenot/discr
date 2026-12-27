@@ -4830,10 +4830,26 @@ winner's screen as the time-up endings do.
 discr-1e1.4.1.27). `$93fa`, `$9514` and `$9606` test the fire bit and leave
 it. A fire held from the match leaves the winner's screen or the versus screen
 as soon as it has faded in. After a one player game the game types (`$916c`,
-joystick 1 alone) are read 100 to 110 VBLs after the screen is black, and take
-a fire still down at their first look: TRAINING begins with no new press. A
+joystick 1 alone) take a fire still down at their first look: TRAINING begins
+with no new press. A
 direction held with it is taken first. Abandoned matches and the end of
 training, which show no screen, do the same.
+
+**The black after a result screen** (`result_pause.ndjson`, Hatari with the
+floppy at its own speed; bd discr-1e1.4.1.25). From the screen black to the
+next one's fade in, over three boots a case: winner's screen to game types 175
+to 184 VBLs (median 178, 12 boots), victory picture to game types 299 to 305
+(300), two player winner to the credits' logo 273 to 282 (276; their first
+look 306 to 315). The game types are read from the VBL their fade in starts.
+The handler stores reports all through: a fire let go in the black is gone, one
+pressed in it is taken. **Retracted**: the 100 to 110 VBLs first noted from
+`result_fire.ndjson`, whose boots had Hatari's fast floppy on.
+
+Where no screen is shown the original is black too (293 VBLs after Escape, 294
+after training, 245 before a championship's versus screen, 241 between two
+player matches, medians of three), and before a result screen (about 242,
+winner; 154, victory). The recreation reproduces only the black after a result
+screen (the owner's decision).
 
 The versus screen reached from the menus leaves the bit set too: held, the
 match reads it from its first iteration on (`versus_fire.ndjson`, Hatari, one

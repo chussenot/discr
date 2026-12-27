@@ -50,5 +50,7 @@ the host presses the keys, and the floppy's loads vary.
 | `training_stage_held` | the next stage's match, no screen |
 | `training_end_tap`, `training_end_held` | no result screen; the game types wait, or take it: TRAINING |
 
-The result screen is black 100 to 110 VBLs before the game types are read (the
-floppy): a button let go during that time is a report, and is not taken.
+The result screen is black about 100 VBLs (208 after the victory picture)
+before the game types are read, **with Hatari's fast floppy, which these boots
+had on**; at the drive's own speed it is longer (`result_pause.ndjson`). A
+button let go during that time is a report, and is not taken.

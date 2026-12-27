@@ -314,3 +314,21 @@ too, no walk); what it does once a disc arrives was not recorded. The app
 took the held keys as read when the screen was left, so the match began with an
 empty byte. It now leaves the controllers alone there and follows them while
 the screen is up (`MatchState::card_frame`).
+
+## Findings (menus10, bd discr-1e1.4.1.25): the floppy's black after a result
+
+Owner's decision: reproduce it after a result screen only.
+
+* Hatari with the floppy at its own speed (`result_pause.ndjson`, 33 boots):
+  winner's screen to game types 178 VBLs (175-184), victory picture 300
+  (299-305), two player winner to the credits 276 (273-282). Medians. This
+  retracts the 100 VBLs of the section above and of `result_fire.ndjson`,
+  recorded with Hatari's fast floppy.
+* Reports are stored through the load: a fire let go in it is not taken.
+* In the app (`Menus::load`): the screen is black, nothing reads the controls,
+  the frame counter runs and each byte follows its controller. A tap, or Escape
+  pressed and let go, leaves nothing. No music or sound runs there to stop, and
+  `Tab` is a match's key.
+* Left as they were: the blacks where no result screen is shown (Escape 293,
+  training 294, next versus screen 245 and 241) and before the result screen
+  (about 242; 154 before the victory picture).

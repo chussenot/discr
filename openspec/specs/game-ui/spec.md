@@ -63,6 +63,15 @@ Evidence: measured - `screens_opening*.ndjson`, `screens_skip.ndjson`, `joy2_hel
 - **WHEN** a joystick's fire is still down as the credits come, from the title or from a two player result
 - **THEN** the first card is left; joystick 1's fire also chooses on the next menu, joystick 2's waits for the second player's grid
 
+### Requirement: Black after a result screen
+After a result screen the game SHALL stay black, reading no control, for the original's median floppy time: 178 VBLs to the game types from a winner's screen, 300 from the victory picture, 276 to the credits after two players. A control down at the end SHALL be read.
+
+Evidence: measured - `result_pause.ndjson` (Hatari, floppy at its own speed; ranges 175-184, 299-305, 273-282)
+
+#### Scenario: A fire let go in the black
+- **WHEN** joystick 1's fire held from a one player result goes up before the black ends
+- **THEN** the game types wait for a new press
+
 ### Requirement: Main menu and options
 The game SHALL offer ONE PLAYER and TWO PLAYERS, then to one player TRAINING, CHALLENGE, TOURNAMENT and CHAMPIONSHIP, with no options screen. The joystick's left and right move an arrow between buttons, fire chooses, and Escape on the modes leads back to the main menu. (In the original the keyboard moves nothing; see the `input` capability.)
 

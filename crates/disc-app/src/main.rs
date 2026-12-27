@@ -165,6 +165,9 @@ struct MatchState {
     played: bool,
     /// What the last finished match was followed by.
     last: Step,
+    /// The floppy's black after the result screen the game ended on, or 0 for
+    /// a game that shows none.
+    load: u32,
 }
 
 /// A screen between matches that waits for fire.
@@ -194,6 +197,7 @@ impl MatchState {
             card: None,
             played: false,
             last: Step::default(),
+            load: 0,
             seats: session.career.game.map_or(setup.seats, |g| g.seats),
             names,
             status: StatusArt::default(),
@@ -300,6 +304,11 @@ impl MatchState {
         self.session.career.keep(&self.cur);
         self.last = self.session.finish(&self.cur).unwrap_or_default();
         if let Some(view) = self.result_view() {
+            self.load = match view {
+                front::View::Victory => LOAD_AFTER_VICTORY,
+                _ if self.setup.kind == GameType::TwoPlayers => LOAD_AFTER_SERIES,
+                _ => LOAD_AFTER_WINNER,
+            };
             self.card = Some(Card::new(view));
             self.phase = Phase::Result;
         } else if let Some(config) = self.last.next {
@@ -403,6 +412,7 @@ impl MatchState {
     /// controller reports again.
     fn menus_after(&mut self, down: impl Fn(controls::Key) -> bool) -> Menus {
         let mut menus = Menus::new(Menu::after(self.setup, true), self.session);
+        menus.load = self.load;
         if self.pads.fire_spent(&down) {
             menus.pads.settle_fire(down);
         }
@@ -530,6 +540,20 @@ fn draw_match(ms: &MatchState, canvas: &Canvas, backdrop: &Backdrop, masks: &Mas
 }
 
 /// The menus between two games, worked by the two joystick ports.
+/// VBLs the screen stays black after a result screen, while the original reads
+/// the next one from the floppy: from the screen black to the next one's fade
+/// in, where the menu first reads the controls. The floppy is not timed alike
+/// twice, so each is the **median** of the Hatari recordings, the floppy at its
+/// own speed (`result_pause.ndjson`).
+///
+/// A one player game's winner screen, before the game types: 175 to 184.
+const LOAD_AFTER_WINNER: u32 = 178;
+/// The victory picture, before the game types: 299 to 305.
+const LOAD_AFTER_VICTORY: u32 = 300;
+/// A two player game's winner screen, before the credits: 273 to 282. The
+/// credits then fade in and dissolve before they look, as they always do.
+const LOAD_AFTER_SERIES: u32 = 276;
+
 struct Menus {
     menu: Menu,
     session: Session,
@@ -546,6 +570,9 @@ struct Menus {
     typed: bool,
     /// The screen on show, its fade and its animation.
     show: FrontShow,
+    /// VBLs until the screen under these menus is read from the floppy: the
+    /// screen is black till then and nothing reads the controls.
+    load: u32,
     /// The game chosen, while its last screen fades out.
     chosen: Option<Setup>,
 }
@@ -554,6 +581,7 @@ impl Menus {
     fn new(menu: Menu, session: Session) -> Self {
         Menus {
             show: FrontShow::new(front::menu_view(&menu, &session.career)),
+            load: 0,
             chosen: None,
             menu,
             session,
@@ -609,10 +637,28 @@ impl Menus {
             .vbl(&mut self.pads, escape, &mut self.session.career)
     }
 
+    /// One VBL of the floppy's black. The frame counter runs and each byte
+    /// follows its controller, as the handler does through the load: a fire
+    /// let go here is gone, one down at the end is there to be read. A tap,
+    /// or Escape pressed and let go, leaves nothing.
+    fn load_tick(&mut self) {
+        self.session.vbl = self.session.vbl.wrapping_add(1);
+        self.escape = false;
+        self.pads.forget_taps();
+        self.pads.ports();
+    }
+
     /// One VBL as it is shown: [`Menus::step_tick`] between the fades. No
     /// control is read while a screen fades out, nor by the credits except
     /// while a card is held. Returns the game to play once its screen is black.
     fn shown_tick(&mut self, colours: &LineColours) -> Option<Setup> {
+        if self.load > 0 {
+            self.load -= 1;
+            if self.load > 0 {
+                self.load_tick();
+                return None;
+            }
+        }
         let deaf = self.chosen.is_some()
             || self.show.leaving()
             || (self.menu.page() == Page::Credits && !self.show.card_held());
@@ -802,8 +848,12 @@ async fn run(assets: Assets) {
                         break;
                     }
                 }
-                let picture = assets.front.draw(&menus.show.view());
-                canvas.show(&menus.show.faded(picture));
+                if menus.load > 0 {
+                    canvas.show(&frame::Frame::new());
+                } else {
+                    let picture = assets.front.draw(&menus.show.view());
+                    canvas.show(&menus.show.faded(picture));
+                }
             }
             Screen::Match(ms) if ms.card.is_some() => {
                 // Either fire, as these screens wait for it.
@@ -2097,6 +2147,16 @@ mod tests {
             assert_eq!(ms.phase, Phase::Menu, "{case}");
             let mut menus = ms.menus_after(|k| down.contains(&k));
             assert_eq!(menus.menu.page(), Page::GameType, "{case}");
+            // The floppy's black, where a result screen came first: how long
+            // `result_pause.ndjson` recorded it, the floppy at its own speed
+            // (this file's recordings had Hatari's fast one).
+            let black = if seen("result") {
+                floppy_black("result")
+            } else if seen("victory") {
+                floppy_black("victory")
+            } else {
+                0..=0
+            };
             let (mut chosen, mut first) = (None, None);
             for vbl in 1..600 {
                 if joy2 {
@@ -2116,9 +2176,16 @@ mod tests {
             if seen("game_types_chosen") {
                 // At the first look, or one bit a look with a direction held.
                 let looks = between("game_types", "game_types_chosen");
+                // After the black, or with none at once; a direction held
+                // with the fire takes its own look first.
+                let (from, to) = if black == (0..=0) {
+                    (1, looks.max(1) + 1)
+                } else {
+                    (*black.start(), black.end() + looks - 1)
+                };
                 assert!(
-                    first.is_some_and(|f| f <= looks.max(1) + 1),
-                    "{case}: {first:?}, {looks}"
+                    first.is_some_and(|f| (from..=to).contains(&f)),
+                    "{case}: {first:?}, {from}..={to}"
                 );
                 if seen("opponents") {
                     assert_eq!(chosen, None, "{case}");
@@ -2132,6 +2199,184 @@ mod tests {
             checked += 1;
         }
         assert_eq!(checked, 16);
+    }
+
+    /// The VBLs `result_pause.ndjson` has from a result screen black to the
+    /// next screen's fade in, over its boots: after the winner's screen or the
+    /// victory picture of a one player game (`screen`), or after a `"series"`.
+    fn floppy_black(screen: &str) -> std::ops::RangeInclusive<i64> {
+        const CASES: &str = include_str!("../../../tests/fixtures/result_pause.ndjson");
+        let mut seen = Vec::new();
+        for line in CASES.lines() {
+            let record: serde_json::Value = serde_json::from_str(line).expect("json");
+            let events = record["events"].as_array().expect("events");
+            let at = |name: &str| events.iter().position(|e| e[0] == name);
+            let next = if screen == "series" {
+                at("credits_fade")
+            } else {
+                at("game_types_fade")
+            };
+            let black = match screen {
+                "victory" => at("victory_left"),
+                "series" => at("result_left").filter(|_| record["game"] == "two"),
+                _ => at("result_left").filter(|_| record["game"] != "two"),
+            };
+            let (Some(black), Some(next)) = (black, next) else {
+                continue;
+            };
+            for run in record["vbls"].as_array().expect("boots") {
+                let vbl = |i: usize| run[i].as_i64().expect("a count");
+                seen.push(vbl(next) - vbl(black));
+            }
+        }
+        *seen.iter().min().expect("recorded")..=*seen.iter().max().expect("recorded")
+    }
+
+    /// `tests/fixtures/result_pause.ndjson` (Hatari, the floppy at its own
+    /// speed): after a result screen the screen stays black, then the next one
+    /// reads the controls. A fire let go in the black is not taken, one down at
+    /// the end of it is.
+    #[test]
+    fn the_black_after_a_result_screen_is_the_floppy_s() {
+        const CASES: &str = include_str!("../../../tests/fixtures/result_pause.ndjson");
+        let colours = [0x777; 16];
+        let mut checked = 0;
+        for line in CASES.lines() {
+            let record: serde_json::Value = serde_json::from_str(line).expect("json");
+            let case = record["case"].as_str().expect("a case");
+            let events = record["events"].as_array().expect("events");
+            let at = |name: &str| events.iter().position(|e| e[0] == name);
+            let two = record["game"] == "two";
+            let kind = match record["game"].as_str().expect("a game") {
+                "two" => GameType::TwoPlayers,
+                "championship" => GameType::Championship,
+                "training" => GameType::Training,
+                _ => GameType::Challenge,
+            };
+            let ended = record["ended"].as_str().expect("an ending");
+            // The versus screens between matches have no result screen.
+            if ended == "round" || (kind == GameType::Championship && ended == "win") {
+                continue;
+            }
+            let mut ms = if two {
+                let mut chosen = setup(kind);
+                chosen.seats = [0, 1];
+                MatchState::new(Session::default(), chosen)
+            } else {
+                game(kind)
+            };
+            match ended {
+                "escape" => ms.escape(),
+                "loss" => ms.cur.players[0].down = true,
+                "victory" => {
+                    for _ in 0..14 {
+                        win_and_go_on(&mut ms);
+                    }
+                    knock_out_opponent(&mut ms);
+                }
+                "last" => {
+                    for _ in 0..2 {
+                        knock_out_opponent(&mut ms);
+                        finish_match(&mut ms);
+                    }
+                    knock_out_opponent(&mut ms);
+                }
+                _ => knock_out_opponent(&mut ms),
+            }
+            finish_match(&mut ms);
+            if two {
+                // The sides are exchanged: the same player wins again.
+                leave_card(&mut ms);
+                ms.cur.players[0].down = true;
+                finish_match(&mut ms);
+            }
+
+            if record["stick"].is_null() {
+                // No result screen: left as it was, with no black, though the
+                // original has one here too.
+                assert_eq!(ms.menus_after(|_| false).load, 0, "{case}");
+                checked += 1;
+                continue;
+            }
+            // Fire leaves the screen; from there it is as the record says.
+            let fire = Key::Enter;
+            let mut down = vec![fire];
+            ms.poll_card(|k| down.contains(&k), |k| k == fire);
+            if record["stick"] == "press" {
+                down.clear();
+            }
+            while ms.card.is_some() {
+                ms.card_frame(|k| down.contains(&k), |_| false, 1, &colours);
+            }
+            let mut menus = ms.menus_after(|k| down.contains(&k));
+            let black = at("result_left")
+                .or_else(|| at("victory_left"))
+                .expect("black");
+            // The joystick's changes in the black, in the first boot's VBLs.
+            let changes: Vec<(i64, bool)> = (black + 1..events.len())
+                .filter(|&i| events[i][0] == "report")
+                .map(|i| {
+                    let vbl = |i: usize| record["vbls"][0][i].as_i64().expect("a count");
+                    (vbl(i) - vbl(black), events[i][1].as_u64() == Some(0x80))
+                })
+                .collect();
+            let range = floppy_black(match ended {
+                "victory" => "victory",
+                _ if two => "series",
+                _ => "result",
+            });
+            let mut read = None;
+            for vbl in 1..1000 {
+                for &(when, held) in &changes {
+                    if when == vbl {
+                        down = if held { vec![fire] } else { Vec::new() };
+                    }
+                }
+                menus.poll(|k| down.contains(&k), |_| false);
+                assert_eq!(menus.shown_tick(&colours), None, "{case}");
+                if menus.load == 0 {
+                    read.get_or_insert(vbl);
+                    if two && menus.show.card_held() {
+                        // The credits' first look, after their own fade and
+                        // dissolve.
+                        let looks: Vec<i64> = record["vbls"]
+                            .as_array()
+                            .expect("boots")
+                            .iter()
+                            .map(|run| {
+                                let vbl = |i: usize| run[i].as_i64().expect("a count");
+                                vbl(events.len() - 1) - vbl(black)
+                            })
+                            .collect();
+                        let from = *looks.iter().min().expect("a boot");
+                        let to = *looks.iter().max().expect("a boot");
+                        assert!((from..=to).contains(&vbl), "{case}: {vbl}, {from}..={to}");
+                        menus.poll(|k| down.contains(&k), |_| false);
+                        menus.shown_tick(&colours);
+                        break;
+                    }
+                    if !two {
+                        break;
+                    }
+                } else {
+                    assert_eq!(menus.menu.page(), menus_page(two), "{case}");
+                }
+            }
+            let read: i64 = read.expect("the black ends");
+            assert!(range.contains(&read), "{case}: {read}, {range:?}");
+
+            // Down at the first read, it is taken.
+            let taken = events[events.len() - 1][1].as_u64() == Some(0x80);
+            let moved = menus.chosen.is_some() || menus.menu.page() != menus_page(two);
+            assert_eq!(moved, taken, "{case}");
+            checked += 1;
+        }
+        assert_eq!(checked, 9);
+    }
+
+    /// The page a game's menus open on.
+    fn menus_page(two: bool) -> Page {
+        if two { Page::Credits } else { Page::GameType }
     }
 
     /// `tests/fixtures/versus_fire.ndjson` (Hatari): the fire that leaves a
