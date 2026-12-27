@@ -200,12 +200,12 @@ FALL_P2_MIN_AGREE = "310"
 MATCH_SCORE = "tests/fixtures/match_score.ndjson"
 MATCH_SCORE_MIN_AGREE = "232"
 # The same four with nothing waived, so that player 2 is compared too
-# (live-opponent-animation group 3 made that possible). match_score stops at
-# frame 105 on players[1].world_x; a bead owns it.
+# (live-opponent-animation group 3 made that possible). match_score was 104
+# until the walk entries wrote the last side, $6d28.
 FARHIT_FULL_MIN_AGREE = "114"
 FALL_P1_FULL_MIN_AGREE = "321"
 FALL_P2_FULL_MIN_AGREE = "310"
-MATCH_SCORE_FULL_MIN_AGREE = "104"
+MATCH_SCORE_FULL_MIN_AGREE = "232"
 
 # The seventh fixture, minted in Part 12 (tests/fixtures/bonus_code1.
 # provenance.md): the first with the shared $6c5d PRNG stream columns
@@ -246,6 +246,14 @@ MATCH_IDLE_DRAWS_MIN_AGREE = "388"
 MATCH_IDLE_OWN_MIN_AGREE = "282"
 BONUS_CODE1_COMPUTED_MIN_AGREE = "20"
 BONUS_CODE1_DRAWS_MIN_AGREE = "20"
+# A rally from the kept seed (tests/fixtures/rally.provenance.md). Its starting
+# plan (rally.ai.json) is MEASURED from the seed, as match_idle's is;
+# bonus_code1's is fitted. With bonuses simulated (bonus-system 2 and 3) the
+# whole recording agrees, generator compared: 239 ticks, no divergence. Before
+# that it stopped at the gate's first draw (16) and at the bonus placed (36).
+RALLY = "tests/fixtures/rally.ndjson"
+RALLY_COMPUTED_MIN_AGREE = "239"
+RALLY_DRAWS_MIN_AGREE = "239"
 
 # The repository's first three commits predate conventional commits (`bd init`
 # is not one of them), so cog is pointed at the range after them rather than
@@ -336,6 +344,8 @@ run = [
   "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_IDLE --computed-opponent --own-pacing --resync rng --min-agree $MATCH_IDLE_OWN_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $BONUS_CODE1 --computed-opponent --min-agree $BONUS_CODE1_COMPUTED_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $BONUS_CODE1 --computed-opponent --resync rng --min-agree $BONUS_CODE1_DRAWS_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $RALLY --computed-opponent --min-agree $RALLY_COMPUTED_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $RALLY --computed-opponent --resync rng --min-agree $RALLY_DRAWS_MIN_AGREE",
 ]
 
 [tasks.tracecheck]

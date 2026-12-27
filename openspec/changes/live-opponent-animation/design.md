@@ -123,6 +123,8 @@ delta and hit box on all 4,431 frames (`crates/disc-core/src/player/replay.rs`).
   fields gives the same stops): `match_score` bare, `world_x` at frame 105
   (92 expected, 100 got, on the entry to state 16); `input_latch_*`, the turn
   (state 20) starts at frame 30, one before the original's.
+* The `match_score` gap is closed (bd discr-1e1.1.1.9): the walk entries write
+  `player+$08`, and `disc-core` did not. All 232 ticks agree with nothing waived.
 * The frame 15 stop on `handover` (discr-1e1.1.1.7) was the replay's seed, not
   `disc-core`: frame 0 is mid-throw and player 2 was seeded with cell 0 and no
   hold. `seed_from` now takes both players' cell and hold from the recording.

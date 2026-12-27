@@ -1916,6 +1916,13 @@ $ae70  state 16: sequence $45c2, x -= 4, st  $6d28     ; step LEFT and throw
 $ae0e  state 15: sequence $45ea, x += 4, clr $6d28     ; step RIGHT and throw
 ```
 
+**Retracted in part** (bd discr-1e1.1.1.9): `player+$08` is not only "the last
+throw's side". Every walk entry writes it too, turn or not: `clr.b` going left
+(`$ad0a`/`$ad26`, player 1 `$f28e`/`$f2aa`), `st` going right
+(`$ad5e`/`$ad7a`, `$f2e2`/`$f2fe`). The shields (`$af6c`, `$af90`) and the hit
+test (`$cc3a`, `$ccb4`) write it as well. Missing the walk writes sent
+`match_score`'s player 2 right where the ST throws left (row 105).
+
 So **states 15 and 16 are the same throw stepping opposite ways**, which is also
 why their serves offset differently -- `p2.x - 9` for 15 and `p2.x + 3` for 16,
 measured after the sidestep. `player+$08` records which way the last one went,

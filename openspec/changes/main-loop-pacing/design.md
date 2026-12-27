@@ -140,4 +140,15 @@ Detail and method: `reports/main-loop-pacing.md`.
 - **Unexplained:** `bonus_code1` resynced matches 20 ticks. At row 21 the ST
   presses `$84` and the simulation `$81`: the plan compiled at row 18 throws
   straight where the ST's throws left. The draws of rows 17 and 18 agree and
-  every compared row before 21 agrees. Not measured further.
+  every compared row before 21 agrees. See the rally finding below.
+- **A rally with a measured plan** (bd discr-1e1.1.2.8, `rally.ndjson`, kept
+  seed): computed 16 ticks, 36 resynced, the boundaries of `match_idle`. With
+  the two tile-flag writes NOPed it reaches 41; at row 42 the ST's opponent
+  aims at the bonus cell (`$6e36` while `$6e16` is set) and the simulation,
+  which passes `$d2cc` no bonus cell, does not. `$d2cc` itself reproduces all
+  45 probed calls of that run.
+- **bonus_code1 row 21** (bd discr-1e1.1.2.7): no divergence of that kind in the
+  rally with no bonus involved. **Guess, unverified:** its lost seed had
+  `$6e16` set with cell 5 (the cell flagged at row 47). Forcing a bonus cell of
+  5 into the simulation moves the first divergence from row 21 to row 47; the
+  other seven cells do not get past row 21. `$6e16` is not a trace column.

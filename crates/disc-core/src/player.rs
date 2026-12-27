@@ -2163,6 +2163,11 @@ fn idle(player: &mut Player, who: PlayerId, input: Input, own_bank: &[Tile; TILE
         return;
     };
 
+    // Every walk entry writes the last side, `$6ca8` / `$6d28`, turn or not:
+    // `clr.b` to the left ($f28e/$f2aa, $ad0a/$ad26), `st` to the right
+    // ($f2e2/$f2fe, $ad5e/$ad7a). A later throw with no left or right reads it.
+    player.threw_left = pending == STATE_WALK_RIGHT;
+
     // $f266 / $f2ba: `tst.b $6ca9; bne` skips the turn entirely and enters the
     // walk state directly. So the transient plays only from a standing start,
     // where the idle path has just cleared $6ca9 -- which is why the fixture

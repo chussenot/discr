@@ -294,10 +294,12 @@ pub struct Player {
     /// a standing player's `world_x` moves at all. Populated by `anim_tick` for
     /// both players.
     pub x_delta: i16,
-    /// ST `player+$08` (`$6ca8` / `$6d28`): which way this player last threw.
+    /// ST `player+$08` (`$6ca8` / `$6d28`): the last side, left or right.
     ///
-    /// `$ae88 st` (player 1 `$f40c`) on a left throw, `$ae26 clr.b` (`$f3aa`)
-    /// on a right one, and `$cc3a clr.b` when an intercept commits. `$adc2 tst.b $6d28; bne` uses it to
+    /// Walking writes it too (`$ad0a clr.b` left, `$ad5e st` right), so it is
+    /// not only the last throw. `$ae88 st` (player 1 `$f40c`) on a left throw,
+    /// `$ae26 clr.b` (`$f3aa`) on a right one, and `$cc3a clr.b` when an
+    /// intercept commits. `$adc2 tst.b $6d28; bne` uses it to
     /// pick which side to probe when the stick is not pushed either way.
     pub threw_left: bool,
     /// ST `player+$6c` (`$6d0c` / `$6d8c`): the cap on [`Player::discs_out`].
