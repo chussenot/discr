@@ -376,6 +376,9 @@ Why each waiver or exclusion:
   In play the simulation runs the policy itself: `GameState::rng` is `$6c5d`,
   `GameState::opponent` holds the latch and plan (`$6da6`, `$6daa`, `$6dac`,
   `$6dfc`, `$6e00`), the byte `$6da1`, and bit 7 of `$6d2b` as `in_play`.
+  `GameState::vbl` is not ST state: it says where a VBL fell inside a pass
+  (declared by a replay from `<trace>.vbl.json`, or forced by `$da0e`'s spin)
+  and what `$6c5d` held there.
   A replay holds no opponent by default and keeps feeding `$6da1`.
   `tracecheck --computed-opponent` hands it one instead and compares, beside
   the rows above, `$6da1` per pass (`opponent.pass[k]` against `pass_ai[k]`)

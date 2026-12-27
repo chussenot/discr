@@ -49,6 +49,10 @@ struct Record {
     /// Draws `$da0e` made when a VBL had to end its loop, else 0.
     #[serde(default)]
     spin: u32,
+    /// Draws the call made before a VBL landed in it, where the recipe says
+    /// (`ai_spins_st.ndjson`).
+    #[serde(default)]
+    vbl_after: Option<u32>,
     #[serde(rename = "in")]
     before: Snap,
     ai: u8,
@@ -164,6 +168,9 @@ fn replay(r: &Record) -> Outcome {
         };
     }
     let mut env = Surroundings {
+        vbl_after: r.vbl_after,
+        vbl_sample: None,
+        spun: false,
         rng: r.before.rng,
         stride: r.stride,
         bonus_code: r.bonus,
@@ -199,11 +206,14 @@ fn every_recorded_call_is_reproduced() {
         total[usize::from(r.table)] += 1;
         let (mut want, mut got) = (expected(&r), replay(&r));
         // How far the generator ran before the VBL is CPU time
-        // (`ai.rs` `throw_blind`): only its low nibble is comparable.
+        // (`ai.rs` `throw_blind`): where the record does not say, only its low
+        // nibble is comparable.
         if r.spin > 0 {
             spins += 1;
-            want.1 &= 0x0f;
-            got.1 &= 0x0f;
+            if r.vbl_after.is_none() {
+                want.1 &= 0x0f;
+                got.1 &= 0x0f;
+            }
         }
         if want != got {
             wrong += 1;
@@ -227,6 +237,23 @@ fn every_recorded_call_is_reproduced() {
     assert!(total[1..].iter().all(|&n| n > 0), "a table has no records");
     println!("{spins} of them spun in $da0e");
     assert_eq!(wrong, 0);
+}
+
+/// `ai_spins_st.ndjson`: calls in play under ST timing whose `$da0e` loop a VBL
+/// had to end. Given the draws before it, the whole generator follows, not the
+/// low nibble alone.
+#[test]
+fn a_spun_blind_throw_is_reproduced_from_where_the_vbl_landed() {
+    let text = include_str!("../../../tests/fixtures/ai_spins_st.ndjson");
+    let mut seen = 0;
+    for (n, line) in text.lines().enumerate() {
+        let r: Record = serde_json::from_str(line).expect("a record");
+        let draws = r.vbl_after.expect("the draws before the VBL");
+        assert!(draws > 900 && r.spin > 900, "line {}", n + 1);
+        assert_eq!(replay(&r), expected(&r), "line {}", n + 1);
+        seen += 1;
+    }
+    assert!(seen >= 30, "{seen}");
 }
 
 /// `ai_calls_flash.ndjson`: pairs of calls with a disc at x = 9, alike but for

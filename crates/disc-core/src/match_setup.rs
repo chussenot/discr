@@ -239,6 +239,7 @@ impl GameState {
             frame: vbl,
             in_setup_frame: true,
             in_first_iteration: true,
+            vbl: crate::PassVbl::default(),
             // $9690 clr.w $6ab8.
             loop_frames: 0,
             ..GameState::default()

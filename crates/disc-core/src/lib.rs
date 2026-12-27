@@ -168,6 +168,28 @@ pub struct GameState {
     /// ([`Self::tick_timed`]) says for itself.
     #[cfg_attr(feature = "serde", serde(default))]
     pub in_first_iteration: bool,
+    /// A VBL that lands inside a pass of the frame being run.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub vbl: PassVbl,
+}
+
+/// A VBL that lands between two draws of one update pass moves `$6ab5` under
+/// them. Where it lands is CPU time, which the simulation does not have, so a
+/// replay declares it ([`GameState::declare_vbl`]). The one case the game
+/// itself forces is `$da0e`'s loop, which only a VBL can end.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct PassVbl {
+    /// The pass of the next frame run, and the draws of `$d2cc` before the VBL.
+    declared: Option<(usize, u32)>,
+    /// Draws left in the pass being run.
+    after: Option<u32>,
+    /// `$6c5d` as the VBL found it, in the last frame run; `None` when none
+    /// landed inside a pass. A trace row sampled by that VBL shows it.
+    pub sample: Option<u8>,
+    /// The last frame's `$da0e` spin ran into the next video frame, so no
+    /// iteration starts there ([`GameState::starts_iteration`]).
+    spun: bool,
 }
 
 impl GameState {
@@ -186,7 +208,10 @@ impl GameState {
         let mut env = ai::Surroundings {
             rng: self.rng,
             // The row a pass is counted in: `reports/main-loop-pacing.md`.
-            stride: self.frame as u8,
+            stride: self.stride(),
+            vbl_after: self.vbl.after,
+            vbl_sample: None,
+            spun: false,
             bonus_code: self.bonus.held[PlayerId::Two.index()].code as i16,
             bonus_cell: self.bonus.tile_cell(),
         };
@@ -198,6 +223,9 @@ impl GameState {
         };
         opponent.stick = stick;
         self.rng = env.rng;
+        self.vbl.after = env.vbl_after;
+        self.vbl.sample = self.vbl.sample.or(env.vbl_sample);
+        self.vbl.spun |= env.spun;
         self.opponent = Some(opponent);
         Some(input)
     }
@@ -367,13 +395,34 @@ impl GameState {
         }
 
         // ST $96c6 bsr $9c52: bonus tiles and the barrier, after the players.
+        if self.vbl.after == Some(0) {
+            self.vbl_lands();
+        }
+        let stride = self.stride();
         self.bonus.gate(
             &mut self.rng,
-            self.frame as u8,
+            stride,
             self.match_record.training_stage(),
             &mut self.tiles,
             &mut self.tiles_far,
         );
+    }
+
+    /// `$6ab5` as the draws of the frame being run read it.
+    fn stride(&self) -> u8 {
+        (self.frame as u8).wrapping_add(u8::from(self.vbl.sample.is_some()))
+    }
+
+    fn vbl_lands(&mut self) {
+        self.vbl.after = None;
+        self.vbl.sample = self.vbl.sample.or(Some(self.rng));
+    }
+
+    /// For a replay: in the next frame run, a VBL lands in pass `pass` after
+    /// `draws` draws of the opponent's decision. [`PassVbl::sample`] then holds
+    /// the generator as it stood there.
+    pub fn declare_vbl(&mut self, pass: usize, draws: u32) {
+        self.vbl.declared = Some((pass, draws));
     }
 
     /// Run one PAL VBL with no timing supplied: a loop iteration starts in it,
@@ -391,7 +440,7 @@ impl GameState {
     /// Whether [`Self::tick`] starts a loop iteration in the next frame.
     #[must_use]
     pub const fn starts_iteration(&self) -> bool {
-        self.in_setup_frame || !self.in_first_iteration
+        self.in_setup_frame || !(self.in_first_iteration || self.vbl.spun)
     }
 
     /// Passes a main-loop iteration starting in the next frame would run: as
@@ -446,6 +495,8 @@ impl GameState {
     /// ST takes **85**, because 38 of those frames ran no outer iteration.
     pub fn tick_frame(&mut self, passes: &[[Input; 2]], outer: usize) -> Vec<Event> {
         let mut events = Vec::new();
+        let declared = self.vbl.declared.take();
+        self.vbl = PassVbl::default();
 
         // No VBL has come before the first iteration of a match set up here
         // (`in_setup_frame`).
@@ -490,7 +541,8 @@ impl GameState {
         // again, which is a pass whose input differs from the one before.
         let mut used = [false; 2];
         let mut last = passes.first().copied().unwrap_or_default();
-        for &inputs in passes {
+        for (pass, &inputs) in passes.iter().enumerate() {
+            self.vbl.after = declared.filter(|d| d.0 == pass).map(|d| d.1);
             let mut read = inputs;
             for i in 0..2 {
                 used[i] &= inputs[i] == last[i];
@@ -499,6 +551,10 @@ impl GameState {
             last = inputs;
             let before = events.len();
             self.update(read, &mut events);
+            // Due after the pass's last draw.
+            if self.vbl.after.is_some() {
+                self.vbl_lands();
+            }
             for event in &events[before..] {
                 if let Event::FireUsed { player } = event {
                     used[player.index()] = true;
@@ -546,6 +602,37 @@ impl GameState {
 
 #[cfg(test)]
 mod tests {
+    /// A blind throw that only a VBL can end costs the video frame: the next
+    /// one starts no iteration and the one after runs two passes.
+    #[test]
+    fn a_spun_blind_throw_costs_the_frame() {
+        use crate::ai::{Latch, Test};
+        let mut opponent = (1..=18)
+            .map(crate::ai::Opponent::new)
+            .find(|o| o.ai.rows().iter().any(|r| r.test == Test::ThrowBlind))
+            .expect("a blind thrower");
+        let row = opponent
+            .ai
+            .rows()
+            .iter()
+            .find(|r| r.test == Test::ThrowBlind);
+        opponent.ai.latch = Some((Latch::Move, row.expect("its row").priority - 1));
+        let mut state = crate::GameState {
+            // The pass runs under frame 256: a stride of 0.
+            frame: 255,
+            rng: 0x0c,
+            opponent: Some(opponent),
+            ..crate::GameState::default()
+        };
+        state.players[1].disc_cap = 1;
+        let _ = state.tick(Default::default());
+        assert_eq!(state.vbl.sample, Some(0x0c));
+        assert!(!state.starts_iteration());
+        let _ = state.tick(Default::default());
+        assert!(state.starts_iteration());
+        assert_eq!(state.passes_due(), 2);
+    }
+
     use super::*;
 
     #[test]

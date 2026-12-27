@@ -9,6 +9,7 @@ and `$6ab4` as `$11782`, progression, finds them.
 `--input-seed N --rows N --name X` writes the first N rows of another input seed's
 match to `X.ndjson`, with no progression file (`match_walk`: 10, 230;
 `match_report`: 376, 258, a joystick report landing in the dispatcher).
+`--opponent` picks another computer player than 15 (`match_spin_st`: 18).
 
     python3 scripts/match_whole.py --seed seeds/match_challenge.seed \
         --oracle oracle/disc-oracle --out tests/fixtures
@@ -42,10 +43,11 @@ def main():
     ap.add_argument("--input-seed", type=int, default=SCRIPT_SEED)
     ap.add_argument("--rows", type=int, help="keep the first ROWS rows only")
     ap.add_argument("--name", default="match_whole")
+    ap.add_argument("--opponent", type=int, default=OPPONENT)
     oracle_timing.add_argument(ap)
     a = ap.parse_args()
     meta = json.load(open(a.seed + ".json"))
-    ram = from_setup(open(a.seed, "rb").read(), meta, OPPONENT)
+    ram = from_setup(open(a.seed, "rb").read(), meta, a.opponent)
     with tempfile.TemporaryDirectory() as tmp:
         seed, sc, tr, pr = (os.path.join(tmp, n) for n in ("p.seed", "s", "t", "p"))
         open(seed, "wb").write(ram)

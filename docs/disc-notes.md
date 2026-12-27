@@ -4751,3 +4751,13 @@ remembered. (This settles the code-read note of "Pause and abandon".)
 
 A player whose end sequence is over (`$6cab` = 0) is not drawn; the composed
 frames equal the original's up to the exit (`end_frames.ndjson`, oracle).
+
+## `$da0e` under ST timing: the VBL ends the loop (bd discr-1e1.1.1.16)
+
+With the low nibble of `$6c5d` in C..F and `$6ab5` a multiple of 16, the
+redraw loop `$da0e`-`$da32` never leaves by itself. It costs 80 cycles a draw
+(probe `cyc` at `$da12`) until the VBL handler's `addq.w #1,$6ab4` (`$8198`)
+changes the stride; the nibble then counts up to 0 and the stick is 0. It
+happens in play (`training_stage3_st` row 489, 1,749 draws; `match_spin_st`
+row 473, 1,660). The draws before the VBL are CPU time, so the generator's high
+nibble is not a function of game state (KNOWN_ISSUES.md).

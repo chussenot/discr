@@ -27,9 +27,16 @@ with every value and the generator of every row compared, except:
 * a first row sampled between `$96b6` and its pass (stages 2 and 3);
 * a row that opens a two-frame iteration and was sampled part way through its
   pass, where the next row shows the replay's value;
-* three places where a VBL falls between two draws of one pass, so that they are
-  made with two values of `$6ab5`, which a replay cannot express: the first pass
-  of `training_stage3_st` and of `training_chain3_st` (there the blind throw's
-  stick differs with it), and row 489 of `training_stage3_st`, where the roll at
-  `$da0e` spins on a stride of `$20` until the VBL (KNOWN_ISSUES.md,
-  bd discr-1e1.1.2.5). The test sets the generator from the recording there.
+
+Three passes have a VBL between two of their draws, so that they are made with
+two values of `$6ab5`: the first of `training_stage3_st` and of
+`training_chain3_st`, and row 489 of `training_stage3_st`, where the roll at
+`$da0e` spins on a stride of `$20` until the VBL. `<trace>.vbl.json` gives the
+draws before it (1, 1 and 1,749), counted by probing the oracle, not fitted to
+the generator:
+
+    python3 scripts/vbl_draws.py --seed seeds/match_training.seed \
+        --out tests/fixtures training training_chain training_side
+
+With that the generator, the sample part way through the pass and the blind
+throw's stick are all the simulation's own, and compared.

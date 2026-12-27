@@ -168,9 +168,17 @@ pub const PLAN_LEN: usize = 5;
 pub struct Surroundings {
     /// `$6c5d`, the PRNG accumulator the whole game shares. Read and written.
     pub rng: u8,
-    /// `$6ab5`, the VBL counter's low byte: the PRNG's stride.
-    /// [`Ai::p2_policy`] leaves it as it found it.
+    /// `$6ab5`, the VBL counter's low byte: the PRNG's stride. A VBL that
+    /// lands inside the call adds one to it, for every draw after.
     pub stride: u8,
+    /// Draws left before a VBL lands, `None` when none is due. A replay
+    /// declares it from the recording (`GameState::declare_vbl`).
+    pub vbl_after: Option<u32>,
+    /// `$6c5d` as that VBL found it, once it has landed: what a trace row
+    /// sampled by it shows.
+    pub vbl_sample: Option<u8>,
+    /// `$da0e` ran long enough that only a VBL nobody declared could end it.
+    pub spun: bool,
     /// `$6d9a`: the active bonus code, 0 for none.
     pub bonus_code: i16,
     /// `$6e36` while `$6e16` is set: the tile a bonus is on, 0..=7.
@@ -180,10 +188,28 @@ pub struct Surroundings {
 impl Surroundings {
     /// `$6c5d += $6ab5`, the one PRNG step every roll in the game makes.
     fn roll(&mut self) -> u8 {
+        if self.vbl_after == Some(0) {
+            self.vbl_lands();
+        }
+        if let Some(draws) = &mut self.vbl_after {
+            *draws -= 1;
+        }
         self.rng = self.rng.wrapping_add(self.stride);
         self.rng
     }
+
+    /// The VBL handler runs here: `$8198 addq.w #1,$6ab4`.
+    pub(crate) fn vbl_lands(&mut self) {
+        self.vbl_after = None;
+        self.vbl_sample = self.vbl_sample.or(Some(self.rng));
+        self.stride = self.stride.wrapping_add(1);
+    }
 }
+
+/// Draws after which the VBL lands on a `$da0e` loop that cannot end without
+/// it, when no recording says. The ST makes as many as fit in what is left of
+/// the video frame: 1,344 to 2,008 recorded.
+const SPIN_DRAWS: u32 = 256;
 
 /// `$3a` = 58, player 2's own row split. Distinct from `disc::DISC_FAR_ROW_Y`
 /// (70, `$a25a`) and from player 1's [`P1_ROW_SPLIT`].
@@ -945,7 +971,12 @@ impl<'a> Call<'a> {
     /// A stride that is a multiple of 16 with the generator's nibble in `C..=F`
     /// never gets there. The ST spins until a VBL adds one to the stride, the
     /// nibble then counts up to 0, and the stick is 0 (measured,
-    /// `tests/fixtures/ai_calls.ndjson`'s `spin` records).
+    /// `tests/fixtures/ai_spins_st.ndjson`).
+    ///
+    /// The stick and the generator's low nibble follow from that. Its high
+    /// nibble also depends on how many draws came before the VBL, which is CPU
+    /// time: a replay declares the number, and otherwise it is
+    /// [`SPIN_DRAWS`] (KNOWN_ISSUES.md).
     fn throw_blind(&mut self) -> Aim {
         for tries in 1u32.. {
             let stick = self.env.roll() & 0x0d;
@@ -955,14 +986,9 @@ impl<'a> Call<'a> {
                     ..Aim::default()
                 };
             }
-            if tries.is_multiple_of(256) {
-                // KNOWN DEVIATION (KNOWN_ISSUES.md, discr-1e1.1.2.5): how many
-                // draws the ST makes before the VBL depends on CPU time. No
-                // cost model: the stride is bumped after 256 of them, which
-                // leaves the generator where it was, for the rest of this call
-                // only. The stick and the generator's low nibble match; its
-                // high nibble matches only for a stride of 0.
-                self.env.stride = self.env.stride.wrapping_add(1);
+            if tries.is_multiple_of(SPIN_DRAWS) && self.env.vbl_after.is_none() {
+                self.env.vbl_lands();
+                self.env.spun = true;
             }
         }
         unreachable!()
@@ -1156,9 +1182,6 @@ impl Ai {
     /// bits, plus `$80` for fire.
     #[must_use]
     pub fn p2_policy(&mut self, state: &GameState, env: &mut Surroundings) -> u8 {
-        // `$6ab5` belongs to the VBL handler; only `throw_blind`'s
-        // approximation moves it, and not beyond this call.
-        let stride = env.stride;
         let mut call = Call::new(state, env);
         for row in self.rows() {
             // $d2ec / $d2f2: the latch may have moved earlier in this loop.
@@ -1181,9 +1204,7 @@ impl Ai {
             }
             self.latch = Some((row.latch, row.priority));
         }
-        let out = self.run(&call);
-        call.env.stride = stride;
-        out
+        self.run(&call)
     }
 
     /// `$e222` / `$e244` / `$e274` / `$e290`: run the current step, or end the
@@ -1383,10 +1404,10 @@ mod tests {
         assert_eq!(generated, rng::ROWS);
     }
 
-    /// `$da0e` with a stride of 0 never leaves a bad nibble on its own. The
-    /// approximation that gets it out must not move the caller's `$6ab5`.
+    /// `$da0e` with a stride of 0 never leaves a bad nibble on its own: only
+    /// the VBL's `addq` gets it out, and `$6ab5` stays where that left it.
     #[test]
-    fn a_spinning_blind_throw_leaves_the_stride_alone() {
+    fn a_spinning_blind_throw_ends_with_a_vbl() {
         let number = (1..=18)
             .find(|&n| Ai::new(n).rows().iter().any(|r| r.test == Test::ThrowBlind))
             .unwrap();
@@ -1407,7 +1428,10 @@ mod tests {
         };
         let _ = ai.p2_policy(&state, &mut env);
         assert_ne!(env.rng, 0x0c, "the spin was entered and left");
-        assert_eq!(env.stride, 0);
+        assert_eq!(
+            (env.stride, env.vbl_sample, env.spun),
+            (1, Some(0x0c), true)
+        );
     }
 
     #[test]

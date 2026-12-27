@@ -20,11 +20,10 @@ Bead ids are in `bd`; this list is a snapshot.
   the VBL, which under ST timing can land inside an iteration):
   `tracecheck` accepts `discs[n].active` one too high on a row that opens a
   two-frame iteration when the next row shows the simulation's value; the ST
-  training tests skip a first row sampled before its pass, accept a mid-pass
-  value the next row confirms, and take the generator from the recording at
-  three draws. One of those three (`training_stage3_st`, row 489) is not a
-  sampling cause but the unmodelled blind-throw spin at `$da0e`, which happens
-  in natural play under ST timing.
+  training tests skip a first row sampled before its pass and accept a mid-pass
+  value the next row confirms. None of that covers the generator, which is
+  compared exactly: a VBL between two draws is declared (`<trace>.vbl.json`,
+  `scripts/vbl_draws.py`).
 * **Some `*_st` recordings replay but do not show the effect they are named
   for** (no shield in `power_shield_st`, no double damage in
   `double_damage_st`, 0-1 in `match_score_st`, no tie in
@@ -440,17 +439,28 @@ inside the round, or stub the FDC before extending them past it.
 
 # main-loop-pacing additions (the opponent inside the simulation)
 
-## The blind throw's redraw spin is approximated (`$da0e`)
+## How many draws a spinning blind throw makes is CPU time (`$da0e`)
 
-The opponent's blind throw draws until it gets a usable stick value. With a
-stride of 0, or one whose cycle holds no such value, the ST spins until a VBL
-moves `$6ab5` on, so both the number of draws and the generator value
-afterwards depend on CPU time. Measured: **2 of 34,516** calls on the oracle
-(1,800 and 1,743 draws, `reports/main-loop-pacing.md`). No cost model is
-invented: after 256 failed draws `ai.rs` `throw_blind` adds 1 to its own copy
-of the stride, for that call only. A replay with a computed opponent can
-diverge at such a call, and the frame the original loses there is not
-reproduced (discr-1e1.1.2.5). Still approximated (`ai.rs` `throw_blind`).
+The opponent's blind throw draws until it gets a usable stick value. With the
+generator's low nibble in C..F and a stride that is a multiple of 16 it never
+does, and the ST spins until the VBL adds one to `$6ab4`. disc-core does the
+same: the stick (0) and the generator's low nibble follow, the stride stays
+bumped for the rest of the frame, and the frame is lost (no iteration starts in
+the next one).
+
+What it cannot compute is the number of draws before the VBL, and so the
+generator's high nibble. A draw costs 80 cycles; recorded counts run from 985
+to 2,008 (the same opponent at the same row, four input scripts: 1,657, 1,698,
+1,698, 1,705). With a stride of `$20` the result depends on that count modulo 8,
+so an error of a few hundred cycles changes it, while the oracle itself matches
+Hatari only to -280..+352 cycles an iteration (`oracle/README.md`).
+
+* In a game with no recording the VBL lands after 256 draws (`SPIN_DRAWS`).
+  The value is not a measurement of the ST.
+* A replay declares the recorded count (`GameState::declare_vbl`,
+  `<trace>.vbl.json`) and reproduces the generator exactly.
+* The lost frame is charged under own pacing only where the VBL was not
+  declared; declared timing says itself which frames start an iteration.
 
 ---
 

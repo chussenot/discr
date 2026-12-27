@@ -191,3 +191,34 @@ simulation's own.
   (`ai_calls_flash.ndjson`: with the slot used player 2 walks where it stood).
 * Oracle only, synthetic states. This closes the two limits noted under misc3's
   heading in `game-modes-and-progression/design.md`.
+
+## Findings (core4: the `$da0e` spin, bd discr-1e1.1.1.16 and discr-1e1.1.2.22)
+
+What ends the spin is the VBL interrupt: `$8198 addq.w #1,$6ab4` moves the
+stride byte `$6ab5`. Probes on the AI's four `add.b $6ab5` sites, `--timing st`:
+
+| run | row / frame | stride | draws before the VBL |
+|---|---|---|---|
+| `training_stage3_st` | 489 | `$20` | 1,749 |
+| training chain, stage 3 (past the trace's cut) | frame 2218 | `$40` | 1,787 |
+| opponent 18 from set-up, input seeds 1, 2, 4, 8 | frame 513 | `$20` | 1,698, 1,657, 1,705, 1,698 |
+| `ai_spins_st`, 34 patched calls | | 16 values | 985 to 1,899 |
+
+* Sweep: opponents 1-18 with input seeds 1-8 (144 matches of up to 4,000
+  frames) spun 4 times, all opponent 18. The other committed `*_st` recipes
+  (training, the capture scripts, the command recipes, `match_p2*`, the three
+  whole matches, the two window runs) show no spin with a computed opponent
+  beyond the two training ones.
+* The loop is 80 cycles a draw, so the count is (cycles left in the frame,
+  less interrupts) / 80: the cost of everything drawn since the VBL. It is not
+  computable without a cycle model finer than the oracle's own agreement with
+  Hatari (-280..+352 cycles, four draws either way).
+* Modelled: the VBL itself (stride + 1 for every later draw of the frame, the
+  lost frame), and the count as declared timing for replays.
+* The same declaration covers a VBL between any two draws of a pass, so the
+  generator needs no overwrite from a recording and no next-row tolerance.
+  `<trace>.vbl.json` comes from `scripts/vbl_draws.py`; a re-recorded trace
+  needs it made again.
+* Retracted: ai.rs's "stride + 1 lives only as long as the call" (pacing3,
+  discr-1e1.1.2.5). It is restored at the next frame by the frame counter, not
+  at the call's end.

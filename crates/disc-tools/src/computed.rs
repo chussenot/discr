@@ -9,6 +9,14 @@
 //! * `rng`: `$6c5d` at the sample, against `rng_6c5d`. The traces sample it
 //!   once per frame, not once per pass.
 //!
+//! # A VBL inside a pass
+//!
+//! `$6ab5`, the generator's stride, moves at the VBL. Where one falls between
+//! two draws of a pass is CPU time: `<trace>.vbl.json`
+//! (`scripts/vbl_draws.py`) gives, for each such pass, the draws before it.
+//! The row then shows the generator as it stood there, and the next row what
+//! the whole pass left; both are compared with the simulation's.
+//!
 //! # What is taken from the recording, once, to start
 //!
 //! The first row's `rng_6c5d`, `$6da1`, latch (`latch_id`,
@@ -69,6 +77,50 @@ struct Sidecar {
 pub struct Computed {
     rows: Vec<Row>,
     start: Opponent,
+    vbls: Vbls,
+}
+
+/// One pass a VBL fell inside: `<trace>.vbl.json`.
+#[derive(Deserialize)]
+struct Vbl {
+    /// The trace row the pass is counted in.
+    row: usize,
+    /// Its number in that row's iteration.
+    pass: usize,
+    /// Draws of the opponent's decision before the VBL.
+    draws: u32,
+}
+
+/// The declared timing of a trace's VBLs inside passes: the only thing about
+/// the generator that is not computed.
+#[derive(Default)]
+pub struct Vbls(Vec<Vbl>);
+
+impl Vbls {
+    /// The file beside the trace at `path`; none means none fell inside one.
+    pub fn load(path: &Path) -> Result<Self, String> {
+        let file = path.with_extension("vbl.json");
+        match std::fs::read_to_string(&file) {
+            Ok(s) => serde_json::from_str(&s)
+                .map(Self)
+                .map_err(|e| format!("{}: {e}", file.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(format!("{}: {e}", file.display())),
+        }
+    }
+
+    /// Before the frame that row `n` records is run.
+    pub fn declare(&self, n: usize, state: &mut GameState) {
+        if let Some(v) = self.0.iter().find(|v| v.row == n) {
+            state.declare_vbl(v.pass, v.draws);
+        }
+    }
+}
+
+/// `$6c5d` as the row's sample shows it: part way through the pass when the VBL
+/// that took it fell inside one.
+pub fn sampled_rng(state: &GameState) -> u8 {
+    state.vbl.sample.unwrap_or(state.rng)
 }
 
 /// `$6da6`'s identity routine, as [`Latch`].
@@ -140,7 +192,8 @@ impl Computed {
             start.ai.at = s.at;
             start.ai.watched = s.watched;
         }
-        Ok(Computed { rows, start })
+        let vbls = Vbls::load(path)?;
+        Ok(Computed { rows, start, vbls })
     }
 
     /// Hand the opponent and the generator to the simulation.
@@ -149,6 +202,11 @@ impl Computed {
         state.opponent = Some(self.start);
         // With every draw from `$6c5d` made, the bonus roll can be too.
         state.bonus.no_placement = false;
+    }
+
+    /// [`Vbls::declare`].
+    pub fn declare(&self, n: usize, state: &mut GameState) {
+        self.vbls.declare(n, state);
     }
 
     /// The comparisons for the frame that row `n` records. `before` is the
@@ -185,7 +243,7 @@ impl Computed {
         v.push(Check {
             field: "rng".into(),
             expected: row.rng_6c5d.unwrap_or_default().into(),
-            got: after.rng.into(),
+            got: sampled_rng(after).into(),
         });
         v
     }
@@ -270,7 +328,7 @@ mod tests {
 
 #[cfg(test)]
 mod training_stages {
-    use super::Computed;
+    use super::{Computed, Vbls, sampled_rng};
     use crate::{Frame, checks, drive, feed_disc_inputs, seed_from};
     use disc_core::career::{Career, MatchResult};
     use disc_core::{GameState, MatchConfig, Mode};
@@ -321,19 +379,16 @@ mod training_stages {
             })
     }
 
-    /// [`torn`] for the generator, which has no `Frame` column: true when the
-    /// replay's `rng` is the row's, or the torn row's next.
-    fn rng_agrees(timing: &str, frames: &[Frame], rows: &[&str], n: usize, rng: u8) -> bool {
-        let at = |n: usize| {
-            serde_json::from_str::<serde_json::Value>(rows[n]).expect("json")["rng_6c5d"]
-                .as_u64()
-                .expect("rng")
-        };
-        u64::from(rng) == at(n)
-            || (!timing.is_empty()
-                && frames[n].outer != 0
-                && frames.get(n + 1).is_some_and(|next| next.outer == 0)
-                && u64::from(rng) == at(n + 1))
+    /// The generator as row `n` samples it. No tolerance: a VBL inside a pass
+    /// is declared (`<trace>.vbl.json`), and the sample is then the value part
+    /// way.
+    fn assert_rng(rows: &[&str], n: usize, state: &GameState, stage: u8) {
+        let row: serde_json::Value = serde_json::from_str(rows[n]).expect("json");
+        assert_eq!(
+            Some(u64::from(sampled_rng(state))),
+            row["rng_6c5d"].as_u64(),
+            "stage {stage} row {n}: rng"
+        );
     }
 
     /// The training recordings made again under the oracle's ST timing
@@ -383,31 +438,22 @@ mod training_stages {
             assert!(state.discs.iter().all(|d| d.active == 0));
             let lines: Vec<&str> = text.lines().collect();
             let mid = sampled_before_the_first_pass(&rows[0]);
+            let path = format!(
+                "{}/../../tests/fixtures/training_stage{stage}{timing}.ndjson",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let vbls = Vbls::load(std::path::Path::new(&path)).expect("vbl sidecar");
             for (n, (row, frame)) in rows.iter().zip(&frames).enumerate() {
                 if n > 0 {
                     feed_disc_inputs(&mut state, &frames[n - 1].seed());
                 }
+                vbls.declare(n, &mut state);
                 drive_set_up(&mut state, &frames, mid, n);
-                // `training_stage3_st`, two passes a VBL falls inside, while
-                // the opponent's dispatch is drawing from the generator. Each
-                // draw adds `$6ab5`, the counter's low byte, and a replay runs
-                // a pass under one value of it, so the generator is taken from
-                // the recording, these two times. Row 1: the first draw is
-                // made with one value and three with the next. Row 489: the
-                // blind throw's roll (`$da0e`) spins on a stride of `$20` until
-                // the VBL makes it `$21`, the deviation KNOWN_ISSUES.md records
-                // (bd discr-1e1.1.2.5), here in play.
-                if !timing.is_empty() && stage == 3 {
-                    if n == 1 {
-                        assert_eq!(state.rng, 19, "the straddled first pass");
-                        state.rng = 22;
-                    }
-                    if n == 489 {
-                        assert_eq!(state.rng, 96, "the spinning roll");
-                        state.rng = 160;
-                    }
-                }
                 if n == 0 && sampled_before_the_first_pass(row) {
+                    // Only a VBL inside the pass makes the generator comparable.
+                    if state.vbl.sample.is_some() {
+                        assert_rng(&lines, n, &state, stage);
+                    }
                     continue;
                 }
                 for c in checks(frame, &state) {
@@ -416,11 +462,7 @@ mod training_stages {
                     }
                     assert_eq!(c.got, c.expected, "stage {stage} row {n}: {}", c.field);
                 }
-                assert!(
-                    rng_agrees(timing, &frames, &lines, n, state.rng),
-                    "stage {stage} row {n}: rng {}",
-                    state.rng
-                );
+                assert_rng(&lines, n, &state, stage);
             }
             // Training's one end sequence has ended the match.
             assert_eq!(state.finished, 1, "stage {stage}");
@@ -440,12 +482,18 @@ mod training_stages {
     /// [`replay_from_set_up`], with `own_pacing` under `GameState::tick` alone:
     /// no recorded timing.
     fn replay_set_up_paced(rows: &[&str], own_pacing: bool) -> GameState {
+        replay_against(15, &Vbls::default(), rows, own_pacing)
+    }
+
+    /// [`replay_set_up_paced`] against another computer player, with the VBLs
+    /// inside passes declared.
+    fn replay_against(opponent: u8, vbls: &Vbls, rows: &[&str], own_pacing: bool) -> GameState {
         let frames: Vec<Frame> = rows
             .iter()
             .map(|l| serde_json::from_str(l).expect("fixture line"))
             .collect();
         let vbl = u32::from(frames[0].vbl_6ab4);
-        let mut state = GameState::new_match(MatchConfig::new(Mode::Challenge, 15), vbl);
+        let mut state = GameState::new_match(MatchConfig::new(Mode::Challenge, opponent), vbl);
         state.discs = frames[0].seed().discs;
         // `$6cb0` / `$6d30`, which set-up leaves (`Carried::cells`).
         for (player, before) in state.players.iter_mut().zip(frames[0].seed().players) {
@@ -466,22 +514,32 @@ mod training_stages {
                 state.tick_frame(&[], 0);
                 continue;
             }
+            // The rest of a pass a VBL fell inside shows in this row.
+            let cut = state.vbl.sample.is_some();
+            vbls.declare(n, &mut state);
             let (passes, _) = drive(&mut state, frame, own_pacing).expect("pacing");
             if n == 1 && mid_setup {
                 state.loop_frames += 1;
             }
             for c in checks(frame, &state) {
+                // A row whose VBL fell inside a pass holds what the rest of the
+                // pass has not yet written; the next row must show it.
+                if state.vbl.sample.is_some() && torn("_st", &frames, n, &state, &c.field) {
+                    continue;
+                }
                 assert_eq!(c.got, c.expected, "row {n}: {}", c.field);
             }
             assert_eq!(state.frame, u32::from(frame.vbl_6ab4), "row {n}");
             assert_eq!(
-                u64::from(state.rng),
+                u64::from(sampled_rng(&state)),
                 row["rng_6c5d"].as_u64().expect("rng"),
                 "row {n}: rng"
             );
             let bytes = row["pass_ai"].as_array().expect("pass_ai");
             if let Some(last) = bytes.last() {
-                assert_eq!(passes.len(), bytes.len(), "row {n}");
+                if !(cut && passes.is_empty()) {
+                    assert_eq!(passes.len(), bytes.len(), "row {n}");
+                }
                 let stick = state.opponent.expect("computer").stick;
                 assert_eq!(Some(u64::from(stick)), last.as_u64(), "row {n}: stick");
             }
@@ -576,6 +634,27 @@ mod training_stages {
                 "{name}"
             );
         }
+    }
+
+    /// Opponent 18's blind throw spins on a stride of `$20` in this match, at
+    /// row 473 (`match_spin_st.provenance.md`): with the draws before the VBL
+    /// declared, the generator and the stick after are the simulation's own,
+    /// on that row and every later one.
+    #[test]
+    fn a_match_whose_blind_throw_spins_replays_from_set_up() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/match_spin_st.ndjson"
+        );
+        let text = std::fs::read_to_string(path).expect("fixture");
+        let rows: Vec<&str> = text.lines().collect();
+        let vbls = Vbls::load(std::path::Path::new(path)).expect("vbl sidecar");
+        replay_against(18, &vbls, &rows, false);
+        // Without the count the generator cannot follow.
+        assert!(
+            std::panic::catch_unwind(|| replay_against(18, &Vbls::default(), &rows, false))
+                .is_err()
+        );
     }
 
     /// `match_walk`'s recipe under ST timing (`match_walk_st.provenance.md`).
@@ -703,6 +782,7 @@ mod training_stages {
                 if n > 0 {
                     feed_disc_inputs(&mut state, &frames[n - 1].seed());
                 }
+                computed.declare(n, &mut state);
                 let before = state.clone();
                 let passes = drive_set_up(&mut state, &frames, mid, n);
                 let mut all = checks(frame, &state);
@@ -713,6 +793,9 @@ mod training_stages {
                 }
                 let row: serde_json::Value = serde_json::from_str(line).expect("json");
                 if n == 0 && sampled_before_the_first_pass(&row) {
+                    if state.vbl.sample.is_some() {
+                        assert_rng(&lines, n, &state, stage);
+                    }
                     continue;
                 }
                 for c in all {
@@ -721,26 +804,7 @@ mod training_stages {
                     }
                     assert_eq!(c.got, c.expected, "stage {stage} row {n}: {}", c.field);
                 }
-                // The first pass of `training_chain3_st` draws across a VBL,
-                // as `training_stage3_st`'s does (`stages_set_up_here`).
-                if mid && n == 1 && stage == 3 {
-                    assert_eq!(state.rng, 245, "the straddled first pass");
-                    state.rng = 248;
-                    // and its blind throw's stick comes of those draws.
-                    let opponent = state.opponent.as_mut().expect("computed");
-                    assert_eq!(opponent.stick, 133, "the straddled roll");
-                    opponent.stick = 136;
-                    let held = &mut opponent.ai.plan[0];
-                    assert!(matches!(held, disc_core::ai::Step::Hold(133, _)));
-                    if let disc_core::ai::Step::Hold(stick, _) = held {
-                        *stick = 136;
-                    }
-                }
-                assert!(
-                    rng_agrees(timing, &frames, &lines, n, state.rng),
-                    "stage {stage} row {n}: rng {}",
-                    state.rng
-                );
+                assert_rng(&lines, n, &state, stage);
             }
             // The third stage's rows stop after the serves.
             if stage < 3 {
@@ -796,6 +860,7 @@ mod training_stages {
                 if n > 0 {
                     feed_disc_inputs(&mut state, &frames[n - 1].seed());
                 }
+                computed.declare(n, &mut state);
                 let before = state.clone();
                 let (passes, _) = drive(&mut state, frame, false).expect("pacing");
                 let mut all = checks(frame, &state);
@@ -810,11 +875,7 @@ mod training_stages {
                     }
                     assert_eq!(c.got, c.expected, "stage {stage} row {n}: {}", c.field);
                 }
-                assert!(
-                    rng_agrees(timing, &frames, &lines, n, state.rng),
-                    "stage {stage} row {n}: rng {}",
-                    state.rng
-                );
+                assert_rng(&lines, n, &state, stage);
             }
             if stage == 1 {
                 let result = MatchResult::from_record(&state.match_record).expect("a result");
@@ -848,6 +909,7 @@ mod training_stages {
         computed.seed(&mut state);
         for (n, w) in frames.windows(2).enumerate() {
             feed_disc_inputs(&mut state, &w[0].seed());
+            computed.declare(n + 1, &mut state);
             let before = state.clone();
             let (passes, _) = drive(&mut state, &w[1], false).expect("pacing");
             let mut all = checks(&w[1], &state);

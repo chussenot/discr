@@ -14,7 +14,7 @@ use disc_core::{DISC_SLOTS, GameState, PlayerId, Tile};
 use serde_json::{Value, json};
 
 use crate::computed::Computed;
-use crate::{Frame, drive, feed_disc_inputs, seed_from};
+use crate::{Frame, checks, drive, feed_disc_inputs, seed_from};
 
 const FIXTURE: &str = include_str!("../../../tests/fixtures/effect_runs.ndjson");
 
@@ -245,4 +245,24 @@ fn the_flashes_of_the_far_tiles_are_the_original_s() {
 fn a_mark_cut_off_the_screen_frees_its_slot() {
     let [_, marks, ..] = check("cut", "effects_cut.ndjson");
     assert!(marks > 20, "{marks}");
+}
+
+/// The same run's compared values, every row: player 1's animation cursor moves
+/// in a pass of a two-frame iteration just after row 0, and the hold the seed
+/// infers from that decides the hit box at row 27.
+#[test]
+fn the_cut_run_replays_through_the_two_frame_iteration_after_its_seed() {
+    let text = include_str!("../../../tests/fixtures/effects_cut.ndjson");
+    let frames: Vec<Frame> = text
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("fixture line"))
+        .collect();
+    let mut state = seed_from(&frames);
+    for w in frames.windows(2) {
+        feed_disc_inputs(&mut state, &w[0].seed());
+        drive(&mut state, &w[1], false).expect("pacing");
+        for c in checks(&w[1], &state) {
+            assert_eq!(c.got, c.expected, "frame {}: {}", w[1].frame, c.field);
+        }
+    }
 }

@@ -15,13 +15,22 @@ under test is untouched in every case.
 
     python3 scripts/ai_calls.py --seed seeds/match_challenge.seed \\
         --out tests/fixtures/ai_calls.ndjson --per-key 6
+
+`--spins N` with `--runs 0 --timing st` records only calls in play whose $da0e
+loop a VBL had to end, under the oracle's ST timing, with the number of draws
+the call made before that VBL (`vbl_after`):
+
+    python3 scripts/ai_calls.py --seed seeds/match_challenge.seed \\
+        --runs 0 --spins 2 --timing st --out tests/fixtures/ai_spins_st.ndjson
 """
 import argparse, collections, hashlib, itertools, json, os, random, struct, subprocess, sys, tempfile
 from concurrent.futures import ProcessPoolExecutor
-from oracle_timing import LEGACY  # reports/main-loop-pacing.md section 7
+import oracle_timing  # reports/main-loop-pacing.md section 7
+from oracle_timing import LEGACY
 
 ENTRY, RET = 0xD2CC, 0x10ECA
 BLIND = 0xDA12          # each draw of $da0e's loop
+DRAWS = 0xD07E, 0xD2FE, BLIND, 0xDF90      # every `add.b $6ab5` of the AI
 LO, HI = 0x6A00, 0x76C0
 TABLES = 0xE3F2
 REACH = 0x1556          # 8 masks; $a07a-$a088 clears a cell's bit in all of
@@ -119,7 +128,7 @@ def spins(j):
     """Calls in play whose $da0e loop only a VBL could end.  The frame counter
     and the generator are set so that the first frames of the run draw with a
     stride of 0 mod 16 from a nibble in C..F."""
-    oracle, ptrs, meta, frames, _table, ram, script = j
+    oracle, ptrs, meta, frames, _table, ram, script, timing = j
     recs, st = [], collections.Counter()
     with tempfile.TemporaryDirectory() as tmp:
         seed = os.path.join(tmp, "p.seed")
@@ -127,28 +136,33 @@ def spins(j):
         open(seed, "wb").write(ram)
         json.dump(dict(meta, sha256=hashlib.sha256(ram).hexdigest()), open(seed + ".json", "w"))
         open(sc, "w").write(script)
+        probes = []
+        for pc in DRAWS:
+            probes += ["--probe", hex(pc), "0x6ab4", "0x6ab6"]
         subprocess.run(
-            [oracle, *LEGACY, "--seed", seed, "--script", sc, "--frames", str(frames),
-             "--trace", "/dev/null", "--permissive", "--probe-out", out,
-             "--probe", hex(ENTRY), hex(LO), hex(HI),
-             "--probe", hex(BLIND), "0x6ab4", "0x6ab6",
+            [oracle, *oracle_timing.flags(timing), "--seed", seed, "--script", sc,
+             "--frames", str(frames), "--trace", "/dev/null", "--permissive",
+             "--probe-out", out, "--probe", hex(ENTRY), hex(LO), hex(HI), *probes,
              "--probe", hex(RET), hex(LO), hex(HI)],
             stderr=subprocess.DEVNULL)
-        pend, draws = None, 0
+        pend, words, blind = None, [], 0
         for line in open(out):
             try:
                 r = json.loads(line)
             except json.JSONDecodeError:
                 break
-            if r["pc"] == BLIND:
-                draws += 1
+            if r["pc"] in DRAWS:
+                words.append(r["mem"] if isinstance(r["mem"], str) else bytes(r["mem"]).hex())
+                blind += r["pc"] == BLIND
             elif r["pc"] == ENTRY:
-                pend, draws = bytes.fromhex(r["mem"]), 0
+                pend, words, blind = bytes.fromhex(r["mem"]), [], 0
             elif pend is not None:
                 mem = bytes.fromhex(r["mem"])
-                if draws > 100 and w(pend, 0x6AB4, LO) != w(mem, 0x6AB4, LO):
+                if blind > 100 and w(pend, 0x6AB4, LO) != w(mem, 0x6AB4, LO):
                     rec = record(pend, mem, ptrs)
-                    rec["spin"] = draws
+                    rec["spin"] = blind
+                    before = "%04x" % w(pend, 0x6AB4, LO)
+                    rec["vbl_after"] = sum(x == before for x in words)
                     recs.append(rec)
                     st["spun in $da0e until a VBL"] += 1
                 pend = None
@@ -349,6 +363,7 @@ def main():
     ap.add_argument("--slot3", type=int, default=0, metavar="N",
                     help="only write the calls that read tile flash slot 3: N "
                     "states per table, each with the slot unused and used")
+    oracle_timing.add_argument(ap)
     a = ap.parse_args()
     base = open(a.seed, "rb").read()
     meta = json.load(open(a.seed + ".json"))
@@ -376,7 +391,7 @@ def main():
             ram = bytearray(ram)
             put(ram, 0x6AB4, rng.randrange(65536) & 0xFFF0)
             ram[0x6C5D] = rng.randrange(256) | 0x0C
-            spin_jobs.append((a.oracle, ptrs, meta, a.frames, t, bytes(ram), script))
+            spin_jobs.append((a.oracle, ptrs, meta, a.frames, t, bytes(ram), script, a.timing))
     with ProcessPoolExecutor(a.jobs) as pool, open(a.out, "w") as f:
         fuzz = [(a.oracle, ptrs, base, a.seed, a.fuzz, t, a.rng * 1000 + t)
                 for t in range(1, N_TABLES + 1)] if a.fuzz else []

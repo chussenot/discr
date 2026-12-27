@@ -49,6 +49,7 @@ columns the current oracle adds; the shared columns are compared).
   simulation frees the same slot: in the `cut` run six slots are full, and the
   seventh mark (row 19) goes into the one the cut mark left. Without that the
   replay loses it.
-* `effects_cut.ai.json` is a copy of `match_idle.ai.json`. The `cut` run is for
-  the effects only: player 1's hit box parts at row 27, where the replay's
-  inferred animation hold is wrong for an iteration of two frames.
+* `effects_cut.ai.json` is a copy of `match_idle.ai.json`. The run replays
+  every compared value too: at row 27 player 1's hit box once parted, the
+  replay having inferred the animation hold one too long after a two-pass frame
+  (bd discr-1e1.1.2.12, fixed with the ST-timing recordings in `0dc17c6`).

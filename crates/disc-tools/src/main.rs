@@ -1647,6 +1647,9 @@ fn run(cli: &Cli) -> Result<bool, String> {
         // come from the frame being predicted. The divergence report quotes one
         // input; the first pass's is the one a reader wants.
         feed_keys(&mut state, prev, expected);
+        if let Some(o) = &opponent {
+            o.declare(tick + 1, &mut state);
+        }
         let before = opponent.is_some().then(|| state.clone());
         let ((passes, events), latched) = match &mut latches {
             Some(latches) => latches.drive(&mut state, expected)?,
