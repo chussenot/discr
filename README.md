@@ -158,11 +158,10 @@ picture is the ST's 320x200 with its backdrop and palette, enlarged by a whole
 factor.
 
 A match is the simulation's from setup to result, and what follows it is the
-original's progression. The menus offer the original's choices as text: one
-player, one of eight characters, then training (three stages), a challenge
-against any of the fifteen opponents, a tournament of four or the championship
-of fifteen. The clock and scores are the original's status display; the result
-is plain text.
+original's progression. From the opening through the menus, a match, the
+winner's screen or victory picture and back, the 320x200 picture is the
+original's; the game's title and the keys are written below it where the window
+has room.
 `disc-app --dump-frame <file.ppm> [ticks]` writes one frame to a file without
 opening a window.
 `mise run app-check` lints and tests it.

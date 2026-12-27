@@ -52,5 +52,5 @@ Implements: game-ui / "End of match screens"
 Depends on: 3, 5; round-rules; game-modes-and-progression
 Validation: `mise run app-check`
 
-- [ ] 6.1 Draw victory, game over and any intermediate screens; frames equal references
-- [ ] 6.2 Wire the measured follow-on for each result; scripted runs cover all three
+- [x] 6.1 Draw victory, game over and any intermediate screens; frames equal references
+- [x] 6.2 Wire the measured follow-on for each result; scripted runs cover all three

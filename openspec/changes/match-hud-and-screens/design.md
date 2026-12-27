@@ -142,7 +142,7 @@ is `disc-app/src/front.rs` and `front/show.rs`.
   or won, ends on the front end's text banner.
 - Escape while paused: the original's pause loop (`$1208a`) only ends on P, so
   Escape cannot act before it (code-read). The recreation abandons at once; not
-  changed here.
+  changed here. (Changed in group 6.)
 
 ## Findings (hatari2: endings)
 
@@ -151,6 +151,26 @@ in the code only: a win not by time-up gives 1/4 of the opponent's points and a
 knock-out or fall loss costs 1/8 of one's own, against 1/8 and 1/4 by time-up;
 a championship loss costs nothing. If both floors go at once the first side
 wins. `disc_core::career` already did all of this; nothing changed.
+
+## Findings (group 6)
+
+Records: `screens_{results,tournament,championship,two_players}.ndjson` (group
+3), `screens_transitions`, `screens_pause_escape`, `end_frames`,
+`results_hatari` (`energy_win`, `tournament_loss` added). Full account:
+`docs/disc-notes.md`, "A match's end and the dissolves".
+
+- The winner's screen (`$942c`) and the victory picture (`$95ac`) are the only
+  screens after a match; every recorded one is reproduced. There is no game
+  over picture. "Three" in task 6.2 is read as win, loss and the level match,
+  which has no screen.
+- "Fade" at a match's opening was wrong: the court dissolves in (`$12126`)
+  while the colours fade, and is dissolved away on the exit (`$12092`).
+- Task 6 needed no rule in `disc-core`.
+- Escape does nothing while paused (measured; was code-read).
+- A match's last frames equal the original's: a player whose end sequence is
+  over is not drawn there either.
+- Not timed: the fade out of the versus and result screens before what
+  follows, and the floppy's loads (not kept).
 
 ## Open Questions
 

@@ -362,7 +362,8 @@ fn a_result_is_read_from_the_match_record() {
 }
 
 /// `results_hatari.ndjson` (Hatari): MACDO's points after matches ended by a
-/// fall, by energy and by the clock, won and lost. Each record holds the match
+/// fall, by energy and by the clock, won and lost, a knock-out win and a
+/// tournament loss among them. Each record holds the match
 /// as the loop was left and the points once `$11782` had run.
 #[test]
 fn every_recorded_ending_changes_the_points_as_the_original_does() {
@@ -379,6 +380,15 @@ fn every_recorded_ending_changes_the_points_as_the_original_does() {
         career.ratings[0] = word(&r["points_before"]);
         let config = match int(&r["type_6ca0"]) {
             2 => career.start_challenge(0, byte(&r["opp_6c60"])),
+            3 => {
+                let config = career.start_tournament(0, &mut 0, 1);
+                // The draw was the run's own: play the one it had.
+                config.map(|mut c| {
+                    c.opponent = byte(&r["opp_6c60"]);
+                    career.game.as_mut().expect("a tournament").opponent = c.opponent;
+                    c
+                })
+            }
             4 => career.start_championship(0),
             other => panic!("type {other}"),
         };
@@ -396,5 +406,5 @@ fn every_recorded_ending_changes_the_points_as_the_original_does() {
         assert_eq!(step.screen, Some(Screen::AfterGame), "{}", r["tag"]);
         seen += 1;
     }
-    assert_eq!(seen, 7);
+    assert_eq!(seen, 9);
 }

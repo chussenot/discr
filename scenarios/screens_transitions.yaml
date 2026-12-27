@@ -1,0 +1,34 @@
+# match-hud-and-screens 6: the dissolve that opens a match ($12126) and the one
+# that closes it ($12092), step by step, CHALLENGE against DOUGH.
+#
+# A capture at $121aa (in) or $12104 (out) is the step just flipped to (d4 counts
+# 7 down to 0); `shown` is the video chip's colours then. `exit` is the match
+# loop left ($97ea), `after` the return from the wipe to what follows ($11782).
+# `vbls` is the number of VBLs since the capture before.  The match is ended by
+# the clock at its first loop iteration, as in screens_results.
+#
+#   python3 scripts/screens_hatari.py scenarios/screens_transitions.yaml --work DIR
+name: screens_transitions
+steps:
+  - {boot: true}
+  - {menu: true}
+  - {tap: Fire}          # ONE PLAYER
+  - {wait: 100}
+  - {tap: Fire}          # MACDO
+  - {wait: 100}
+  - {tap: Right}         # CHALLENGE
+  - {tap: Fire}
+  - {wait: 100}
+  - {tap: Right, times: 8}   # DOUGH
+  - {tap: Fire}
+  - {capture: versus, at: versus}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $5", "w w $6d92 $1", "w l $6c7c 0", "w b $6c81 0"]
+  - capture_seq:
+      - {tag: "in_step%d", pc: 0x121aa, reg: d4, values: [7, 6, 5, 4, 3, 2, 1, 0], timed: true, hw: true}
+      - {tag: "seeded%d", pc: 0x969e, reg: pc, values: [0x969e], timed: true, after: true, hw: true}
+      - {tag: "exit%d", pc: 0x97ea, reg: pc, values: [0x97ea], timed: true, after: true, hw: true, volatile: true}
+      - {tag: "out_step%d", pc: 0x12104, reg: d4, values: [7, 6, 5, 4, 3, 2, 1, 0], timed: true, after: true, hw: true}
+      - {tag: "after%d", pc: 0x11782, reg: pc, values: [0x1782], timed: true, after: true, hw: true}
+    tap_after: Fire
+  - {capture: result, at: result}

@@ -51,6 +51,7 @@ mod project;
 mod screen;
 mod status;
 mod tiles;
+mod transition;
 
 use std::mem;
 
@@ -61,15 +62,16 @@ use macroquad::prelude::*;
 use audio::Sfx;
 use backdrop::Backdrop;
 use controls::Controllers;
-use flow::{BANNER_VBLS, Session, WIPE_VBLS};
-use frame::{Fade, LineColours};
+use flow::{Session, WIPE_VBLS};
+use frame::LineColours;
 use front::show::Show as FrontShow;
 use gfx::{Art, SpriteAtlas};
-use menu::{Menu, Page, Setup};
+use menu::{Menu, Page, Ranked, Setup};
 use opening::{Movie, Show};
 use screen::Canvas;
 use status::{Name, StatusArt};
 use tiles::TileArt;
+use transition::{Dissolve, Masks};
 
 /// One PAL VBL. ST video is 50 Hz and `$8198` runs once per frame.
 const TICK_SECS: f64 = 1.0 / 50.0;
@@ -112,9 +114,9 @@ enum Phase {
     /// It has a result; this many VBLs of the original's screen wipe are left
     /// before the result is applied.
     Wipe(u8),
-    /// The result is applied and shown. With a next match, `hold` counts down
-    /// to it; without one, the player dismisses it.
-    Banner { step: Step, hold: u16 },
+    /// The result is applied and the winner's screen or the victory picture is
+    /// up, until fire.
+    Result,
     /// The game is over: back to the menu.
     Menu,
 }
@@ -131,8 +133,8 @@ struct MatchState {
     /// between its matches.
     seats: [u8; 2],
     phase: Phase,
-    /// A match began since the drawing last looked, so it opens from black.
-    opened: bool,
+    /// The match's opening dissolve, while it runs.
+    opening: Option<Dissolve>,
     clock: Clock,
     pads: Controllers,
     /// The original `.SPL` samples, silent by default -- see [`Self::with_sfx`].
@@ -151,8 +153,27 @@ struct MatchState {
     /// What the match was set up from, kept to set it up again once the
     /// versus screen is left.
     config: MatchConfig,
-    /// The versus screen, while it is up.
-    versus: Option<FrontShow>,
+    /// The screen between matches, while it is up: the versus screen before
+    /// one, or in [`Phase::Result`] the winner's screen or the victory picture.
+    card: Option<Card>,
+    /// What the last finished match was followed by.
+    last: Step,
+}
+
+/// A screen between matches that waits for fire.
+struct Card {
+    show: FrontShow,
+    /// Fire was pressed. A press during the fade in takes effect at its end.
+    fired: bool,
+}
+
+impl Card {
+    fn new(view: front::View) -> Self {
+        Card {
+            show: FrontShow::new(view),
+            fired: false,
+        }
+    }
 }
 
 impl MatchState {
@@ -163,7 +184,8 @@ impl MatchState {
         let names = match_names(&session, setup, &cur);
         MatchState {
             config,
-            versus: None,
+            card: None,
+            last: Step::default(),
             seats: session.career.game.map_or(setup.seats, |g| g.seats),
             names,
             status: StatusArt::default(),
@@ -172,7 +194,7 @@ impl MatchState {
             session,
             setup,
             phase: Phase::Playing,
-            opened: true,
+            opening: None,
             clock: Clock::default(),
             pads: Controllers::new(setup.kind == GameType::TwoPlayers),
             sfx: Sfx::default(),
@@ -217,6 +239,10 @@ impl MatchState {
     /// Advance exactly one 50 Hz tick.
     fn step_tick(&mut self) {
         self.sfx.tick();
+        // The match behind a versus screen has not begun.
+        if self.card.is_some() && self.phase == Phase::Playing {
+            return;
+        }
         match self.phase {
             Phase::Playing => {
                 self.prev = self.cur.clone();
@@ -245,19 +271,8 @@ impl MatchState {
                     self.apply_result();
                 }
             }
-            Phase::Banner { step, hold } => {
-                self.idle_vbl();
-                if let Some(config) = step.next {
-                    if hold > 1 {
-                        self.phase = Phase::Banner {
-                            step,
-                            hold: hold - 1,
-                        };
-                    } else {
-                        self.open(config);
-                    }
-                }
-            }
+            // [`MatchState::card_vbl`] runs the screen.
+            Phase::Result => self.idle_vbl(),
             Phase::Menu => {}
         }
         self.session.vbl = self.cur.frame;
@@ -268,95 +283,147 @@ impl MatchState {
         self.cur.tick([Input::default(); 2]);
     }
 
-    /// `$11782`: update ratings and the game, and decide what follows. The
-    /// original shows no screen after training or an abandoned match, so
-    /// neither does this.
+    /// `$11782`: update ratings and the game, and go where the original goes:
+    /// the winner's screen or the victory picture, the next match, or, after
+    /// training and an abandoned one player match, the menus.
     fn apply_result(&mut self) {
         self.session.career.keep(&self.cur);
-        let step = self.session.finish(&self.cur).unwrap_or_default();
-        self.phase = if step.next.is_none() && step.screen.is_none() {
-            Phase::Menu
+        self.last = self.session.finish(&self.cur).unwrap_or_default();
+        if let Some(view) = self.result_view() {
+            self.card = Some(Card::new(view));
+            self.phase = Phase::Result;
+        } else if let Some(config) = self.last.next {
+            self.open(config);
         } else {
-            Phase::Banner {
-                step,
-                hold: BANNER_VBLS,
-            }
+            self.phase = Phase::Menu;
+        }
+    }
+
+    /// The screen the last match's result asks for. A two player series names
+    /// who started on each side; a one player game the player and the opponent.
+    fn result_view(&self) -> Option<front::View> {
+        let players = if self.setup.kind == GameType::TwoPlayers {
+            self.setup.seats.map(Ranked::Player)
+        } else {
+            [
+                Ranked::Player(self.setup.seats[0]),
+                Ranked::Opponent(self.cur.match_record.opponent),
+            ]
         };
+        front::result_view(&self.session.career, self.setup.kind, &self.last, players)
+    }
+
+    /// Set the match up at frame counter `vbl`, with what the match before it
+    /// left (`$968a`).
+    fn set_up(&mut self, config: MatchConfig, vbl: u32) {
+        self.config = config;
+        self.cur = GameState::new_match_after(config, vbl, &self.session.career.carried);
+        self.prev = self.cur.clone();
     }
 
     /// Set up the next match of the game.
     fn open(&mut self, config: MatchConfig) {
-        self.config = config;
-        self.cur = GameState::new_match_after(config, self.cur.frame, &self.session.career.carried);
+        self.set_up(config, self.cur.frame);
         self.seats = self.session.career.game.map_or(self.seats, |g| g.seats);
         self.names = match_names(&self.session, self.setup, &self.cur);
-        self.prev = self.cur.clone();
         self.phase = Phase::Playing;
-        self.opened = true;
+        self.begin();
+    }
+
+    /// What comes before a match is played: its versus screen if it has one,
+    /// then its opening dissolve (`$9628`).
+    fn begin(&mut self) {
+        self.show_versus();
+        self.opening = self.card.is_none().then(Dissolve::new);
+    }
+
+    /// One VBL of the match: its opening dissolve, after which it is set up
+    /// from where the frame counter has got to (`$968a`), and then the ticks.
+    fn vbl(&mut self, table: &LineColours) {
+        let Some(dissolve) = &mut self.opening else {
+            self.step_tick();
+            return;
+        };
+        self.session.vbl = self.session.vbl.wrapping_add(1);
+        if dissolve.vbl(table) {
+            self.opening = None;
+            self.set_up(self.config, self.session.vbl);
+        }
     }
 
     /// Show the versus screen, if this match has one, before it is played.
     fn show_versus(&mut self) {
-        self.versus = front::versus_view(&self.session.career, self.cur.match_record.opponent)
-            .map(FrontShow::new);
+        self.card = self.versus_view().map(Card::new);
     }
 
-    /// One VBL of the versus screen, which `fire` on either joystick leaves.
-    /// The frame counter runs on, and the match is set up from where it has got
-    /// to, as the original seeds it after the screen (`$968a`).
-    fn versus_vbl(&mut self, fire: bool, colours: &LineColours) {
-        let Some(show) = &mut self.versus else { return };
+    fn versus_view(&self) -> Option<front::View> {
+        front::versus_view(&self.session.career, self.cur.match_record.opponent)
+    }
+
+    /// One VBL of the screen between matches, which `fire` on either joystick
+    /// leaves (`$93fa`, `$9514`, `$9606`). The frame counter runs on. After the
+    /// versus screen the match is set up from where it has got to, as the
+    /// original seeds it after the screen (`$968a`); after a result the game is
+    /// over.
+    fn card_vbl(&mut self, fire: bool, colours: &LineColours) {
+        let wanted = if self.phase == Phase::Result {
+            self.result_view()
+        } else {
+            self.versus_view()
+        };
+        let Some(card) = &mut self.card else { return };
+        card.fired |= fire;
         self.session.vbl = self.session.vbl.wrapping_add(1);
-        let wanted = (!fire && !show.leaving())
-            .then(|| front::versus_view(&self.session.career, self.cur.match_record.opponent))
-            .flatten();
-        if show.vbl(wanted, colours) {
-            self.versus = None;
-            self.cur = GameState::new_match_after(
-                self.config,
-                self.session.vbl,
-                &self.session.career.carried,
-            );
-            self.prev = self.cur.clone();
+        let wanted = wanted.filter(|_| !card.fired && !card.show.leaving());
+        if !card.show.vbl(wanted, colours) {
+            return;
+        }
+        self.card = None;
+        if self.phase == Phase::Result {
+            self.phase = Phase::Menu;
+        } else {
+            // The court the dissolve brings in.
+            self.set_up(self.config, self.session.vbl);
+            self.opening = Some(Dissolve::new());
         }
     }
 
-    /// Escape. In a match this is the original's abandon key; between matches
-    /// it gives up the rest of the game, after applying a result already won
-    /// or lost.
+    /// Escape, the original's abandon key. Only the match loop reads it
+    /// (`$97d0`): the winner's screen waits for fire, and the pause loop
+    /// (`$1208a`) goes on, the key forgotten by the time P ends it
+    /// (`screens_pause_escape.ndjson`).
     fn escape(&mut self) {
+        if self.phase == Phase::Playing && !self.cur.match_record.paused {
+            self.cur.abandon();
+        }
+    }
+
+    /// The picture of the match: the latest tick's; before the loop starts, the
+    /// court dissolving in (`$12126`); after it is left,
+    /// the court wiped away (`$12092`) and then nothing.
+    fn picture(&self, backdrop: &Backdrop, masks: &Masks) -> frame::Frame {
+        let court = || compose::court(&self.cur, backdrop, &self.gfx);
+        if let Some(dissolve) = &self.opening {
+            return dissolve.draw(masks, court());
+        }
         match self.phase {
-            Phase::Playing => {
-                self.cur.set_paused(false);
-                self.cur.abandon();
+            Phase::Wipe(left) => {
+                if let Some(step) = transition::wipe_step(WIPE_VBLS - left) {
+                    let mut frame = court();
+                    masks.wipe(&mut frame, step);
+                    return frame;
+                }
             }
-            Phase::Wipe(_) => {
-                self.apply_result();
-                self.leave();
-            }
-            Phase::Banner { .. } | Phase::Menu => self.leave(),
+            Phase::Menu => return frame::Frame::new(),
+            Phase::Playing | Phase::Result => {}
         }
-    }
-
-    /// The result's line.
-    fn result_text(&self, step: &Step) -> String {
-        let series = (self.setup.kind == GameType::TwoPlayers).then_some(hud::Series {
-            sides: self.seats,
-            starters: self.setup.seats,
-        });
-        hud::banner(&self.cur.match_record, step, series.as_ref())
-    }
-
-    /// Fire on a result with no next match: back to the menu.
-    fn dismiss(&mut self) {
-        if matches!(self.phase, Phase::Banner { step, .. } if step.next.is_none()) {
-            self.leave();
-        }
-    }
-
-    fn leave(&mut self) {
-        self.session.career.game = None;
-        self.phase = Phase::Menu;
+        compose::match_frame(
+            &self.cur,
+            backdrop,
+            &self.sprites,
+            &self.gfx,
+            (&self.status, self.names),
+        )
     }
 
     /// The Tab key, the manual's pause. The original's is `P` (`$19`), which
@@ -372,21 +439,19 @@ fn match_names(session: &Session, setup: Setup, state: &GameState) -> [Name; 2] 
     status::names(setup.kind, seats, state.match_record.opponent)
 }
 
-/// Draws the latest tick: the native frame, enlarged, and over it the front
-/// end's own text: the game, the keys and the banners.
-fn draw_match(ms: &MatchState, canvas: &Canvas, backdrop: &Backdrop, opening: &Fade) {
-    let cur = &ms.cur;
-    let frame = compose::match_frame(
-        cur,
-        backdrop,
-        &ms.sprites,
-        &ms.gfx,
-        Some(opening),
-        (&ms.status, ms.names),
-    );
-    canvas.show(&frame);
+/// The room below the picture that the front end's two lines take.
+const TEXT_MARGIN: f32 = 36.0;
 
-    let record = &cur.match_record;
+/// Draws the latest tick: the native frame, enlarged, and below it, where the
+/// window has room, the front end's own text: the game and the keys. Never on
+/// the picture.
+fn draw_match(ms: &MatchState, canvas: &Canvas, backdrop: &Backdrop, masks: &Masks) {
+    let at = canvas.show(&ms.picture(backdrop, masks));
+    if at.y < TEXT_MARGIN {
+        return;
+    }
+
+    let record = &ms.cur.match_record;
     // Not the original's: which game this is. Kept off the status display.
     draw_text(
         hud::title_line(
@@ -395,7 +460,7 @@ fn draw_match(ms: &MatchState, canvas: &Canvas, backdrop: &Backdrop, opening: &F
             record.opponent,
         ),
         12.0,
-        screen_height() - 26.0,
+        screen_height() - 22.0,
         16.0,
         GRAY,
     );
@@ -403,29 +468,7 @@ fn draw_match(ms: &MatchState, canvas: &Canvas, backdrop: &Backdrop, opening: &F
         .setup
         .seats
         .map(|c| character_name(usize::from(c)).unwrap_or("?"));
-    draw_text(ms.pads.help(keys), 12.0, screen_height() - 10.0, 14.0, GRAY);
-    let banner = match ms.phase {
-        Phase::Banner { step, .. } => Some(ms.result_text(&step)),
-        // Nothing is drawn over a paused match (`$1208a`).
-        _ => None,
-    };
-    if let Some(banner) = banner {
-        let w = measure_text(&banner, None, 24, 1.0).width;
-        draw_rectangle(
-            screen_width() * 0.5 - w * 0.5 - 10.0,
-            screen_height() * 0.5 - 20.0,
-            w + 20.0,
-            40.0,
-            Color::new(0.0, 0.0, 0.0, 0.7),
-        );
-        draw_text(
-            banner,
-            screen_width() * 0.5 - w * 0.5,
-            screen_height() * 0.5 + 6.0,
-            24.0,
-            WHITE,
-        );
-    }
+    draw_text(ms.pads.help(keys), 12.0, screen_height() - 6.0, 14.0, GRAY);
 }
 
 /// The menus between two games, worked by the two joystick ports.
@@ -519,6 +562,8 @@ struct Assets {
     movie: Movie,
     /// The pictures of the screens outside a match.
     front: front::Art,
+    /// The dot dissolves' masks.
+    masks: Masks,
 }
 
 /// Read and decode the image at `path`. The error names the path: there is no
@@ -533,12 +578,14 @@ fn load_assets(path: &std::path::Path) -> Result<Assets, String> {
         .collect::<Result<_, _>>()?;
     let movie = Movie::load(&image).map_err(fail)?;
     let front = front::Art::load(&image).map_err(fail)?;
+    let masks = Masks::load(&memory).map_err(fail)?;
     Ok(Assets {
         image,
         art,
         backdrops,
         movie,
         front,
+        masks,
     })
 }
 
@@ -561,9 +608,9 @@ fn main() {
     audio::run_silent_without_a_device();
     let window = Conf {
         window_title: "Disc (1990, Loriciel) -- disc-core front end".into(),
-        // Three times the ST's 320x200.
+        // Three times the ST's 320x200, and room for the text below it.
         window_width: 960,
-        window_height: 600,
+        window_height: 600 + 2 * TEXT_MARGIN as i32,
         ..Default::default()
     };
     macroquad::Window::from_config(window, run(assets));
@@ -582,10 +629,6 @@ async fn run(assets: Assets) {
     let status = assets.art.status.clone();
 
     let canvas = Canvas::new();
-    // The fade in of the match being shown; the game waits for it, as the
-    // original opens a match before its main loop runs.
-    let mut opening = Fade::from_black();
-
     let mut screen = Screen::Opening {
         show: Show::new(),
         session: Session::default(),
@@ -597,8 +640,7 @@ async fn run(assets: Assets) {
             .with_gfx(gfx.clone())
             .with_sprites(sprites.clone())
             .with_status(status.clone());
-        ms.show_versus();
-        ms.opened = false;
+        ms.begin();
         Screen::Match(Box::new(ms))
     };
 
@@ -639,20 +681,21 @@ async fn run(assets: Assets) {
                 let picture = assets.front.draw(&menus.show.view());
                 canvas.show(&menus.show.faded(picture));
             }
-            Screen::Match(ms) if ms.versus.is_some() => {
-                // Either fire, as the versus screen waits for it (`$93fa`).
-                let fire = Controllers::either_fire(|k| is_key_pressed(k.code()));
-                let mut fire = fire;
+            Screen::Match(ms) if ms.card.is_some() => {
+                // Either fire, as these screens wait for it.
+                let mut fire = Controllers::either_fire(|k| is_key_pressed(k.code()));
                 for _ in 0..ms.clock.feed(f64::from(get_frame_time())) {
-                    ms.versus_vbl(mem::take(&mut fire), &assets.front.colours);
+                    ms.card_vbl(mem::take(&mut fire), &assets.front.colours);
                 }
-                if let Some(show) = &ms.versus {
-                    let picture = assets.front.draw(&show.view());
-                    canvas.show(&show.faded(picture));
+                if let Some(card) = &ms.card {
+                    let picture = assets.front.draw(&card.show.view());
+                    canvas.show(&card.show.faded(picture));
+                } else if ms.phase == Phase::Menu {
+                    let after = Menu::after(ms.setup, true);
+                    next_screen = Some(Screen::Menu(Box::new(Menus::new(after, ms.session))));
                 } else {
                     // The keys held now are not the match's first report.
                     ms.pads.settle(|k| is_key_down(k.code()));
-                    opening = Fade::from_black();
                 }
             }
             Screen::Match(ms) => {
@@ -661,32 +704,22 @@ async fn run(assets: Assets) {
                 if is_key_pressed(KeyCode::Escape) {
                     ms.escape();
                 }
-                if Controllers::either_fire(|k| is_key_pressed(k.code())) {
-                    ms.dismiss();
-                }
                 if is_key_pressed(KeyCode::Tab) && ms.phase == Phase::Playing {
                     ms.toggle_pause();
                 }
                 if is_key_pressed(KeyCode::R) {
                     next_screen = Some(start(ms.session, ms.setup));
                 } else {
-                    if mem::take(&mut ms.opened) {
-                        opening = Fade::from_black();
-                        ms.show_versus();
-                        if ms.versus.is_some() {
-                            continue;
-                        }
+                    if ms.card.is_some() {
+                        // The next match's versus screen: the arm above.
+                        continue;
                     }
                     let opponent = usize::from(ms.cur.match_record.opponent);
                     let backdrop = &assets.backdrops[opponent - 1];
                     for _ in 0..ms.clock.feed(f64::from(get_frame_time())) {
-                        if opening.running() {
-                            opening.vbl(&backdrop.table);
-                        } else {
-                            ms.step_tick();
-                        }
+                        ms.vbl(&backdrop.table);
                     }
-                    draw_match(ms, &canvas, backdrop, &opening);
+                    draw_match(ms, &canvas, backdrop, &assets.masks);
                     if ms.phase == Phase::Menu {
                         let after = Menu::after(ms.setup, true);
                         next_screen = Some(Screen::Menu(Box::new(Menus::new(after, ms.session))));
@@ -852,17 +885,54 @@ mod tests {
         ms.show_versus();
         assert_eq!(ms.names, [*b"MACDO   ", *b"SHARK   "]);
         for _ in 0..100 {
-            ms.versus_vbl(false, &colours);
+            ms.card_vbl(false, &colours);
         }
-        assert!(ms.versus.is_some(), "the screen waits for fire");
-        ms.versus_vbl(true, &colours);
+        assert!(ms.card.is_some(), "the screen waits for fire");
+        ms.card_vbl(true, &colours);
         for _ in 0..40 {
-            ms.versus_vbl(false, &colours);
+            ms.card_vbl(false, &colours);
         }
-        assert!(ms.versus.is_none());
+        assert!(ms.card.is_none());
         assert!(ms.cur.frame > menus.session.vbl + 100);
         assert_eq!(ms.cur.frame, ms.session.vbl);
         assert_eq!(ms.cur.match_record.opponent, 14);
+
+        // On through the dissolve, the match, the winner's screen and back to
+        // the game types, as a won challenge goes (`screens_results`).
+        while ms.opening.is_some() {
+            ms.vbl(&colours);
+        }
+        for _ in 0..100 {
+            ms.vbl(&colours);
+        }
+        knock_out_opponent(&mut ms);
+        assert_eq!(finish_match(&mut ms), Phase::Result);
+        leave_card(&mut ms);
+        assert_eq!(ms.phase, Phase::Menu);
+        let menus = Menus::new(Menu::after(ms.setup, true), ms.session);
+        assert_eq!(menus.menu.page(), Page::GameType);
+    }
+
+    /// There is no drawn result (`$9760`): level at time-up, the match goes on
+    /// until a score differs, and then the winner's screen comes.
+    #[test]
+    fn a_level_match_goes_on_at_time_up() {
+        let mut ms = game(GameType::Challenge);
+        ms.cur.match_record.clock = [0; 4];
+        ms.cur.match_record.clock_sub = 0;
+        for _ in 0..120 {
+            ms.step_tick();
+        }
+        assert!(ms.cur.match_record.time_up);
+        assert_eq!((ms.cur.result(), ms.phase), (None, Phase::Playing));
+        assert!(ms.card.is_none());
+        assert_eq!(ms.cur.match_record.score, [0; 2]);
+        ms.cur.match_record.award_point(PlayerId::One);
+        assert_eq!(finish_match(&mut ms), Phase::Result);
+        let front::View::Winner { face, .. } = shown_result(&ms) else {
+            panic!("{:?}", shown_result(&ms))
+        };
+        assert_eq!(face.who, Ranked::Player(0));
     }
 
     /// Training goes to its match with no versus screen (`$92b6`).
@@ -870,7 +940,7 @@ mod tests {
     fn training_has_no_versus_screen() {
         let mut ms = game(GameType::Training);
         ms.show_versus();
-        assert!(ms.versus.is_none());
+        assert!(ms.card.is_none());
     }
 
     /// The keys down from now on.
@@ -878,7 +948,7 @@ mod tests {
         ms.pads.poll(|k| keys.contains(&k), |_| false);
     }
 
-    use disc_core::career::{CHAMPION, RATING_CAP, Screen as AfterScreen, opponent_rating};
+    use disc_core::career::{CHAMPION, RATING_CAP, opponent_rating};
     use disc_core::{Mode, Outcome};
 
     /// The opponent of the tests' challenges: EAGLE, whose AI table the
@@ -915,6 +985,29 @@ mod tests {
         ms.cur.players[1].down = true;
     }
 
+    /// Fire on the screen that is up, then the fade out.
+    fn leave_card(ms: &mut MatchState) {
+        let colours = [0x0777; 16];
+        ms.card_vbl(true, &colours);
+        for _ in 0..100 {
+            ms.card_vbl(false, &colours);
+        }
+        assert!(ms.card.is_none());
+    }
+
+    /// The winner's screen or victory picture that is up.
+    fn shown_result(ms: &MatchState) -> front::View {
+        assert_eq!(ms.phase, Phase::Result);
+        ms.card.as_ref().expect("a screen").show.view()
+    }
+
+    fn winner(who: Ranked, points: u16, kind: GameType) -> front::View {
+        front::View::Winner {
+            face: front::Face { who, points },
+            kind,
+        }
+    }
+
     /// Play the match to its result, then the wipe.
     fn finish_match(ms: &mut MatchState) -> Phase {
         play_out(ms);
@@ -924,19 +1017,74 @@ mod tests {
         ms.phase
     }
 
-    /// Win the current match and go on to the next, which the result shows for
-    /// a while first.
+    /// Win the current match and go on to the next, which follows with no
+    /// screen of its own but its versus screen, left with fire.
     fn win_and_go_on(ms: &mut MatchState) {
         knock_out_opponent(ms);
-        let Phase::Banner { step, .. } = finish_match(ms) else {
-            panic!("{:?}", ms.phase)
-        };
-        assert!(step.won && step.next.is_some(), "{step:?}");
-        for _ in 0..BANNER_VBLS {
-            ms.step_tick();
-        }
-        assert_eq!(ms.phase, Phase::Playing);
+        assert_eq!(finish_match(ms), Phase::Playing);
+        assert!(ms.last.won && ms.last.next.is_some(), "{:?}", ms.last);
         assert_eq!(ms.cur.result(), None);
+        leave_card(ms);
+    }
+
+    /// A match dissolves in before it is played (`$12126`), after the versus
+    /// screen where there is one; the frame counter runs through it and seeds
+    /// the match.
+    #[test]
+    fn a_match_is_seeded_after_its_opening_dissolve() {
+        let colours = [0x0777; 16];
+        for kind in [GameType::Training, GameType::Championship] {
+            let mut ms = game(kind);
+            ms.begin();
+            if ms.card.is_some() {
+                leave_card(&mut ms);
+            }
+            assert!(ms.opening.is_some(), "{kind:?}");
+            let start = ms.session.vbl;
+            let frame = ms.cur.frame;
+            for _ in 1..transition::IN_VBLS {
+                ms.vbl(&colours);
+                assert_eq!(ms.cur.frame, frame);
+            }
+            ms.vbl(&colours);
+            assert!(ms.opening.is_none());
+            assert_eq!(ms.cur.frame, start + u32::from(transition::IN_VBLS));
+            // The match runs from here.
+            for _ in 0..10 {
+                ms.vbl(&colours);
+            }
+            assert!(ms.cur.frame > start + u32::from(transition::IN_VBLS));
+        }
+    }
+
+    /// Between the matches of a game the versus screen waits for fire
+    /// (`$93fa`), however long, and no match runs behind it. A press while it
+    /// fades in is not lost.
+    #[test]
+    fn the_next_match_waits_for_fire_on_the_versus_screen() {
+        let colours = [0x0777; 16];
+        for kind in [GameType::Tournament, GameType::Championship] {
+            let mut ms = game(kind);
+            knock_out_opponent(&mut ms);
+            assert_eq!(finish_match(&mut ms), Phase::Playing);
+            let frame = ms.cur.frame;
+            for _ in 0..1000 {
+                ms.step_tick();
+                ms.card_vbl(false, &colours);
+            }
+            assert!(ms.card.is_some(), "{kind:?}");
+            assert_eq!(ms.cur.frame, frame);
+            leave_card(&mut ms);
+            assert_eq!(ms.cur.frame, ms.session.vbl);
+
+            // Fire on the first VBL of the fade in.
+            ms.show_versus();
+            ms.card_vbl(true, &colours);
+            for _ in 0..100 {
+                ms.card_vbl(false, &colours);
+            }
+            assert!(ms.card.is_none(), "{kind:?}");
+        }
     }
 
     /// The rating rule of a won match (`$117dc`, game-modes "Rating changes"),
@@ -979,8 +1127,8 @@ mod tests {
     }
 
     /// An idle player 1 loses a whole challenge: the opponent walks and throws
-    /// by its own decisions, the simulation ends the match, the result screen
-    /// is the only thing left and the rating stays.
+    /// by its own decisions, the simulation ends the match, the winner's screen
+    /// names the opponent and the rating stays.
     #[test]
     fn a_challenge_is_played_to_its_end() {
         let mut ms = game(GameType::Challenge);
@@ -999,20 +1147,20 @@ mod tests {
         assert!(moved, "the opponent never walked");
         assert!(thrown >= 2, "the opponent threw {thrown} disc(s)");
         assert_eq!(ms.cur.result(), Some(Outcome::Winner(PlayerId::Two)));
-        let Phase::Banner { step, .. } = finish_match(&mut ms) else {
-            panic!("{:?}", ms.phase)
-        };
+        assert_eq!(finish_match(&mut ms), Phase::Result);
+        let eagle = Ranked::Opponent(CHALLENGED);
+        let theirs = opponent_rating(CHALLENGED).expect("a roster opponent");
         assert_eq!(
-            (step.next, step.screen),
-            (None, Some(AfterScreen::AfterGame))
+            shown_result(&ms),
+            winner(eagle, theirs, GameType::Challenge)
         );
-        assert!(!step.won);
-        // The result waits for the player.
+        // The screen waits for fire, and Escape is not fire.
         for _ in 0..1000 {
-            ms.step_tick();
+            ms.card_vbl(false, &[0x0777; 16]);
         }
-        assert!(matches!(ms.phase, Phase::Banner { .. }));
-        ms.dismiss();
+        ms.escape();
+        assert_eq!(ms.phase, Phase::Result);
+        leave_card(&mut ms);
         assert_eq!(ms.phase, Phase::Menu);
         assert_eq!(ms.session.career.game, None);
         assert_eq!(ms.session.career.ratings[0], 0);
@@ -1061,14 +1209,11 @@ mod tests {
         opponents.push(ms.cur.match_record.opponent);
         rating = won_over(rating, opponents[3], false);
         knock_out_opponent(&mut ms);
-        let Phase::Banner { step, .. } = finish_match(&mut ms) else {
-            panic!("{:?}", ms.phase)
-        };
+        assert_eq!(finish_match(&mut ms), Phase::Result);
         assert_eq!(
-            (step.next, step.screen),
-            (None, Some(AfterScreen::AfterGame))
+            shown_result(&ms),
+            winner(Ranked::Player(0), rating + 1000, GameType::Tournament)
         );
-        assert!(step.won);
         // $118c4.
         assert_eq!(ms.session.career.ratings[0], rating + 1000);
         let mut distinct = opponents.clone();
@@ -1086,11 +1231,11 @@ mod tests {
         }
         assert_eq!(ms.cur.match_record.opponent, 15);
         knock_out_opponent(&mut ms);
-        let Phase::Banner { step, .. } = finish_match(&mut ms) else {
-            panic!("{:?}", ms.phase)
-        };
-        assert_eq!((step.next, step.screen), (None, Some(AfterScreen::Victory)));
+        assert_eq!(finish_match(&mut ms), Phase::Result);
+        assert_eq!(shown_result(&ms), front::View::Victory);
         assert_eq!(ms.session.career.ratings[0], CHAMPION);
+        leave_card(&mut ms);
+        assert_eq!(ms.phase, Phase::Menu);
     }
 
     /// A tournament or championship match lost ends the game.
@@ -1099,10 +1244,13 @@ mod tests {
         for kind in [GameType::Tournament, GameType::Championship] {
             let mut ms = game(kind);
             win_and_go_on(&mut ms);
-            let Phase::Banner { step, .. } = finish_match(&mut ms) else {
-                panic!("{:?}", ms.phase)
-            };
-            assert_eq!((step.next, step.won), (None, false), "{kind:?}");
+            let theirs = ms.cur.match_record.opponent;
+            assert_eq!(finish_match(&mut ms), Phase::Result);
+            let points = opponent_rating(theirs).expect("a roster opponent");
+            assert_eq!(
+                shown_result(&ms),
+                winner(Ranked::Opponent(theirs), points, kind)
+            );
             assert_eq!(ms.session.career.game, None);
         }
     }
@@ -1117,16 +1265,14 @@ mod tests {
             assert_eq!(ms.cur.match_record.mode, Mode::Training);
             stages.push(ms.cur.match_record.opponent);
             finish_match(&mut ms);
-            for _ in 0..BANNER_VBLS {
-                ms.step_tick();
-            }
+            assert!(ms.card.is_none(), "training shows no screen");
         }
         assert_eq!(stages, [16, 17, 18]);
         assert_eq!(ms.phase, Phase::Menu);
     }
 
     /// Escape abandons: nothing is applied and the game is over (`$97d0`,
-    /// `$11782`). Paused or not.
+    /// `$11782`). Not while paused: then it does nothing.
     #[test]
     fn escape_abandons_the_game() {
         let mut ms = game(GameType::Championship);
@@ -1134,6 +1280,16 @@ mod tests {
         let rating = ms.session.career.ratings[0];
         ms.toggle_pause();
         ms.step_tick();
+        ms.escape();
+        for _ in 0..200 {
+            ms.step_tick();
+        }
+        assert!(ms.cur.match_record.paused);
+        ms.toggle_pause();
+        for _ in 0..200 {
+            ms.step_tick();
+        }
+        assert_eq!(ms.cur.result(), None, "Escape is forgotten");
         ms.escape();
         assert_eq!(finish_match(&mut ms), Phase::Menu);
         assert_eq!(ms.cur.result(), Some(Outcome::Abandoned));
@@ -1169,7 +1325,7 @@ mod tests {
     fn the_frame_counter_runs_on_into_the_next_match() {
         let mut ms = game(GameType::Championship);
         win_and_go_on(&mut ms);
-        assert!(ms.cur.frame > u32::from(WIPE_VBLS) + u32::from(BANNER_VBLS));
+        assert!(ms.cur.frame > u32::from(WIPE_VBLS));
         assert_eq!(ms.cur.rng, ms.cur.frame as u8);
     }
 
@@ -1342,27 +1498,18 @@ mod tests {
             }
             let record = series_record(records, &state, played, won, winner.is_none());
             let phase = finish_match(&mut ms);
-            let Phase::Banner { step, .. } = phase else {
-                panic!("{what}: {phase:?}")
-            };
+            let step = ms.last;
+            if phase == Phase::Playing {
+                leave_card(&mut ms);
+            }
             state = record["out"].clone();
             assert_eq!(step.next.is_some(), record["next_match"] == true, "{what}");
             assert_eq!(step.screen.is_some(), record["screen"] == true, "{what}");
-            let text = ms.result_text(&step);
-            if let Some(p) = winner {
-                assert!(text.starts_with(&format!("{} WINS  ", NAMES[p])), "{text}");
-            } else {
-                assert!(text.starts_with("ABANDONED"), "{text}");
-            }
             if step.next.is_some() {
                 let game = ms.session.career.game.expect("the series goes on");
                 assert_eq!(serde_json::json!(game.wins), state["series"], "{what}");
                 assert_eq!(game.swapped, state["swapped"] != 0, "{what}");
-                assert!(!text.contains("SERIES"), "{text}");
-                for _ in 0..BANNER_VBLS {
-                    ms.step_tick();
-                }
-                assert_eq!(ms.phase, Phase::Playing, "{what}");
+                assert_eq!(phase, Phase::Playing, "{what}");
             } else {
                 assert_eq!(ms.session.career.game, None, "{what}");
                 // $9496: the screen shows $6d18's character if $6cad, else
@@ -1370,7 +1517,11 @@ mod tests {
                 assert_eq!(state["side_one"], "MACDO", "{what}");
                 let shown = NAMES[usize::from(record["out_won"] == 0)];
                 assert_eq!(step.won, record["out_won"] != 0, "{what}");
-                assert!(text.contains(&format!("{shown} WINS THE SERIES")), "{text}");
+                assert_eq!(phase, Phase::Result, "{what}");
+                let front::View::Winner { face, kind } = shown_result(&ms) else {
+                    panic!("{what}")
+                };
+                assert_eq!((face.who.name(), kind), (shown, GameType::TwoPlayers));
             }
             assert_eq!(ms.session.career.ratings, [0; 8], "{what}");
         }

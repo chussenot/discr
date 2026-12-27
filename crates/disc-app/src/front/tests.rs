@@ -1,5 +1,4 @@
-//! Every screen outside a match but the winner's and the victory picture,
-//! against the screen memory recorded from the original
+//! Every screen outside a match, against the screen memory recorded from the original
 //! (`tests/fixtures/screens_*.ndjson`). The menus are worked by the presses
 //! the recording scenarios make.
 
@@ -10,7 +9,7 @@ use disc_core::career::{Career, GameType, MatchResult};
 use super::show::{CARD_VBLS, Show};
 use super::*;
 use crate::flow::Session;
-use crate::frame::fixtures::sha256;
+use crate::frame::fixtures::screen_sha256;
 use crate::menu::{Button, Menu, Page, Setup};
 
 use Button::{Down, Escape, Fire, Left, Right, Up};
@@ -18,20 +17,6 @@ use Button::{Down, Escape, Fire, Left, Right, Up};
 fn art() -> Art {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/disch/DSC");
     Art::load(&DiskImage::open(path).expect("the tracked disk image")).expect("the pictures")
-}
-
-/// The frame as ST screen memory.
-fn screen(frame: &Frame) -> Vec<u8> {
-    let mut out = Vec::with_capacity(SCREEN_BYTES);
-    for group in frame.pixels.chunks(16) {
-        for plane in 0..4 {
-            let word = group
-                .iter()
-                .fold(0u16, |w, &i| w << 1 | u16::from(i >> plane & 1));
-            out.extend(word.to_be_bytes());
-        }
-    }
-    out
 }
 
 /// The recorded screens of one fixture, and which were compared.
@@ -66,7 +51,7 @@ impl Recorded {
             .get(tag)
             .unwrap_or_else(|| panic!("{tag} was not recorded"));
         let frame = self.art.draw(view);
-        assert_eq!(&sha256(&screen(&frame)), hash, "{tag}: {view:?}");
+        assert_eq!(&screen_sha256(&frame.pixels), hash, "{tag}: {view:?}");
         let colours: String = frame.palette[0]
             .iter()
             .map(|c| format!("{c:04x}"))
@@ -213,7 +198,7 @@ fn every_opponent_s_grid_and_versus_screen_are_the_original_s() {
 }
 
 /// The grid with the player ranked above some, and the question a character
-/// with points is asked. The winner's screens are `match-hud-and-screens` 6's.
+/// with points is asked. The winner's screens are compared below.
 #[test]
 fn the_ranked_grid_and_the_points_question_are_the_original_s() {
     const FIXTURE: &str = include_str!("../../../../tests/fixtures/screens_results.ndjson");
@@ -392,6 +377,107 @@ fn the_tournament_and_championship_versus_screens_are_the_original_s() {
         "versus_last",
         &versus(GameType::Championship, 15, 8, 15, 16384),
     );
+}
+
+/// The winner's screen (`$942c`) after a CHALLENGE won, lost and won again,
+/// a TOURNAMENT won and lost and a CHAMPIONSHIP lost, and the victory picture
+/// (`$95ac`), each as the career's step asks for it.
+#[test]
+fn the_winner_s_screen_and_the_victory_picture_are_the_original_s() {
+    const RESULTS: &str = include_str!("../../../../tests/fixtures/screens_results.ndjson");
+    const TOURNAMENT: &str = include_str!("../../../../tests/fixtures/screens_tournament.ndjson");
+    const CHAMPIONSHIP: &str =
+        include_str!("../../../../tests/fixtures/screens_championship.ndjson");
+    /// The screen after one match of `career`'s game.
+    fn after(career: &mut Career, won: bool) -> View {
+        let game = career.game.expect("a game");
+        let players = [
+            Ranked::Player(game.seats[0]),
+            Ranked::Opponent(game.opponent),
+        ];
+        let result = MatchResult {
+            won,
+            time_up: true,
+            ..MatchResult::default()
+        };
+        let step = career.finish(result, &mut 0, 1);
+        result_view(career, game.kind, &step, players).expect("a screen")
+    }
+    let challenge = |points: u16, won: bool| {
+        let mut career = Career::default();
+        career.ratings[0] = points;
+        career.start_challenge(0, 7).expect("DOUGH");
+        after(&mut career, won)
+    };
+    let mut r = Recorded::new(RESULTS);
+    // The points before each match, as the recording had them.
+    r.is("result_won", &challenge(0, true));
+    r.is("result_lost", &challenge(128, false));
+    r.is("result_after_draw", &challenge(128, true));
+
+    let mut t = Recorded::new(TOURNAMENT);
+    let mut career = Career::default();
+    career.start_tournament(0, &mut 0, 1).expect("a tournament");
+    let game = career.game.as_mut().expect("a game");
+    // The fourth match, after 8, 16 and 32 points.
+    (game.match_number, game.opponent, career.ratings[0]) = (4, 4, 56);
+    t.is("result_tournament_won", &after(&mut career, true));
+    // Lost in the first round to WEIRD: nothing is taken.
+    career.start_tournament(0, &mut 0, 1).expect("a tournament");
+    career.game.as_mut().expect("a game").opponent = 1;
+    t.is("result_tournament_lost", &after(&mut career, false));
+
+    let mut c = Recorded::new(CHAMPIONSHIP);
+    let mut career = Career::default();
+    career.ratings[0] = 8;
+    career.start_championship(0).expect("a championship");
+    career.game.as_mut().expect("a game").opponent = 2;
+    c.is("result_championship_lost", &after(&mut career, false));
+    career.start_championship(0).expect("a championship");
+    career.game.as_mut().expect("a game").opponent = 15;
+    let victory = after(&mut career, true);
+    assert_eq!(victory, View::Victory);
+    c.is("victory", &victory);
+}
+
+/// Whom the winner's screen shows after each recorded series, a level one
+/// abandoned included (**ST bug**: the second player).
+#[test]
+fn the_series_winner_shown_is_the_originals() {
+    const FIXTURE: &str = include_str!("../../../../tests/fixtures/screens_two_players.ndjson");
+    let mut r = Recorded::new(FIXTURE);
+    // The winners (0 MACDO, 1 YEYE) of each recorded series, abandoned where
+    // neither leads by two.
+    for (tag, order) in [
+        ("two_result", &[0, 0][..]),
+        ("two_split_result", &[0, 1, 0, 0]),
+        ("two_abandon_result", &[0]),
+        ("two_second_result", &[1, 1]),
+        ("two_nil_result", &[]),
+        ("two_level_result", &[0, 1]),
+    ] {
+        let mut career = Career::default();
+        career.start_two_players(0, 1, &mut 0, 1).expect("a series");
+        let finish = |career: &mut Career, winner: Option<usize>| {
+            let game = career.game.expect("the series goes on");
+            let result = MatchResult {
+                won: winner.is_some_and(|w| game.seats[0] == w as u8),
+                abandoned: winner.is_none(),
+                ..MatchResult::default()
+            };
+            career.finish(result, &mut 0, 1)
+        };
+        let mut step = None;
+        for &winner in order {
+            step = Some(finish(&mut career, Some(winner)));
+        }
+        let step = step
+            .filter(|s| s.screen.is_some())
+            .unwrap_or_else(|| finish(&mut career, None));
+        let players = [Ranked::Player(0), Ranked::Player(1)];
+        let view = result_view(&career, GameType::TwoPlayers, &step, players);
+        r.is(tag, &view.expect("a screen"));
+    }
 }
 
 #[test]

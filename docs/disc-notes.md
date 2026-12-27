@@ -4694,3 +4694,51 @@ player has more wins (`$6c9a - $6c98` positive: the left).
   key or fire is looked for only while a card is held.
 * The match is set up after the versus screen is left, so the time spent there
   seeds it (`$968a`).
+
+## A match's end and the dissolves (match-hud-and-screens 6)
+
+Hatari (`screens_transitions.ndjson`, `screens_pause_escape.ndjson`) unless
+said otherwise. Code: `disc-app/src/{transition,front}.rs`.
+
+### The opening dissolve (`$9e92` -> `$121d0` -> `$12126`)
+
+The court is composed in the restore buffer `$1571c`, both screens are cleared,
+the fade in is started, and eight steps follow, 4 VBLs each. Step `k` ORs the
+court masked by the sixteen words at `$ee6 + 32k` into the buffer not shown, so
+the screen holds steps `k`, `k-2`, ..; it is complete from step 4. Colours: the
+handler's fade from black, every line alike (the split starts with `$6c4a`,
+`$9658`). The match is seeded from `$6ab5` 2 VBLs after the last step
+(`$968a`), so the dissolve is part of what seeds it: 31 VBLs from its start.
+**Retracted**: that a match opens with a plain fade.
+
+The mask's row is not `row mod 16` (`$120c0`, `$12164`): rows 0-14 take words
+0-14, row 15 word 0, rows 16-30 words 1-15, row 31 word 0, and so on. The
+credit cards' dissolve (`$11fa0`) is another routine and does take `row mod 16`.
+
+### The exit (`$97ea`)
+
+The wipe `$12092` draws the restore buffer alone, with the mask's pixels
+**cleared**, so players, discs and the display go at once and the court thins
+out to black: step 0 is on screen 3 VBLs after the exit, then one every 2, and
+the colours are cleared at 20 (`$9802`), where `$11782` runs. Then:
+
+* the winner's screen `$942c`: portrait (144,41), name (144,82), rank
+  (134,27), `WINNER` (record `$605a`) at (134,96), the mode's label at
+  (124,180). It names `$6d18` if `$6cad`, else `$6d96`; a loss shows the
+  opponent. Fire on either joystick leaves it (`$9514`);
+* the victory picture `$95ac`: `VIC.DAT`, a `.DAT` picture like `DECOR00.DAT`;
+* or the next match's versus screen, or nothing (training; a one player match
+  abandoned).
+
+A knock-out win and a tournament loss (`results_hatari.ndjson`) lead to the
+winner's screen as the time-up endings do.
+
+### Escape while paused
+
+Ignored: the loop `$1208a` holds, and after P the match goes on; the key is not
+remembered. (This settles the code-read note of "Pause and abandon".)
+
+### The last frames of a match
+
+A player whose end sequence is over (`$6cab` = 0) is not drawn; the composed
+frames equal the original's up to the exit (`end_frames.ndjson`, oracle).

@@ -1,0 +1,32 @@
+# match-hud-and-screens 6 (bd discr-1e1.4.1.19): Escape while paused,
+# CHALLENGE against DOUGH.  `paused_after_escape` is the pause loop $1208a
+# again, so Escape did not leave it; after P the match loop must come round
+# ($969e) again and again: the Escape pressed during the pause is forgotten or
+# not.
+name: screens_pause_escape
+steps:
+  - {boot: true}
+  - {menu: true}
+  - {tap: Fire}
+  - {wait: 100}
+  - {tap: Fire}
+  - {wait: 100}
+  - {tap: Right}         # CHALLENGE
+  - {tap: Fire}
+  - {wait: 100}
+  - {tap: Right, times: 8}
+  - {tap: Fire}
+  - {capture: versus, at: versus}
+  - {tap: Fire}
+  - {until: "pc = $969e"}
+  - {wait: 100}
+  - {key: 25}            # P: pauses
+  - {until: "pc = $1208a"}
+  - {key: 1}             # Escape
+  - {wait: 200}
+  - {capture: paused_after_escape, at: paused, volatile: true}
+  - {state: before_resume}
+  - {key: 25}            # P: resumes
+  - {wait: 200}
+  - {until: "pc = $969e"}
+  - {state: after_resume}

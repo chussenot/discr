@@ -61,9 +61,11 @@
 //!
 //! # Not modelled here
 //!
-//! What follows `$97ea`: the screen wipe (20 VBLs before `$6c4a` is cleared),
-//! the result screen and the load from floppy. Escape's `clr.b $6ca0`
-//! (`$97da`), which only the front end reads.
+//! What follows `$97ea`, which is the front end's: the screen wipe (`$12092`,
+//! 20 VBLs before the colours are cleared), the result screen and the load
+//! from floppy. Escape's `clr.b $6ca0` (`$97da`) has no state of its own:
+//! [`Outcome::Abandoned`] says it, and [`crate::career`] applies nothing
+//! (`$11972`).
 
 use crate::{GameState, MatchRecord, Mode, Player, PlayerId};
 

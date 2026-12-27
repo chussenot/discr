@@ -100,7 +100,7 @@ Evidence: measured - `screens_menus.ndjson`, `screens_opponents.ndjson`, `screen
 ### Requirement: End of match screens
 When a match ends the game SHALL show the original's screens for that mode and result and continue where it continues; winner's and victory screens wait for fire. There is no drawn result.
 
-Evidence: measured - `screens_*.ndjson`, matches ended by a poked clock; `$11782`. Ends by knockout or fall: code-read.
+Evidence: measured - `screens_*.ndjson`, matches ended by a poked clock; `$942c`, `$95ac`, `$11782`. Ends by knockout or fall: `results_hatari.ndjson`.
 
 #### Scenario: Challenge
 - **WHEN** a CHALLENGE match is won or lost
@@ -126,13 +126,22 @@ Evidence: measured - `screens_*.ndjson`, matches ended by a poked clock; `$11782
 - **WHEN** the clock runs out with equal scores
 - **THEN** no screen follows and the match goes on until a score differs
 
-### Requirement: Pause and abandon
-P SHALL pause and resume, leaving the last frame on screen with nothing over it; no other key or fire resumes. Escape SHALL abandon the match: with one player the modes follow at once, with two the winner's screen names the player ahead in wins.
+### Requirement: Match opening and closing dissolves
+A match SHALL come in from black as dots of its court, in eight steps of 4 video frames while the colours fade in, before anything moves; and once the match is left the court alone SHALL be taken away dot by dot, in eight steps of 2 video frames ending black, before what follows.
 
-Evidence: measured - `screens_pause.ndjson`, `screens_two_players.ndjson`; `$9732`-`$9742`, `$97d0`. The first player winning an abandon at level wins is code-read (`$11a10`). The manual's Tab and Break keys are not in this image.
+Evidence: measured - `screens_transitions.ndjson` (Hatari); `$12126`, `$12092`, masks at `$ee6`
+
+#### Scenario: Recorded steps
+- **WHEN** a challenge match opens and ends
+- **THEN** each step's screen equals the recording's and stays as long
+
+### Requirement: Pause and abandon
+P SHALL pause and resume, leaving the last frame on screen with nothing over it; no other key or fire resumes, and Escape does nothing while paused. Escape SHALL abandon the match: with one player the modes follow at once, with two the winner's screen names the player ahead in wins.
+
+Evidence: measured - `screens_pause.ndjson`, `screens_pause_escape.ndjson`, `screens_two_players.ndjson`; `$9732`-`$9742`, `$97d0`, `$1208a`. At level wins the second player is shown (ST bug, measured).
 
 #### Scenario: Pause
-- **WHEN** P is pressed during a match, then Tab, Space, Return and fire
+- **WHEN** P is pressed during a match, then Tab, Space, Return, Escape and fire
 - **THEN** the same frame stays until P is pressed again
 
 #### Scenario: Abandon

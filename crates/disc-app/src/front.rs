@@ -1,6 +1,6 @@
 //! The screens outside a match: the credit cards, the menus, the selection
-//! grids and the versus screen, drawn as `PROGRAM.HA` draws them
-//! (`$8c10`-`$95aa`; `docs/disc-notes.md`, "The front screens, decoded").
+//! grids, the versus screen, the winner's screen and the victory picture,
+//! drawn as `PROGRAM.HA` draws them (`$8c10`-`$9626`; `docs/disc-notes.md`, "The front screens, decoded").
 //!
 //! [`Art`] holds the pictures, [`View`] says what one screen shows and
 //! [`Art::draw`] makes the frame. Nothing here decides anything: what is
@@ -8,7 +8,7 @@
 //! (fades, blinking, the pointer, the cards' dissolve) is [`show`]'s.
 //!
 //! The pictures of the menus are `OPTIONS.DAT`'s, the logo `DISC.DAT`'s and
-//! the cards' text `GENERIC.DAT`'s. Where each goes is in tables of
+//! the cards' text `GENERIC.DAT`'s; the victory picture is `VIC.DAT`. Where each goes is in tables of
 //! `PROGRAM.HA`, read from the resident image. Every screen is compared with
 //! the original's by the hash of its screen memory
 //! (`tests/fixtures/screens_*.ndjson`).
@@ -18,7 +18,7 @@ pub mod show;
 mod tests;
 
 use disc_assets::DiskImage;
-use disc_core::career::{CHARACTERS, Career, GameType};
+use disc_core::career::{CHARACTERS, Career, GameType, Screen, Step};
 
 use crate::frame::{Frame, HEIGHT, LineColours, SCREEN_BYTES, WIDTH};
 use crate::menu::{Menu, Page, Ranked, ranking};
@@ -45,6 +45,9 @@ const POINTER_FRAMES: usize = 0x9292;
 const DISSOLVE: usize = 0xEE6;
 /// The credit cards' records, ten bytes each.
 const CARD_RECORDS: usize = 0x5F10;
+/// The `WINNER` label's record, a long and the groups and rows less 1
+/// (`$11ef2`).
+const WINNER: usize = 0x605A;
 /// Where each tournament round's label is (`$941c`).
 const ROUNDS: usize = 0x941C;
 
@@ -122,6 +125,11 @@ pub enum View {
         selected: usize,
         lit: bool,
     },
+    /// Who won the game (`$942c`): the portrait, name and rank, and the game
+    /// type played.
+    Winner { face: Face, kind: GameType },
+    /// The fifteenth championship match won (`$95ac`).
+    Victory,
     /// Before a match (`$92b6`): the two sides, left first.
     Versus {
         players: [Face; 2],
@@ -212,6 +220,32 @@ pub fn versus_view(career: &Career, opponent: u8) -> Option<View> {
     })
 }
 
+/// What follows a finished game of `kind`, from the `step` that ended it
+/// (`$11782`): the winner's screen, the victory picture, or nothing while the
+/// game goes on and after training or an abandoned one player match.
+/// `players` are the two who may be named, player 1's side first; in a two
+/// player series who started on each side (`$11a10`: an abandoned level series
+/// names the second, **ST bug**). `career` is as the step left it.
+#[must_use]
+pub fn result_view(
+    career: &Career,
+    kind: GameType,
+    step: &Step,
+    players: [Ranked; 2],
+) -> Option<View> {
+    Some(match step.screen? {
+        Screen::Victory => View::Victory,
+        Screen::AfterGame => {
+            let who = players[usize::from(!step.won)];
+            let points = who.rating(career);
+            View::Winner {
+                face: Face { who, points },
+                kind,
+            }
+        }
+    })
+}
+
 /// The pictures of the front screens.
 pub struct Art {
     /// ST memory: the program's segments and `OPTIONS.DAT`.
@@ -224,6 +258,8 @@ pub struct Art {
     logo: Vec<u8>,
     /// `GENERIC.DAT`: the cards' text.
     cards: Vec<u8>,
+    /// `VIC.DAT`: the victory picture with its colours.
+    victory: Frame,
 }
 
 fn be16(data: &[u8], at: usize) -> usize {
@@ -232,6 +268,18 @@ fn be16(data: &[u8], at: usize) -> usize {
 
 fn be32(data: &[u8], at: usize) -> usize {
     be16(data, at) << 16 | be16(data, at + 2)
+}
+
+/// A `.DAT` picture: sixteen colour words and a screen.
+fn picture(name: &str, data: &[u8]) -> Result<Frame, String> {
+    let (words, screen) = data
+        .split_at_checked(32)
+        .ok_or_else(|| format!("{name}: too short"))?;
+    let screen: &[u8; SCREEN_BYTES] = screen
+        .try_into()
+        .map_err(|_| format!("{name}: not a screen"))?;
+    let colours = std::array::from_fn(|i| be16(words, 2 * i) as u16);
+    Ok(Frame::from_screen(screen, [colours; HEIGHT]))
 }
 
 /// How a picture's words cover what is under them.
@@ -301,13 +349,8 @@ impl Art {
             .get_mut(OPTIONS_AT..OPTIONS_AT + options.len())
             .ok_or("OPTIONS.DAT does not fit in memory")?
             .copy_from_slice(&options);
-        let picture = file("DECOR00.DAT")?;
-        let (words, screen) = picture
-            .split_at_checked(32)
-            .ok_or("DECOR00.DAT: too short")?;
-        let screen: &[u8; SCREEN_BYTES] =
-            screen.try_into().map_err(|_| "DECOR00.DAT: not a screen")?;
-        let colours = std::array::from_fn(|i| be16(words, 2 * i) as u16);
+        let backdrop = picture("DECOR00.DAT", &file("DECOR00.DAT")?)?;
+        let victory = picture("VIC.DAT", &file("VIC.DAT")?)?;
         let logo = file("DISC.DAT")?;
         let cards = file("GENERIC.DAT")?;
         if logo.len() < 67 * 64 {
@@ -315,10 +358,11 @@ impl Art {
         }
         let art = Self {
             memory,
-            backdrop: Frame::from_screen(screen, [[0; 16]; HEIGHT]).pixels,
-            colours,
+            backdrop: backdrop.pixels,
+            colours: backdrop.palette[0],
             logo,
             cards,
+            victory,
         };
         art.check()?;
         Ok(art)
@@ -500,6 +544,17 @@ impl Art {
         let f = &mut frame;
         match *view {
             View::Credits { card, step } => self.credits(f, card, step),
+            View::Victory => return self.victory.clone(),
+            View::Winner { face, kind } => {
+                self.large(f, face, 0x90);
+                self.record(WINNER, Cover::Ink).draw(f, 0x86, 0x60);
+                let mode = match kind {
+                    GameType::Tournament => label::TOURNAMENT,
+                    GameType::Championship => label::CHAMPIONSHIP,
+                    _ => label::CHALLENGE,
+                };
+                self.label(f, mode, 0x7C, BUTTON_Y);
+            }
             View::PlayerCount { cursor, pointer } => {
                 self.label(f, label::ONE_PLAYER, 0x54, BUTTON_Y);
                 self.label(f, label::TWO_PLAYERS, 0xA2, BUTTON_Y);

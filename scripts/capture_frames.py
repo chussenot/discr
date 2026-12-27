@@ -52,6 +52,10 @@ FRAMES = [
     ("idle_300", "idle", 300),
     ("idle_400", "idle", 400),
     ("idle_700", "idle", 700),
+    # Player 1 has ended and is drawn no more; the opponent celebrates to the
+    # last frame before the match loop exits.
+    ("end_850", "idle", 850),
+    ("end_904", "idle", 904),
     ("play_070", "play", 70),
     ("play_230", "play", 230),
 ]
@@ -222,16 +226,22 @@ def main():
     for rec, screen in frames:
         with open(os.path.join(a.dump, rec["name"] + ".scr"), "wb") as f:
             f.write(screen)
-    text = "".join(json.dumps(rec, separators=(",", ":")) + "\n"
-                   for rec, _ in frames)
+    # The end of the match has a fixture of its own, beside the other.
+    end_out = os.path.join(os.path.dirname(a.out), "end_" + os.path.basename(a.out))
+    files = [(out, "".join(json.dumps(rec, separators=(",", ":")) + "\n"
+                           for rec, _ in frames
+                           if rec["name"].startswith("end_") == end))
+             for out, end in ((a.out, False), (end_out, True))]
     if a.check:
-        with open(a.out) as f:
-            if f.read() != text:
-                sys.exit("capture_frames: %s differs from a fresh capture" % a.out)
-        print("capture_frames: %d frames identical to %s" % (len(frames), a.out))
+        for out, text in files:
+            with open(out) as f:
+                if f.read() != text:
+                    sys.exit("capture_frames: %s differs from a fresh capture" % out)
+        print("capture_frames: %d frames identical" % len(frames))
         return
-    with open(a.out, "w") as f:
-        f.write(text)
+    for out, text in files:
+        with open(out, "w") as f:
+            f.write(text)
     for rec, _ in frames:
         print("%-9s frame %3d vbl %5d index %s palette %s"
               % (rec["name"], rec["frame"], rec["vbl_6ab4"],

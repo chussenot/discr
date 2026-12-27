@@ -650,7 +650,7 @@ pub(crate) mod tests {
             let mut state = state_of(&r, &memory);
             state.collapse = Default::default();
             state.collapse_far = Default::default();
-            let drawn = court(&state, &backdrop, &tiles, None);
+            let drawn = court(&state, &backdrop, &tiles);
             assert_eq!(
                 sha256(&drawn.pixels),
                 r.field("restore_sha256"),
@@ -689,7 +689,7 @@ pub(crate) mod tests {
             tiles_far: ram.bank(0x7596),
             ..GameState::default()
         };
-        let drawn = court(&state, &backdrop, &tiles, None);
+        let drawn = court(&state, &backdrop, &tiles);
         assert_eq!(drawn.pixels, theirs.pixels);
     }
 }

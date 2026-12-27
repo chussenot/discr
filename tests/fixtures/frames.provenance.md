@@ -71,3 +71,11 @@ from the savestate the seed was minted from, `idle_001` was equal and
 `idle_160`, `300`, `400` were not: the two runs' main-loop pacing parts after a
 few dozen frames (`$6ab6`/`$6ab8` differ first). Each oracle frame is still the
 program's own drawing of the oracle's own state.
+
+# end_frames.ndjson
+
+The idle match's last frames, written by the same run (same records, same
+oracle command): `end_850` and `end_904`, two and more than fifty frames before
+the loop is left (frame 906). Player 1 has been knocked out, its end sequence
+has run (`$6cab` = 0) and the original draws it no more (`bd
+discr-1e1.4.1.16`); the opponent is still up. Oracle only.

@@ -85,3 +85,34 @@ Endings by a knock-out or a fall, and the points of a lost match, are in
 | `screens_pause` | the frozen frame, keys that do not resume it, abandon |
 
 `screens_dissolve.ndjson` has its own provenance file.
+
+## screens_transitions.ndjson
+
+match-hud-and-screens group 6 (beads discr-1e1.4.1.7 and .8): the dissolve that
+opens a match (`$12126`) and the wipe that closes it (`$12092`), a challenge
+against DOUGH ended by the clock at its first loop iteration.
+
+    python3 scripts/screens_hatari.py scenarios/screens_transitions.yaml --work DIR
+
+A record at `$121aa` (`in_stepN`) or `$12104` (`out_stepN`) is step N just
+flipped to; `seeded0` is the first loop iteration, `exit0` the loop left
+(`$97ea`), `after0` the return from the wipe (`$11782`). `vbls` is the VBL
+count since the record before, one value per run. `shown` is the sixteen colour
+registers at the hit; `palette` is the table they are faded to. The hit is at
+an arbitrary raster line, so `shown` of a match frame may hold a band's colours
+(`exit0`). `exit0` has no screen hash: the opponent's place at the exit differs
+between runs.
+
+Shows: the dissolve's eight steps of 4 VBLs, fading in from black by itself (the
+match is seeded 2 VBLs after the last); the wipe's first step 3 VBLs after the
+exit, a step every 2, the last black, and the colours cleared 3 VBLs after it,
+20 after the exit.
+
+## screens_pause_escape.ndjson
+
+    python3 scripts/screens_hatari.py scenarios/screens_pause_escape.yaml --work DIR
+
+(bd discr-1e1.4.1.19) Escape pressed while paused: `paused_after_escape` is the
+pause loop `$1208a` still, and after P the match loop runs on (the clock of
+`after_resume` is behind that of `before_resume`, the mode byte is set). The key
+is neither acted on nor kept. The match frames' hashes are left out or not used.

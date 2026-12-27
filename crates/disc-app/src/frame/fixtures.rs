@@ -27,6 +27,21 @@ pub fn sha256(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// The SHA-256 of the ST screen memory that shows `pixels`: what the Hatari
+/// recordings of whole screens hold.
+pub fn screen_sha256(pixels: &[u8]) -> String {
+    let mut screen = Vec::with_capacity(pixels.len() / 2);
+    for group in pixels.chunks(16) {
+        for plane in 0..4 {
+            let word = group
+                .iter()
+                .fold(0u16, |w, &i| w << 1 | u16::from(i >> plane & 1));
+            screen.extend(word.to_be_bytes());
+        }
+    }
+    sha256(&screen)
+}
+
 /// One reference frame.
 pub struct Record {
     line: &'static str,

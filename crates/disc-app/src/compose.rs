@@ -5,29 +5,20 @@ use disc_core::GameState;
 use disc_core::match_setup::Mode;
 
 use crate::backdrop::Backdrop;
-use crate::frame::{Fade, Frame, HEIGHT};
+use crate::frame::Frame;
 use crate::gfx::SpriteAtlas;
 use crate::players;
 use crate::status::{Name, StatusArt, Values};
 use crate::tiles::TileArt;
 
 /// The court of a match: backdrop, floors and far wall, with the original's
-/// pixels. While `opening` runs, every line has its colours; after it the
-/// original's bands apply.
-pub fn court(
-    state: &GameState,
-    backdrop: &Backdrop,
-    tiles: &TileArt,
-    opening: Option<&Fade>,
-) -> Frame {
+/// pixels and its colour bands.
+pub fn court(state: &GameState, backdrop: &Backdrop, tiles: &TileArt) -> Frame {
     let mut frame = if state.match_record.mode == Mode::TwoPlayers {
         backdrop.series_frame(state.effects.exchanged)
     } else {
         backdrop.frame()
     };
-    if let Some(fade) = opening.filter(|f| f.running()) {
-        frame.palette = [fade.colours; HEIGHT];
-    }
     tiles.draw(&mut frame, state);
     frame
 }
@@ -40,10 +31,9 @@ pub fn match_frame(
     backdrop: &Backdrop,
     sprites: &SpriteAtlas,
     tiles: &TileArt,
-    opening: Option<&Fade>,
     status: (&StatusArt, [Name; 2]),
 ) -> Frame {
-    let mut frame = court(state, backdrop, tiles, opening);
+    let mut frame = court(state, backdrop, tiles);
     let floor = tiles.floor_mask(state);
     let projection = &sprites.projection;
 

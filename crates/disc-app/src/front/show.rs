@@ -41,6 +41,7 @@ fn same_screen(a: &View, b: &View) -> bool {
         (View::Characters { seat: a, .. }, View::Characters { seat: b, .. }) => a == b,
         (View::KeepRating { face: a, .. }, View::KeepRating { face: b, .. }) => a == b,
         (View::Versus { players: a, .. }, View::Versus { players: b, .. }) => a == b,
+        (View::Winner { face: a, .. }, View::Winner { face: b, .. }) => a == b,
         _ => std::mem::discriminant(a) == std::mem::discriminant(b),
     }
 }
@@ -129,7 +130,7 @@ impl Show {
                 *step = (!self.fade.fading_in && at < CARD_OFF)
                     .then(|| at.min(u32::from(DISSOLVE_STEPS) - 1) as u8);
             }
-            View::Versus { .. } => {}
+            View::Versus { .. } | View::Winner { .. } | View::Victory => {}
         }
         view
     }

@@ -6,6 +6,7 @@
 //! | fixture | what is compared | excluded, and why |
 //! |---|---|---|
 //! | `frames.ndjson` | 320 x 200 and the sixteen colours of every line | nothing |
+//! | `end_frames.ndjson` | the same: a match's last frames | nothing |
 //! | `effect_frames.ndjson`, `overlap_frames.ndjson` | 320 x 200 | colours: the oracle drops palette writes and these records hold none |
 //! | `body_frames.ndjson`, `exchanged_frames.ndjson` | 320 x 200 | the same |
 //! | `tile_frames.ndjson`, `players.ndjson` | 320 x 200 | the same; drawing calls patched out of these seeds draw nothing here either |
@@ -25,6 +26,7 @@ use disc_core::match_setup::Mode;
 use disc_core::{DiscSlot, GameState, PlayerId, Tile};
 
 use super::*;
+use crate::frame::HEIGHT;
 use crate::frame::fixtures::{Record, records_of, sha256};
 use crate::gfx::Art;
 use crate::players::tests::{Cells, unhex};
@@ -39,6 +41,7 @@ macro_rules! fixture {
 }
 
 const FRAMES: &str = fixture!("frames.ndjson");
+const END_FRAMES: &str = fixture!("end_frames.ndjson");
 const EFFECTS: &str = fixture!("effect_frames.ndjson");
 const OVERLAPS: &str = fixture!("overlap_frames.ndjson");
 const BODIES: &str = fixture!("body_frames.ndjson");
@@ -524,7 +527,6 @@ fn compose(s: &Setup, state: &GameState, sprites: &SpriteAtlas, names: [Name; 2]
         &s.backdrop,
         sprites,
         &s.pictures.tiles,
-        None,
         (&s.pictures.status, names),
     )
 }
@@ -603,21 +605,22 @@ fn gate(fixture: &'static str, dir: &str, two: bool) -> usize {
     count
 }
 
-/// The reference frames, natural play and the seed's own: pixels and the
-/// colours of every line.
+/// The reference frames, natural play, the seed's own and the idle match's
+/// end, where the player who has ended is drawn no more and the winner is up to
+/// the last frame: pixels and the colours of every line.
 #[test]
 fn the_reference_frames_are_the_original_s() {
     let s = setup();
     let mut wrong = Vec::new();
     let mut count = 0;
-    for (r, line) in frames_of(FRAMES) {
+    for (r, line) in frames_of(FRAMES).chain(frames_of(END_FRAMES)) {
         let sprites = SpriteAtlas::load(&s.pictures);
         let (state, names) = load(&s, &r, line, &sprites);
         wrong.extend(r.check(&compose(&s, &state, &sprites, names)).err());
         count += 1;
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(count, 8);
+    assert_eq!(count, 10);
 }
 
 /// Discs, marks, flashes, the bonus icon and the barrier.

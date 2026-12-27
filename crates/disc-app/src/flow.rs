@@ -15,10 +15,6 @@ use crate::menu::Setup;
 /// `$6ab4` is `$1fa9` at `$97ea` and `$1fbd` at `$11782`, `$6c5d` unchanged.
 pub const WIPE_VBLS: u8 = 20;
 
-/// How long a result is shown before the next match starts by itself. The
-/// original goes straight on; the pause is the front end's.
-pub const BANNER_VBLS: u16 = 100;
-
 /// What the front end keeps from one match to the next, menus included: the
 /// ratings, the frame counter `$6ab4` and the random byte `$6c5d`.
 ///

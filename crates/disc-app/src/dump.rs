@@ -7,7 +7,8 @@
 //! opening instead, counted from 0; `card <n> [step]` credit card `n` after
 //! `step` steps of its dissolve (default: the last); and `screen <name>` one of
 //! the menu screens: `players`, `character`, `second`, `rating`, `modes`,
-//! `opponent`, `versus`, `final` or `series`.
+//! `opponent`, `versus`, `final`, `series`, `winner` (a challenge's),
+//! `champion` (a championship's loser's screen) or `victory`.
 
 use disc_core::career::{Career, GameType};
 
@@ -89,6 +90,18 @@ fn screen(name: &str) -> Option<View> {
         "versus" => versus(GameType::Challenge, 1, None),
         "final" => versus(GameType::Tournament, 4, None),
         "series" => versus(GameType::TwoPlayers, 1, Some(1)),
+        "winner" => View::Winner {
+            face: Face {
+                who: Ranked::Player(0),
+                points: 512,
+            },
+            kind: GameType::Challenge,
+        },
+        "champion" => View::Winner {
+            face: face(Ranked::Opponent(15)),
+            kind: GameType::Championship,
+        },
+        "victory" => View::Victory,
         _ => return None,
     })
 }
@@ -179,7 +192,6 @@ fn match_after(ticks: u32, art: &Art, backdrops: &[Backdrop]) -> Frame {
         &backdrops[usize::from(ms.cur.match_record.opponent) - 1],
         &ms.sprites,
         &ms.gfx,
-        None,
         (&ms.status, ms.names),
     )
 }

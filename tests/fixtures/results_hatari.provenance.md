@@ -16,7 +16,7 @@ opponent's play does; the file holds the first run.
 - `etos512us.img` sha256
   `167f5f148419a684a3646519ef12cd7be00e1a35e10040358184f4d471e27da9`
 - `results_hatari.ndjson` sha256
-  `492238ac37f2ba507c0474e1b9b1fde03cf298f25a79d231aa39c5d4d497b88f`
+  `f99e0ce5dd58cde660ec1482e3b6e9e0efaaaae01fe529bf6f9d666c1bae661a`
 
 **Poked, not natural play.** No input wins a match here. At the first loop
 iteration (`$969e`) MACDO's points word is written and then one of: the floor
@@ -37,6 +37,12 @@ the loop is left (`$97ea`), `points_after` MACDO's word at the result screen.
 | `both_fall` | 500, 756 | both floors go at once: the first side wins |
 | `fall_win_over_weaker` | 2000, 2000 | a weaker opponent gives nothing |
 | `championship_loss` | 2000, 2000 | a championship loss costs nothing |
+| `energy_win` | 0, 256 | a knock-out win takes 1/4, then the winner's screen |
+| `tournament_loss` | 2000, 2000 | a tournament loss costs nothing, then the winner's screen |
 
-Not recorded: a knock-out **win** by energy (player one has to hit the CPU; the
-fall wins take the same path through `$11782`), and a tournament loss.
+`energy_win` also writes the far side's down flag (`$6d2c`) with its energy at
+0, as `$111c4` would leave them after a hit: MACDO stands idle and never throws.
+
+`energy_win` and `tournament_loss` were added later (bd discr-1e1.4.1.17) with
+`--only energy_win tournament_loss`, which appends them; the tournament draws
+its opponent by chance.
