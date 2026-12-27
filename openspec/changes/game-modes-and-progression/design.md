@@ -4,16 +4,18 @@
 original's flow is main loop `$805a`-`$8072`: menus `$8c10`, setup `$116ac`, match
 `$9628`, progression `$11782` (returns non-zero to go back to the menus).
 
-State: `$6c96` two players; `$6ca0` type (1 training, 2 challenge, 3 tournament, 4
-championship, 0 two players); `$6c60` opponent (1 WEIRD .. 15 EAGLE, 16-18 training);
+State: `$6c96` two players (set at `$90a6`); `$6ca0` type (1 training, 2 challenge,
+3 tournament, 4 championship; 0 once a match was abandoned); `$6c60` opponent (1 WEIRD .. 15 EAGLE, 16-18 training);
 `$6d18`/`$6d96` character records (32 bytes, name, rating word at +8); `$6c9e` stage;
 `$6c84` tournament match; `$6c86` drawn opponents; `$6c98`/`$6c9a` series wins;
-`$6cad` player one won; `$6c82` time expired.
+`$6cad` player one won; `$6c82` time expired; `$6d14` player one's points in the
+current match, in binary.
 
-Confirmed for this change (disassembly of `seeds/match_challenge.seed`): every address
+Read for this change (disassembly of `seeds/match_challenge.seed`): every address
 above; tables `$6716`, `$6296` (EAGLE row matches the wall values seen in recorded
 matches), `$11542`, `$77de`, `$79be`, `$990a`; menu labels rendered from depacked
-OPTIONS.DAT. Nothing here has been run: the flow is code-read.
+OPTIONS.DAT. The progression and in-match training rules have since been run (see
+Findings); the menus are still code-read.
 
 ## Goals / Non-Goals
 
@@ -33,26 +35,61 @@ OPTIONS.DAT. Nothing here has been run: the flow is code-read.
   test against bytes dumped from the original's RAM.
 - Random draws (`$11716`, `$11744`) take the PRNG byte and stride as inputs, as the AI
   does: `$6c5d += $6ab5`, `& 15`, reject 15 and already drawn.
-- Validation uses `disc-oracle --call` on `$116ac`, `$11684`, `$9e92`, `$11744`,
-  `$11512`, `$cd7c` and `$11782` with synthetic `$6ca0`/`$6cad`/`$6c82`/ratings. The
-  end branches of `$11782` enter a screen that waits for an interrupt; the rating is
-  written before that, so the dumped window should still hold it (to confirm in 1.1).
-  Fixture `tests/fixtures/modes.*` plus provenance.
+- Validation is against `tests/fixtures/modes*` (`scripts/mode_probes.py`):
+  `disc-oracle --call` on the choice, strength, progression and training routines,
+  and one whole training session. The end branches of `$11782` enter a screen
+  (`$942c`, `$95ac`) that the probe stubs out; the rating is written before it.
 - Manual versus executable: follow the executable. INSTRUCT.TXT also says "Exit to
   DOS", so it likely describes another version.
 - Until the original screens exist, the app shows plain text menus with the same
   choices.
 
+## Findings (task group 1)
+
+Fixtures `tests/fixtures/modes{,_training}.ndjson`. Oracle only. The `$116ac`,
+`$11684` and `$9e92` set-up per opponent was already recorded (`match_setup`).
+
+- **Confirmed**: tournament is four matches, drawn without repeats; championship
+  is opponents 1..15 (WEIRD to EAGLE) until a loss; training runs opponents 16,
+  17, 18 whatever the results; strength follows `$11542` on both sides; arenas
+  repeat every four opponents.
+- **`$6d14` is player one's points** of the match: `$9938` is
+  `addq.w #1,$6d14` before the two-digit score. Setup clears it (`$1150e`),
+  `$11782` adds it to the rating after each training stage. It was the only
+  writer in a three-stage run.
+- **A loss costs rating only in challenge.** Tournament and championship leave
+  at `$11846` / `$118e0` when `$6cad` is clear; their penalty branches
+  (`$11886`, `$11920`) are unreachable. The spec had said otherwise.
+- **Champion** is rating `$4010` (16400): above the range, so matches skip it and
+  the tournament bonus does not apply. Training caps at `$3fff` and so takes the
+  title away (**ST bug**).
+- **Training protection**: `$9a52` gives both sides code 4 with 5000; `$81dc`
+  counts it down only while the clock runs and not after time-up. Hits score
+  but take no energy. A claimed mark gives no code, so it keeps the protection.
+  A fall still ends a stage.
+- **Racket point** (`$110d6`): training, stage index 2, the opponent's disc.
+- **Marks** (`$9c52`): stage index 0 only; code 10, one of the eight cells, 250
+  frames, flagged on both walls. Other stages spawn nothing and draw no random
+  number.
+- **Two players draw a random opponent** (`$11716`); it sets arena and clock.
+  The second record pointer is the second player's character (`$9022`,
+  code-read). This refutes round-rules' "two players use opponent 1": that
+  probe ran mode 0 with `$6c96` clear. `disc_core::match_setup` carries the
+  same error and group 2 or 6 has to correct it.
+- The draw advances `$6c5d` by `$6ab5` until the low four bits are a free
+  number, so it never ends if `$6ab5` is 0 and the value is taken.
+
 ## Risks / Trade-offs
 
-- Code-read only: a branch could be misread. Mitigation: call-level fixtures first.
+- The menus are code-read only: a branch could be misread.
 - A copy of the game other than this dump (the original floppy) could differ.
 - `round-rules` also reads the strength table ("Fighter strength sets starting values");
   one constant, owned by whichever group lands first.
 
 ## Open Questions
 
-- Who writes `$6d14` (player one `+$74`), added to the rating after training stages?
+- Do the two back walls of a training stage behave as the arena table says on
+  hardware (marks on ∞ tiles)? Stage 1 seen on Hatari; stages 2 and 3 are task 5.1.
 - Where the eight player characters' initial data differ besides the name (portraits
   only, per the manual and records).
 - Owner: keep ratings across app restarts (not original)?

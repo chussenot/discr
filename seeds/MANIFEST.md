@@ -15,3 +15,13 @@ A relayed seed is only listed once `scripts/seed_verify.sh` has confirmed it: bo
 
 Its **Hatari reference is still ground truth** and is used as such: states 11 and 19 were read from it directly. What is unusable is the seed as an oracle starting point.
 | `rally_f100.seed` | `bb3cf70118694674` | 7057 | `diff.seed` | rightfire | 100 | 116 |
+
+## Menu seeds (captured directly from Hatari)
+
+| seed | sha256 | what | how to rebuild |
+|---|---|---|---|
+| `match_challenge.seed` | `e0132ceb5b8d9273` | CHALLENGE match | `scripts/collect.py --scenario scenarios/oracle_seed.yaml` |
+| `match_training.seed` | `2a920ae7618601cb` | TRAINING stage 1, MACDO, 00:57 left, `$6ab4` 4757 | `xvfb-run -a python3 scripts/collect.py --scenario scenarios/oracle_seed_training.yaml --fresh --state ''` |
+
+A new capture does not give the same bytes (the frame it lands on varies), so a
+rebuilt seed changes `tests/fixtures/modes_training.*`.

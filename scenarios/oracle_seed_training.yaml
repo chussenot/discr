@@ -1,0 +1,11 @@
+name: oracle_seed_training
+mode: training
+# A frame-boundary seed for disc-oracle inside TRAINING stage 1 (target
+# practice), captured like oracle_seed.yaml: at PC == $8198, 1 MB of RAM plus
+# the registers. Rebuild (from the repository root):
+#   xvfb-run -a python3 scripts/collect.py \
+#       --scenario scenarios/oracle_seed_training.yaml --fresh --state ''
+settle: 100
+steps:
+  - {screenshot: training}
+  - {seed: seeds/match_training.seed, lo: 0x0, hi: 0x100000}

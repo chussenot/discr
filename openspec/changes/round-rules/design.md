@@ -39,8 +39,10 @@ Fixtures `tests/fixtures/match_{idle,setup,clock,end,entrance}.*`; script
   2:00 to 5:00 for opponents 1..15, 1:00 for 16..18. Opponents 16 and up get
   fixed values (energy 12, reach 60, speed 1, damage 1); 16 does not enter.
 - **Strength thresholds** of `$11542` confirmed at and below each step.
-- **Two players** (mode 0) use opponent 1 (`$1170e`): arena, caps, clock and
-  player 2's strength record. Training forces 16.
+- **Mode 0 with `$6c96` clear** takes opponent 1 (`$1170e`); training forces 16.
+  **Retracted** (game-modes-and-progression 1): this is not two players. The
+  menus set `$6c96` (`$90a6`), and `$116ac` then draws a random opponent
+  (`$11716`, `tests/fixtures/modes.ndjson`).
 - **Entrance / time to control**: setup leaves both fighters in state `$1c` at
   x 159. Control comes 76 video frames later, at x 117, for every opponent;
   the clock runs meanwhile. No pending state `$13` is written: retracted.

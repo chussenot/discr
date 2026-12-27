@@ -1,11 +1,11 @@
 ## 1. Record setup and progression from the original
 
-Implements: game-modes / "Opponent decides the difficulty"; game-modes / "Rating changes"; game-modes / "Strength follows rating"
+Implements: game-modes / "Opponent decides the difficulty"; game-modes / "Rating changes"; game-modes / "Training raises the rating"; game-modes / "Strength follows rating"
 Depends on: none
 Validation: `mise run oracle`; fixture regenerates byte-identical
 
-- [ ] 1.1 Script `disc-oracle --call` over `$116ac`, `$11684`, `$9e92`, `$11512`, `$cd7c`, `$11744`, `$11782`; commit fixture and provenance; confirm ratings are readable from the branches that end in a screen
-- [ ] 1.2 Find the writer of `$6d14` with `--watch` in a training seed (capture one with Hatari); update the spec scenario "Training gain"
+- [x] 1.1 Script `disc-oracle --call` over `$116ac`, `$11684`, `$9e92`, `$11512`, `$cd7c`, `$11744`, `$11782`; commit fixture and provenance; confirm ratings are readable from the branches that end in a screen
+- [x] 1.2 Find the writer of `$6d14` with `--watch` in a training seed (capture one with Hatari); update the spec scenario "Training gain" (`$9938`: player one's points; now "Training raises the rating")
 
 ## 2. Roster, ratings and opponent choice
 
@@ -18,7 +18,7 @@ Validation: `mise run core-check`
 
 ## 3. Progression and the one-player game types
 
-Implements: game-modes / "Challenge"; game-modes / "Tournament"; game-modes / "Championship"; game-modes / "Rating changes"; game-modes / "Abandoned match"
+Implements: game-modes / "Challenge"; game-modes / "Tournament"; game-modes / "Championship"; game-modes / "Rating changes"; game-modes / "Training raises the rating"; game-modes / "Abandoned match"
 Depends on: 2; round-rules#4
 Validation: `mise run core-check`; `mise run app-check`
 
@@ -35,7 +35,7 @@ Validation: `mise run app-check`
 
 ## 5. Training
 
-Implements: game-modes / "Training stages"; game-modes / "Training targets"
+Implements: game-modes / "Training stages"; game-modes / "Training targets"; game-modes / "Training protects energy"; game-modes / "Racket points in training"
 Depends on: 3; 1; bonus-system
 Validation: `mise run core-check`; `mise run app-check`
 
