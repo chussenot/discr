@@ -37,9 +37,12 @@ The opponent's plan at row 0, which has no column, for `tracecheck
 watched disc `$6e00` = `$6e3e` (slot 0). The latch (`$e244`, priority 12) is in
 the trace.
 
-Gated in computed mode (`MATCH_IDLE_*` in `mise.toml`): 388 ticks, 282 with own
-pacing; the first divergence is `players[0].state_index` at row 389, player 1
-catching their own disc (bd discr-1e1.2.3.8). A fed replay stops at the first
+Gated in computed mode (`MATCH_IDLE_*` in `mise.toml`): 577 ticks, 282 with own
+pacing. It stopped at row 389 until player 1 caught their own disc (bd
+discr-1e1.2.3.8, fixed); the first divergence is now `discs[1].world_z` at row
+578, where the barrier turns a disc back (bonus-system group 6). Own pacing
+stops at row 283 because the original's iteration runs out of CPU time there
+(`pacing_cost.provenance.md`). A fed replay stops at the first
 bonus (row 37). The `tracecheck` test
 `the_end_of_the_idle_match_reproduces_to_the_last_row` replays rows 700..928,
 fed, to the exit and past it.

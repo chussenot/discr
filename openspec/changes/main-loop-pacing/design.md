@@ -152,3 +152,21 @@ Detail and method: `reports/main-loop-pacing.md`.
   `$6e16` set with cell 5 (the cell flagged at row 47). Forcing a bonus cell of
   5 into the simulation moves the first divergence from row 21 to row 47; the
   other seven cells do not get past row 21. `$6e16` is not a trace column.
+
+## Findings (bd discr-1e1.1.2.9, idle-match slowdown)
+
+- `match_idle`'s own-pacing stop at frame 283 is not a simulation logic error:
+  the original's iteration starting in row 282 does 172,832 cycles of work
+  against a 160,256-cycle frame. Over 878 iterations, two frames are taken
+  exactly when the work exceeds the frame (`reports/main-loop-pacing.md` §5).
+- The work that varies is drawing (sprites, collapse steps, effects, wall
+  marks, background restores) **and the sample player's Timer A interrupts**,
+  about 15% of a frame; 20 of the 27 long iterations would fit without sound.
+- `MATCH_IDLE_OWN_MIN_AGREE` stays 282. No rule is implemented.
+- **Owner decision (open):** (a) recommended: play at one pass per frame and
+  keep recorded timing as declared data for replay, as now; (b) a cycle-budget
+  model: every draw/restore routine's cost as a function of its shape, plus
+  the sound interrupts, and a long iteration when the sum passes the frame. It
+  needs the sprite sizes and sample durations in the simulation and reproduces
+  at best the oracle's schedule, which is not Hatari's.
+

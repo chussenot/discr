@@ -106,3 +106,37 @@ fn every_draw_reads_the_frames_stride_unless_a_vbl_lands_inside_the_call() {
     assert_eq!(calls.len(), 1934);
     assert_eq!((two_pass, crossed, late), (147, 2, 4));
 }
+
+/// A PAL frame on the ST, in CPU cycles (512 per line, 313 lines).
+const FRAME_CYCLES: u64 = 160_256;
+
+/// Why `match_idle`'s iterations take two frames: the work of each one, in the
+/// oracle's cycles (`scripts/pacing_cost.py`), against the frame. The sound
+/// interrupt is part of the bill: most long iterations fit without it.
+#[test]
+fn an_iteration_takes_two_frames_exactly_when_its_work_overruns_one() {
+    let trace = read(&fixtures().join("match_idle.ndjson"));
+    let starts: Vec<u64> = trace
+        .iter()
+        .filter(|r| num(r, "outer") != 0)
+        .map(|r| num(r, "frame"))
+        .collect();
+    let costs = read(&fixtures().join("pacing_cost.ndjson"));
+
+    let (mut checked, mut long, mut fit_without_sound) = (0, 0, 0);
+    for c in &costs {
+        let Ok(k) = starts.binary_search(&num(c, "row")) else {
+            panic!("no iteration at {c}");
+        };
+        let Some(next) = starts.get(k + 1) else {
+            continue;
+        };
+        let elapsed = num(c, "elapsed");
+        let over = elapsed > FRAME_CYCLES;
+        assert_eq!(next - starts[k], 1 + u64::from(over), "row {}", starts[k]);
+        checked += 1;
+        long += u64::from(over);
+        fit_without_sound += u64::from(over && elapsed - num(c, "sound_cycles") <= FRAME_CYCLES);
+    }
+    assert_eq!((checked, long, fit_without_sound), (878, 27, 20));
+}

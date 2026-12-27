@@ -92,3 +92,49 @@ Every write is `$d302` (the AI) except `$9d2c` at the end of watch frame 16 and
 `$9d2c`, `$9afa` at the end of watch frame 36: the bonus gate draws after the
 opponent, every 20 frames. So no computed replay with a live gate passes 20
 ticks on the generator until the roll is modelled (OpenSpec `bonus-system`).
+
+## 5. What makes an iteration long (bd discr-1e1.1.2.9)
+
+`match_idle` computed with own pacing stops at trace frame 283. From row 282
+the recording alternates (2 passes, 1 iteration) and (0, 0): 27 iterations in
+four spans (rows 282-312, 340-352, 421-425, 534) take two frames.
+`scripts/pacing_cost.py` (fixture `pacing_cost.ndjson`, oracle only) measures
+every iteration of that run. **An iteration takes two frames exactly when its
+work, sound interrupts included, exceeds 160,256 cycles**: no exception in 878
+(`crates/disc-tools/tests/pacing.rs`). The nearest one is 728 cycles from the
+limit.
+
+No single event does it. The first long iteration, against the two before:
+
+| cycles | row 280 | row 281 | row 282 |
+|---|---|---|---|
+| total | 135,712 | 156,662 | **172,832** |
+| Timer A (sample playback) | 21,504 (84 irqs) | 24,832 (97) | 27,392 (107) |
+| collapse `$14ba4` | 1 x 15,986 | 1 x 15,986 | **2: 15,986 + 13,482** |
+| effect `$14d74` (`$770e` slot) | none | **16,030** | 16,030 |
+
+* The effect starts in row 281 and that iteration still fits (3,594 to spare);
+  the second collapse in row 282 overruns it by 12,576.
+* **Sound decides 20 of the 27**: without the Timer A cycles they would fit.
+  Each interrupt costs 236 cycles, about 100 a frame (15% of it).
+* The rest is drawing, and it depends on shapes: player 1's sprite (`$12d30`)
+  100 to 42,712 cycles, median 30,188; a collapse step (`$14ba4`) 13,482 to
+  33,630; player 2 (`$14072`), discs (`$aa98`), bonus icon (`$12438`), the
+  marks at `$722e` (`$129cc`, `$12b2a`, `$12a0c`) and the background restores
+  of `$9e7a` make up the remainder.
+* Once long, it stays long: the next iteration runs two passes, the second
+  costs about 18,000 more outside the draws, and it takes two frames again
+  until the scene gets cheaper.
+
+Cheaper rules do not hold, even on the trace they are read from:
+
+| rule | iterations wrong of 878 | first |
+|---|---|---|
+| long when 2+ tiles are collapsing | 11 | row 340 |
+| sum of each call's median cost over this run, real interrupt counts | 5 | row 340 |
+
+One wrong iteration is enough to desynchronise a replay. And the counts above
+are Musashi's: the ST rounds bus accesses up to four cycles, and Hatari's
+schedule already differs from the oracle's (section 3). A rule exact for the
+oracle would not be exact for the machine.
+
