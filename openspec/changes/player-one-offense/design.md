@@ -79,6 +79,33 @@ play.
 - A disc with steering hook `$a88a` appears in the recording; `disc-tools` and
   the test harness reject that value.
 
+## Findings (group 2, discr-1e1.2.1.2)
+
+Measured in `tests/fixtures/p1_throw.ndjson` (oracle only):
+
+- A standing throw steps 4 units, releases on the fifth cell (16 frames after
+  entry) and reads the stick at the release, not at the press. The disc starts
+  one row beyond the thrower (player 2's starts one row nearer), kind +1,
+  damage 1, `vel_x` 1 with the stick sideways, `vel_y` -5 with up.
+- The single sideways step belongs to kind +1 for player 1 and -1 for player 2.
+- With no direction it is the last throw's side that picks the probe.
+
+Code read, not measured:
+
+- `$f306` is also reached from states 5 and 6 and from the walks when
+  `$6d0a != $6d0c`. From a walk with no room 38 units ahead it falls back to a
+  standing throw (left walk: probe right; right walk: probe left). With room
+  disc-core keeps walking until group 3 adds the running throw.
+- The `$6d1c == 2` speed (kind 5) is not implemented: the state has no bonus
+  code to read (bonus-system).
+- The front end's `serve_workaround` only ever served player 2, not player 1.
+  It stays until `live-opponent-animation` removes it.
+- disc-core's player 1 hit test has no own-disc branch yet: a returning disc
+  that strikes player 1 takes energy, where the original does not (group 4).
+- `tracecheck` cannot replay `p1_throw.ndjson` past frame 840 (a collapse under
+  way at the first row), so the fixture is gated by
+  `crates/disc-core/tests/p1_throw.rs`.
+
 ## Open Questions
 
 - How does player 1 start a match: `$6d0c` is 0 in the seed, player 2's is 4.

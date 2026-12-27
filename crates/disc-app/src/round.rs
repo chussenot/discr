@@ -82,8 +82,7 @@ const FRESH_WORLD_X: i16 = (WALK_X_MIN + WALK_X_MAX) / 2;
 /// cleared, the AI's own throw test (`discs_out < disc_cap`) is always false, and player 2 goes
 /// through the whole match without ever serving. This is the one measured
 /// value on hand for it. Player 1's own cap is left at 0, matching its own doc:
-/// "0 for player 1" -- consistent with player 1 never serving at all
-/// (`disc-core`'s `GameState::update` only wires `disc::serve` to player 2).
+/// "0 for player 1" -- player 1 throws only the discs a wall transfer gives it.
 const P2_FRESH_DISC_CAP: i16 = 4;
 
 /// Player 2's `throw_dir_kind`/`throw_damage`: the two fields `disc::serve`

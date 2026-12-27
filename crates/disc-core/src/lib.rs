@@ -170,6 +170,39 @@ impl GameState {
         Some(input)
     }
 
+    /// The release of a throw, for either player. ST `$10770`/`$10806` for
+    /// player 1 and `$c068`/`$c0fe` for player 2 (the running throws are
+    /// `$fa2e`, `$fae0` and their mirrors).
+    ///
+    /// Each handler compares the animation cursor with one exact value before
+    /// its own tail moves it, so the state and the cursor are those of
+    /// `before`, the player as this dispatch found it.
+    fn release(&mut self, who: PlayerId, input: Input, before: Player, events: &mut Vec<Event>) {
+        let i = who.index();
+        let Some((x_offset, step)) = disc::release_at(who, before.state_index, before.anim_cursor)
+        else {
+            return;
+        };
+        let thrower = self.players[i];
+        if disc::serve(
+            &mut self.discs,
+            who,
+            &thrower,
+            input,
+            x_offset,
+            step,
+            events,
+        )
+        .is_some()
+        {
+            // $a9aa / $a8cc: addq.w #$01,$6d8a / $6d0a.
+            self.players[i].discs_out += 1;
+        }
+        // $107cc / $c0c4: state 17 on this frame, whether or not a slot was
+        // free.
+        self.players[i].state_index = disc::STATE_AFTER_THROW;
+    }
+
     /// One player's handler, `$f104` or `$abb2`, and what it tells the match.
     fn dispatch(
         &mut self,
@@ -220,7 +253,7 @@ impl GameState {
     }
 
     /// One pass of `$96be`-`$96c6`: the disc loop, the player dispatcher and
-    /// player 2's throw. Run `$6ab8 + 1` times per loop iteration.
+    /// each player's throw release. Run `$6ab8 + 1` times per loop iteration.
     fn update(&mut self, inputs: [Input; 2], events: &mut Vec<Event>) {
         // ST $a4ea: the disc update loop walks all 8 records.
         for slot in 0..DISC_SLOTS {
@@ -237,59 +270,29 @@ impl GameState {
             );
         }
 
-        // `$c06e cmpi.l #$4602,$6d5a` (state 15's own handler, and state 16's
-        // `$c0fe` mirror) reads the animation cursor as THIS frame's dispatch
-        // begins -- i.e. whatever the PREVIOUS frame's own tail copy left
-        // there -- and only afterward runs `$c068`'s own copy of that same
-        // tail, which moves the cursor for the NEXT frame's read. The
-        // `THROW_STATES` check below runs after `player::step` (which is
-        // where that tail copy happens), so it needs THIS snapshot -- the
-        // cursor as of before this tick's own advance -- to land on the same
-        // frame the ST does.
-        let throw_gate_cursor = self.players[1].anim_cursor;
-
         // ST $10eac: player 1's dispatch, then the opponent's decision, then
         // player 2's. A player's "own bank" is the one their movement code
         // indexes: $7616 for player 1, $7596 for player 2. `tiles` is the
         // walkability gate for both, because only player 1's movement reads it.
         let (near, far) = (self.tiles, self.tiles_far);
         let [p1_input, supplied] = inputs;
+        let before = self.players[0];
         self.dispatch(PlayerId::One, p1_input, &near, events);
+        self.release(PlayerId::One, p1_input, before, events);
         let p2_input = if self.opponent.is_some() {
             self.opponent_input()
         } else {
             Some(supplied)
         };
         if let Some(input) = p2_input {
+            let before = self.players[1];
             self.dispatch(PlayerId::Two, input, &far, events);
+            self.release(PlayerId::Two, input, before, events);
         }
 
         // ST $012582: the render pass counts every retired slot down. After the
         // disc loop, so a disc caught this tick already reads one lower.
         disc::retire_tick(&mut self.discs);
-
-        // ST $c068 / $c0fe, player 2's throw states 15 and 16. The release is
-        // gated on the animation cursor reaching one exact value, which is why
-        // Player::anim_cursor is carried as a raw ST pointer: it is the ST's
-        // own gate rather than a synthesised trigger.
-        //
-        // Only PLAYER 2 throws here. Player 1's control routine $f104 has its
-        // own $a972 call sites and its own parameter builds, none decoded.
-        // // UNKNOWN: see bd discr-b6x.
-        if let Some(input) = p2_input
-            && let Some(&(_, _, x_offset, step)) =
-                disc::THROW_STATES.iter().find(|&&(state, gate, _, _)| {
-                    self.players[1].state_index == state && throw_gate_cursor == gate
-                })
-        {
-            let thrower = self.players[1];
-            if disc::serve(&mut self.discs, &thrower, input, x_offset, step, events).is_some() {
-                // $c0c4 / $c158: the thrower goes to state 17 on this frame.
-                self.players[1].state_index = disc::STATE_AFTER_THROW;
-                // $a9aa: addq.w #$01,$6d8a.
-                self.players[1].discs_out += 1;
-            }
-        }
     }
 
     /// Run one PAL VBL with no timing supplied: a loop iteration starts in it,

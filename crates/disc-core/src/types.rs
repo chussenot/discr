@@ -296,17 +296,16 @@ pub struct Player {
     pub x_delta: i16,
     /// ST `player+$08` (`$6ca8` / `$6d28`): which way this player last threw.
     ///
-    /// `$ae88 st` on a left throw, `$ae26 clr.b` on a right one, and `$cc3a
-    /// clr.b` when an intercept commits. `$adc2 tst.b $6d28; bne` uses it to
+    /// `$ae88 st` (player 1 `$f40c`) on a left throw, `$ae26 clr.b` (`$f3aa`)
+    /// on a right one, and `$cc3a clr.b` when an intercept commits. `$adc2 tst.b $6d28; bne` uses it to
     /// pick which side to probe when the stick is not pushed either way.
     pub threw_left: bool,
     /// ST `player+$6c` (`$6d0c` / `$6d8c`): the cap on [`Player::discs_out`].
     ///
     /// `$c1c4 cmp.w $6d8c,d0; beq` -- state 18's handler refuses to throw when
-    /// the count has reached it. Reads 4 for player 2 and **0 for player 1**,
-    /// whose count is also 0, so player 1 can never throw from that state --
-    /// which is consistent with player 1 never throwing in either fixture.
-    /// Never written anywhere in the analysed image.
+    /// the count has reached it. A CHALLENGE round starts with 4 for player 2
+    /// and **0 for player 1**, which gets a disc to throw from a wall transfer
+    /// ([`crate::round`]).
     pub disc_cap: i16,
     /// ST `player+$12` (`$6cb2` / `$6d32`): how far ahead of itself this player
     /// can reach a disc. 12 for player 1, 26 for player 2.

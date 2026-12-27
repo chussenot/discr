@@ -14,9 +14,9 @@ Implements: combat / "Player 1 standing throw"; disc-flight / "Discs launched by
 Depends on: none
 Validation: `mise run core-check`; `mise run app-check`
 
-- [ ] 2.1 Record a wall transfer followed by throws left, right and up; commit fixture
-- [ ] 2.2 Implement the throw choice and states 15/16 for player 1
-- [ ] 2.3 Release for both players through one path; gate the fixture and play it in the app
+- [x] 2.1 Record a wall transfer followed by throws left, right and up; commit fixture
+- [x] 2.2 Implement the throw choice and states 15/16 for player 1
+- [x] 2.3 Release for both players through one path; gate the fixture and play it in the app
 
 ## 3. Running throws
 

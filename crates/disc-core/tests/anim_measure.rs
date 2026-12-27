@@ -543,15 +543,10 @@ fn player_one_holds_its_walk_cell_beside_the_edge() {
 /// the last pair (the original's row, disc-core's state) for further checks.
 fn replay_player_one(name: &str, end: usize) -> (Vec<Frame>, GameState) {
     let text = std::fs::read_to_string(fixture(name)).expect(name);
-    let mut frames: Vec<Frame> = text
+    let frames: Vec<Frame> = text
         .lines()
         .map(|l| serde_json::from_str(l).expect(name))
         .collect();
-    // Late in `p1_depth.ndjson` a disc carries steering hook `$a88a`, which
-    // this crate does not have. The discs are copied, not under test.
-    for disc in frames.iter_mut().flat_map(|f| &mut f.disc) {
-        disc.hook = disc.hook.filter(|&h| h != 0xa88a);
-    }
     let first = &frames[0];
     let mut state = first.seed();
     state.players[0].anim_hold = frames

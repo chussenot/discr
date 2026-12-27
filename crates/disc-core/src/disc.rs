@@ -188,36 +188,45 @@ pub const X_MAX: i16 = 0x9b;
 /// init, which is a different value in a different place.
 pub const SERVE_WORLD_Y: i16 = 0x51;
 
-/// Player 2's four throw states: `(state, animation gate, x offset, step)`.
+/// A row of [`THROW_STATES`].
+pub type ThrowState = (u8, i16, [(u32, i16); 2]);
+
+/// The four throw states of both players: `(state, step, [player 1, player 2])`,
+/// each side as `(animation gate, x offset)`.
 ///
-/// ST `$c6ec`, player 2's own 32-entry state table (player 1's is `$10e2c`).
-/// Four entries build a disc record, and they are the same code four times with
-/// three constants swapped -- the animation cursor value the release happens on,
-/// the X offset from the thrower, and the sideways step:
+/// ST `$10e2c` (player 1) and `$c6ec` (player 2), 32-entry state tables. Four
+/// entries of each build a disc record, with the same code and these constants
+/// -- the animation cursor value the release happens on, the X offset from the
+/// thrower, and the sideways step:
 ///
-/// | state | ST | gate `player+$3a` | `world_x` | step | wind-up |
-/// |---|---|---|---|---|---|
-/// | 3 | `$b3ee` | `$4754` | `p2.x - $b` | 2 | `subq.w #1,$6d22` per frame, then `-$a` at `$4742` |
-/// | 4 | `$b4a0` | `$471a` | `p2.x + 4` | 2 | `addq.w #1,$6d22` per frame, then `+$a` at `$4708` |
-/// | 15 | `$c068` | `$4602` | `p2.x - 9` | 1 | none |
-/// | 16 | `$c0fe` | `$45da` | `p2.x + 3` | 1 | none |
+/// | state | player 1 | gate `$6cda` | `world_x` | player 2 | gate `$6d5a` | `world_x` | step |
+/// |---|---|---|---|---|---|---|---|
+/// | 3 | `$fa0c` | `$2d40` | `x - $b` | `$b3ee` | `$4754` | `x - $b` | 2 |
+/// | 4 | `$fabe` | `$2d06` | `x + 4` | `$b4a0` | `$471a` | `x + 4` | 2 |
+/// | 15 | `$10770` | `$2bee` | `x - 9` | `$c068` | `$4602` | `x - 9` | 1 |
+/// | 16 | `$10806` | `$2bc6` | `x + 3` | `$c0fe` | `$45da` | `x + 3` | 1 |
 ///
-/// So **3 and 4 are running smashes** -- the player slides toward the wall
-/// during the wind-up, jumps ten units at one animation frame, and the disc
-/// leaves with twice the sideways step -- and **15 and 16 are standing throws**,
-/// left and right of each pair.
-///
-/// Player 1 has the same four, at `$fa0c`, `$fabe`, `$10770` and `$10806`; the
-/// `move.w #$51,d0` that starts every parameter build appears exactly eight
-/// times in the image, four per player. Player 1 never throws in either
-/// fixture, so its constants are not transcribed here.
-/// `// UNKNOWN: see bd discr-b6x`.
-pub const THROW_STATES: [(u8, u32, i16, i16); 4] = [
-    (3, 0x4754, -0x0b, 2),
-    (4, 0x471a, 0x04, 2),
-    (15, 0x4602, -0x09, 1),
-    (16, 0x45da, 0x03, 1),
+/// 3 and 4 are the running throws, which leave with twice the sideways step;
+/// 15 and 16 are the standing throws. Player 1's 15 and 16 are measured
+/// (`tests/fixtures/p1_throw.ndjson`); its 3 and 4 are code-read and nothing
+/// enters them yet. The `move.w #$51,d0` that starts every parameter build
+/// appears exactly eight times in the image, four per player.
+pub const THROW_STATES: [ThrowState; 4] = [
+    (3, 2, [(0x2d40, -0x0b), (0x4754, -0x0b)]),
+    (4, 2, [(0x2d06, 0x04), (0x471a, 0x04)]),
+    (15, 1, [(0x2bee, -0x09), (0x4602, -0x09)]),
+    (16, 1, [(0x2bc6, 0x03), (0x45da, 0x03)]),
 ];
+
+/// The `(x offset, step)` of a release, if `who` in `state` with the animation
+/// cursor at `cursor` lets a disc go.
+#[must_use]
+pub fn release_at(who: PlayerId, state: u8, cursor: u32) -> Option<(i16, i16)> {
+    THROW_STATES.iter().find_map(|&(s, step, sides)| {
+        let (gate, x_offset) = sides[who.index()];
+        (s == state && gate == cursor).then_some((x_offset, step))
+    })
+}
 
 /// The state a thrower enters on the frame the disc leaves.
 /// ST `$c0c4` / `$c158`: `move.b #$11,$6d2e`.
@@ -657,9 +666,12 @@ pub fn step(
     }
 }
 
-/// Serve a disc from `thrower` into the first free slot. ST `$c07a`-`$c0fa`
-/// (player 2's state 15) or `$c110`-`$c18e` (state 16), then `$a972`'s slot
-/// fill at `$a9a2`-`$a9cc`.
+/// Serve a disc from `thrower`, who is player `who`, into the first free slot.
+/// ST `$c07a`-`$c0fa` (player 2's state 15) and its siblings, then the slot
+/// fill at `$a972` / `$a9a2`-`$a9cc`. Player 1's builds are `$10782`-`$10802`
+/// and `$a894`: the same, except that the disc starts one row FURTHER
+/// (`world_y + 1`), it is owned by player 1 (`st ($11,a1)`), and the single
+/// sideways step belongs to kind `+1` instead of `-1`.
 ///
 /// Returns the slot filled, or `None` when all eight are taken.
 ///
@@ -681,15 +693,15 @@ pub fn step(
 /// Two details are easy to get backwards and both are transcribed from the
 /// branch, not from intuition:
 ///
-/// * **the sideways step doubles unless `dir_kind` is exactly -1.** `$c0e8
-///   cmp.w #-1,d2; beq $c0f0` *skips* the second `addq`, so the -1 disc gets
+/// * **the sideways step doubles unless the kind is exactly 1**, signed for the
+///   thrower: -1 for player 2. `$c0e8 cmp.w #-1,d2; beq $c0f0` *skips* the second `addq`, so the -1 disc gets
 ///   the single step and every other kind gets two. An earlier note in
 ///   `docs/disc-notes.md` had this the wrong way round.
 /// * `vel_y` and `dir_kind` come out of one register through **two** swaps.
 ///   Stopping at the first inverts them.
 ///
-/// Not reproduced: the `$6d9a == 2` bonus, which serves `dir_kind` -5 instead
-/// of the thrower's own. No trace has ever carried a non-zero bonus code, so
+/// Not reproduced: the `$6d9a == 2` bonus (`$6d1c` for player 1), which serves
+/// kind 5 instead of the thrower's own. No trace has ever carried it, so
 /// there is nothing to test it against. `// UNKNOWN: see bd discr-z8m`.
 ///
 /// The free-slot search is `$a9a2 tst.b ($10,a1); bne next` -- `+$10 == 0`,
@@ -699,6 +711,7 @@ pub fn step(
 /// reused. `// UNKNOWN: see bd discr-0fm`.
 pub fn serve(
     discs: &mut [DiscSlot],
+    who: PlayerId,
     thrower: &Player,
     input: Input,
     x_offset: i16,
@@ -710,10 +723,15 @@ pub fn serve(
 
     let dir_kind = thrower.throw_dir_kind;
 
-    // $c0ae-$c0f0: nothing, left or right, and the step is applied twice unless
-    // the kind is exactly -1. `step` is 1 for a standing throw and 2 for a
-    // running smash -- see THROW_STATES.
-    let step = if dir_kind == -1 { step } else { step * 2 };
+    // $c0ae-$c0f0 / $107b6-$10802: nothing, left or right, and the step is
+    // applied twice unless the kind is exactly 1 in the thrower's sign
+    // (`cmp.w #$1,d2` for player 1, `#$ffff` for player 2). `step` is 1 for a
+    // standing throw and 2 for a running one -- see THROW_STATES.
+    let (single, z_step) = match who {
+        PlayerId::One => (1, 1),
+        PlayerId::Two => (-1, -1),
+    };
+    let step = if dir_kind == single { step } else { step * 2 };
     let vel_x = if input.dir.has(DirBits::LEFT) {
         -step
     } else if input.dir.has(DirBits::RIGHT) {
@@ -727,14 +745,13 @@ pub fn serve(
     discs[slot] = DiscSlot {
         // $a9b8: st ($10,a1).
         active: ACTIVE_LIVE,
-        // $a9bc: clr.b ($11,a1) -- every serve is unconditionally owner 0,
-        // real player 2's, per discr-ovl.8's settled polarity (PlayerId::Two
-        // here, not the pre-flip PlayerId::One this line used to read).
-        aim: PlayerId::Two,
+        // Byte +$11 names the owner: `$a9bc clr.b` for player 2's serve,
+        // `$a8de st` for player 1's.
+        aim: who,
         hook: SteerHook::None,
         world_x: thrower.world_x + x_offset,
         world_y: SERVE_WORLD_Y,
-        world_z: thrower.world_y - 1,
+        world_z: thrower.world_y + z_step,
         vel_x,
         // $c0a4/$c0aa: joystick bit 0 is UP.
         vel_y: if input.dir.has(DirBits::UP) { -5 } else { 0 },
@@ -1436,7 +1453,15 @@ mod tests {
         };
 
         assert_eq!(
-            serve(&mut discs, &thrower, input, -9, 1, &mut events),
+            serve(
+                &mut discs,
+                PlayerId::Two,
+                &thrower,
+                input,
+                -9,
+                1,
+                &mut events
+            ),
             Some(0)
         );
         let d = discs[0];
@@ -1468,7 +1493,15 @@ mod tests {
         };
 
         assert_eq!(
-            serve(&mut discs, &thrower, input, 3, 1, &mut events),
+            serve(
+                &mut discs,
+                PlayerId::Two,
+                &thrower,
+                input,
+                3,
+                1,
+                &mut events
+            ),
             Some(1)
         );
         assert_eq!(
@@ -1490,6 +1523,7 @@ mod tests {
             let mut discs = [DiscSlot::default(); 8];
             serve(
                 &mut discs,
+                PlayerId::Two,
                 &thrower,
                 Input {
                     dir: DirBits::LEFT,
@@ -1514,6 +1548,7 @@ mod tests {
         let mut discs = [DiscSlot::default(); 8];
         serve(
             &mut discs,
+            PlayerId::Two,
             &thrower,
             Input {
                 dir: DirBits::UP,

@@ -262,16 +262,18 @@ impl MatchState {
         if !want_serve || p2.discs_out >= p2.disc_cap {
             return;
         }
-        // disc::THROW_STATES[2] is state 15 (throw left), [3] is state 16
-        // (throw right) -- see that constant's own table.
-        let (_, _, x_offset, step) = if p2.facing == disc_core::FACING_LEFT {
+        // disc::THROW_STATES[2] is state 15, [3] is state 16 -- see that
+        // constant's own table.
+        let (_, step, sides) = if p2.facing == disc_core::FACING_LEFT {
             disc_core::disc::THROW_STATES[2]
         } else {
             disc_core::disc::THROW_STATES[3]
         };
+        let (_, x_offset) = sides[disc_core::PlayerId::Two.index()];
         let mut scratch = Vec::new();
         let served = disc_core::disc::serve(
             &mut self.cur.discs,
+            disc_core::PlayerId::Two,
             &p2,
             movement,
             x_offset,
@@ -738,6 +740,31 @@ mod tests {
         let mut ms = MatchState::new(Mode::Training);
         ms.serve_workaround(Input::default(), false);
         assert!(ms.cur.discs.iter().all(|d| !d.simulated()));
+    }
+
+    /// Fire and LEFT on player 1's pad launches a disc through `disc-core`'s
+    /// own release. The disc is given by hand: the round starts with none.
+    #[test]
+    fn player_one_throws_from_the_pad() {
+        let mut ms = MatchState::new(Mode::Training);
+        ms.cur.players[0].disc_cap = 1;
+        ms.pad.dir = DirBits::LEFT;
+        ms.pad.fire_held = true;
+        ms.step_tick();
+        assert!(matches!(ms.cur.players[0].state_index, 15 | 16));
+        ms.pad.fire_held = false;
+        for _ in 0..16 {
+            ms.step_tick();
+        }
+        assert_eq!(ms.cur.players[0].discs_out, 1);
+        let thrown: Vec<_> = ms
+            .cur
+            .discs
+            .iter()
+            .filter(|d| d.simulated() && d.aim == disc_core::PlayerId::One)
+            .collect();
+        assert_eq!(thrown.len(), 1);
+        assert!(thrown[0].vel_x < 0 && thrown[0].dir_kind > 0);
     }
 
     /// A fresh round starts the opponent's rules again but not the random

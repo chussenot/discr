@@ -1397,6 +1397,64 @@ const FRAMES_JUMP_RIGHT: [Frame; 6] = [
     },
 ];
 
+// ANIM_P1_THROW_RIGHT ($2bd6): frame blocks at $2318, $232e, $2344, $235a,
+// $2370, $2386. State 15, after the step right.
+const FRAMES_P1_THROW_RIGHT: [Frame; 6] = [
+    Frame {
+        x_delta: 0,
+        hit_box: [-4, 11, -20, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-2, 11, -19, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-3, 11, -20, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-8, 16, -19, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-8, 11, -20, 18],
+    },
+    Frame {
+        x_delta: -4,
+        hit_box: [-8, 11, -20, 18],
+    },
+];
+
+// ANIM_P1_THROW_LEFT ($2bae): frame blocks at $2294, $22aa, $22c0, $22d6,
+// $22ec, $2302. State 16. Its second cell is `ANIM_P1_CATCH19_COMMIT`'s first.
+const FRAMES_P1_THROW_LEFT: [Frame; 6] = [
+    Frame {
+        x_delta: 0,
+        hit_box: [-4, 11, -20, 18],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-10, 11, -19, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-8, 11, -20, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [-5, 16, -19, 17],
+    },
+    Frame {
+        x_delta: 0,
+        hit_box: [1, 11, -20, 18],
+    },
+    Frame {
+        x_delta: 4,
+        hit_box: [-1, 11, -20, 18],
+    },
+];
+
 anims! {
     ANIM_P1_IDLE      = 0x2c78, [6, 6, 6, 6, 48, 6, 6, 6, 48, 6, 6, 6, 48, 6, 6, 6], FRAMES_P1_IDLE,
         "ST `$2c78`, loaded at `$f202`: player 1 standing, with three long pauses.";
@@ -1456,6 +1514,12 @@ anims! {
     ANIM_P1_CATCH19_COMMIT = 0x2bb4, [4, 4, 4, 4, 4], FRAMES_P1_CATCH19_COMMIT,
         "ST `$2bb4`, loaded at `$10932` when state 19 commits: five cells of \
          four, the same shape as `$45f0`/`ANIM_AFTER_INTERCEPT`.";
+    ANIM_P1_THROW_RIGHT = 0x2bd6, [4, 4, 4, 4, 4, 4], FRAMES_P1_THROW_RIGHT,
+        "ST `$2bd6`, loaded at `$f392`: player 1's standing throw after \
+         stepping right (state 15). Released on `$2bee`, its fifth cell.";
+    ANIM_P1_THROW_LEFT = 0x2bae, [4, 4, 4, 4, 4, 4], FRAMES_P1_THROW_LEFT,
+        "ST `$2bae`, loaded at `$f3f4`: the same after stepping left (state \
+         16). Released on `$2bc6`, its fifth cell.";
     ANIM_P2_WALK_LEFT = 0x449e, [4, 4, 4, 4, 4, 4], FRAMES_P2_WALK_LEFT,
         "ST `$449e`, loaded at `$ad12` (skip-turn) and `$c284` (turn's own \
          ending): player 2 walking left, six cells of four -- the same shape \
@@ -2063,11 +2127,10 @@ fn idle(player: &mut Player, who: PlayerId, input: Input, own_bank: &[Tile; TILE
     // $ad82 onward for player 2: fire with a direction chooses a throw.
     // Player 1's `$f21e bmi $f306` never falls back to the walks or the depth
     // moves: with no disc to throw and DOWN clear, `$f306` only runs the tail.
-    // Its throws and its shield are not implemented, so they run the tail too.
     if input.fire_held {
         if who == PlayerId::Two {
             p2_throw_choice(player, input, own_bank);
-        } else {
+        } else if p1_throw_choice(player, input, own_bank) != P1Fire::Threw {
             idle_tick(player, who);
         }
         return;
@@ -2210,14 +2273,22 @@ fn jump(player: &mut Player, who: PlayerId, step: i16) {
 /// limits `$45` / `$32` and X from the same 8..152. Its fire press never
 /// reaches this function: [`step_inner`] sends it to `$ad82`. The limits are
 /// held the same way, for the same reason.
-fn vertical(player: &mut Player, who: PlayerId, input: Input, down: bool) {
-    // $fb74-$fb8c: `$f306`. Neither the shield nor the throws are implemented,
-    // so only the tail runs. A surplus counter does the same on the ST.
+fn vertical(
+    player: &mut Player,
+    who: PlayerId,
+    input: Input,
+    down: bool,
+    own_bank: &[Tile; TILE_CELLS],
+) {
+    // $fb74-$fb8c / $fe38-$fe50: `$f306`, with no row moved this frame. The
+    // shield (DOWN) is not implemented, so it only runs the tail.
     if who == PlayerId::One
         && input.fire_held
         && (input.dir.has(DirBits::DOWN) || player.discs_out != player.disc_cap)
     {
-        anim_tick(player);
+        if p1_throw_choice(player, input, own_bank) != P1Fire::Threw {
+            anim_tick(player);
+        }
         return;
     }
     let (held, step) = if down {
@@ -3388,6 +3459,78 @@ fn p2_throw_choice(player: &mut Player, input: Input, own_bank: &[Tile; TILE_CEL
     anim_tick(player);
 }
 
+/// What player 1's fire did. See [`p1_throw_choice`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum P1Fire {
+    /// State 15 or 16 was entered and its tail already ran.
+    Threw,
+    /// Nothing was chosen: the caller runs the plain animation tail.
+    Tail,
+    /// A walk with room ahead: the original starts a running throw (state 3 or
+    /// 4), which this crate does not model for player 1 yet.
+    Running,
+}
+
+/// Player 1's fire with a direction. ST `$f306`-`$f410`, plus the two no-room
+/// exits of `$f414` and `$f474`.
+///
+/// ```text
+/// $f306  cmpi.b #$80,(a0) ; beq tail     ; fire ALONE does nothing
+/// $f30e  btst #$1,(a0) ; bne $f4d4       ; down+fire: the shield
+/// $f316  if $6d0a >= $6d0c -> tail       ; already at the disc cap
+/// $f322  if $6ca9 is 1 or 2 -> $f414 / $f474, probe 38 ahead; no room ->
+///        $f34e (from a left walk) or $f3b2 (from a right walk)
+/// $f336  LEFT -> $f34e   RIGHT -> $f3b2   neither: $6ca8 clear -> $f34e
+/// $f34e  probe x+13: room -> state 15, else state 16
+/// $f3b2  probe x-13: room -> state 16, else state 15
+/// $f392  state 15: sequence $2bd6, x += 4, clr $6ca8
+/// $f3f4  state 16: sequence $2bae, x -= 4, st  $6ca8
+/// ```
+///
+/// **ST bug**, kept: when the probe fails the other side is not probed.
+///
+/// The shield (`$f4d4`, states 8 to 10) is not implemented, so DOWN runs the
+/// tail. `// UNKNOWN: see bd discr-75o`.
+fn p1_throw_choice(player: &mut Player, input: Input, own_bank: &[Tile; TILE_CELLS]) -> P1Fire {
+    if input.dir == DirBits::NONE
+        || input.dir.has(DirBits::DOWN)
+        || player.discs_out >= player.disc_cap
+    {
+        return P1Fire::Tail;
+    }
+    let room = |player: &Player, ahead: i16| {
+        can_stand(player, PlayerId::One, player.world_x + ahead, own_bank)
+    };
+    let probe_right = match player.facing {
+        STATE_WALK_LEFT if room(player, -SMASH_PROBE) => return P1Fire::Running,
+        STATE_WALK_RIGHT if room(player, SMASH_PROBE) => return P1Fire::Running,
+        STATE_WALK_LEFT => true,
+        STATE_WALK_RIGHT => false,
+        _ if input.dir.has(DirBits::LEFT) => true,
+        _ if input.dir.has(DirBits::RIGHT) => false,
+        _ => !player.threw_left,
+    };
+    let ahead = if probe_right {
+        THROW_PROBE
+    } else {
+        -THROW_PROBE
+    };
+    if room(player, ahead) == probe_right {
+        player.world_x += THROW_SIDESTEP;
+        player.state_index = STATE_THROW_STANDING;
+        player.threw_left = false;
+        enter_anim(player, ANIM_P1_THROW_RIGHT);
+    } else {
+        player.world_x -= THROW_SIDESTEP;
+        player.state_index = STATE_THROW_LEFT;
+        player.threw_left = true;
+        enter_anim(player, ANIM_P1_THROW_LEFT);
+    }
+    // $f3ae / $f410: bra $f1c4 -- the tail runs on the entering tick.
+    anim_tick(player);
+    P1Fire::Threw
+}
+
 /// `$ae90` and `$aef0`: which running smash a walking player commits to.
 ///
 /// One probe, `$26` = 38 units in the direction already being walked -- far
@@ -3511,19 +3654,24 @@ pub fn step(
         return;
     }
 
-    // $b1e0-$b1f8 (and $f5ea-$f606 for player 1): a fire press inside a walk
-    // goes to the throw decision at $ad82, which sees this walk's own stamp in
-    // player+$09 and routes to the running-smash chooser for that direction.
-    // Player 1 reaches the equivalent only when its two disc counters differ,
-    // and both are 0, so it never does.
+    // $f5ea-$f606 / $f7fe-$f81a: fire inside player 1's walk goes to `$f306`
+    // only when its two disc counters differ. The walk has already stamped
+    // `$6ca9`, which is what picks the running throw there.
     if who == PlayerId::One
-        && matches!(player.state_index, 1 | 2)
+        && matches!(player.state_index, STATE_WALK_LEFT | STATE_WALK_RIGHT)
         && input.fire_held
         && !input.dir.has(DirBits::DOWN)
         && player.discs_out != player.disc_cap
     {
-        smash_choice(player, player.state_index, own_bank);
-        return;
+        match p1_throw_choice(player, input, own_bank) {
+            P1Fire::Threw => return,
+            P1Fire::Tail => {
+                run_out(player, who);
+                return;
+            }
+            // The running throw is not implemented: walk on.
+            P1Fire::Running => {}
+        }
     }
 
     match player.state_index {
@@ -3579,8 +3727,8 @@ pub fn step(
         // -- state 24 -- hands over to state 31 with a draw hook.
         // See bd discr-75o.
         // Depth movement -- see [`vertical`].
-        STATE_UP => vertical(player, who, input, false),
-        STATE_DOWN => vertical(player, who, input, true),
+        STATE_UP => vertical(player, who, input, false, own_bank),
+        STATE_DOWN => vertical(player, who, input, true, own_bank),
         24 => {} // $10ac4: the hover atop a rise. -> 31 when it completes.
         STATE_WON => end_sequence(player),
         STATE_FALLING => falling(player),

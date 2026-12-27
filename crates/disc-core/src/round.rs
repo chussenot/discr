@@ -11,9 +11,9 @@
 //! their mirror `$6d0a`/`$6d0c` (player 1's, index 0). Three kinds of writer,
 //! per `reports/part12-owner.md`:
 //!
-//! * **Serve** (`$a9aa`): bumps the thrower's own `discs_out`. Only player 2
-//!   ever serves in this game mode -- [`crate::GameState`]'s own update loop
-//!   does this already, right next to [`crate::disc::serve`]'s call site.
+//! * **Serve** (`$a9aa` for player 2, `$a8cc` for player 1): bumps the
+//!   thrower's own `discs_out`. [`crate::GameState`]'s own update loop does
+//!   this, right next to [`crate::disc::serve`]'s call site.
 //! * **Catch** (`$caae`/`$cb1e` then `$cab2`/`$cb22`): decrements the
 //!   catcher's own `discs_out` when a hit test's catch window closes over a
 //!   disc -- [`crate::player::p2_hit_test`] (and `hit_test`, mirrored)
