@@ -30,6 +30,10 @@
 //!      when a disc hits one.
 //!    * `$10eac` -- player 1's state dispatch, then the opponent's decision
 //!      (`$d2cc`) if the computer plays, then player 2's dispatch.
+//!
+//! The match clock runs in step 1 (`$81dc`). The match's own end test
+//! (`$9746`) and the pause (`$9732`) close an iteration, so they come before
+//! the next one's passes; see [`round`].
 //!    * `$9c52` -- the bonus gate ([`bonus`]).
 
 #![forbid(unsafe_code)]
@@ -48,6 +52,7 @@ mod types;
 pub use ai::{Ai, Opponent};
 pub use bonus::{Bonus, Held};
 pub use match_setup::{MatchConfig, MatchRecord, Mode};
+pub use round::Outcome;
 pub use tile::{COLLAPSE_SLOTS, Collapse};
 pub use types::{
     COLUMN_TABLE_LEN, COLUMN_WIDTH, DISC_SLOTS, DirBits, DiscSlot, Event, FACING_LEFT,
@@ -84,7 +89,7 @@ pub struct GameState {
     pub collapse_far: [Option<tile::Collapse>; COLLAPSE_SLOTS],
     /// ST `$6c83`: how many end sequences have finished (`$10abe`, `$c3b6`),
     /// the loser's and then the winner's. The match loop ends at 2 (1 in
-    /// training); that test is not modelled here.
+    /// training), see [`round`].
     pub finished: u8,
     /// **Retired in Part 11g**: the number of passes is `passes.len()`, and each
     /// pass carries its own input, because `$10ec6 bsr $d2cc` rewrites `$6da1`
@@ -297,10 +302,6 @@ impl GameState {
             self.release(PlayerId::Two, input, before, events);
         }
 
-        // ST $012582: the render pass counts every retired slot down. After the
-        // disc loop, so a disc caught this tick already reads one lower.
-        disc::retire_tick(&mut self.discs);
-
         // ST $96c6 bsr $9c52: bonus tiles and the barrier, after the players.
         self.bonus.gate(
             &mut self.rng,
@@ -342,6 +343,11 @@ impl GameState {
         iteration_starts: bool,
         inputs: impl FnMut(usize) -> [Input; 2],
     ) -> Vec<Event> {
+        // A paused or finished match starts no iteration, and the pause adds
+        // nothing to the one before it (`$9726` is above `$9732`).
+        if self.match_record.paused || self.match_record.result.is_some() {
+            return self.tick_frame(&[], 0);
+        }
         if !iteration_starts {
             self.loop_frames = self.loop_frames.saturating_add(1);
             return self.tick_frame(&[], 0);
@@ -371,8 +377,14 @@ impl GameState {
 
         // ST $8198: addq.w #1,$6ab4 is the VBL handler's first instruction.
         self.frame = self.frame.wrapping_add(1);
-        // ST $8230, later in the same handler: the timed powers run out.
-        self.bonus.frame_tick(self.match_record.clock_running);
+        // ST $81dc, the clock; then $8230 in the same handler, where the
+        // timed powers run out.
+        let reaches_8230 = self.match_record.clock_tick();
+        self.bonus.frame_tick(reaches_8230);
+        // ST $9732-$97e2: a pause or the end of the match stops the loop here.
+        if !self.loop_may_run(outer > 0) {
+            return events;
+        }
 
         // ST $96be-$96c6, once per pass.
         for inputs in passes {
@@ -403,6 +415,12 @@ impl GameState {
         // (tests/fixtures/fall_p1.ndjson, frame 55).
         if outer > 0 {
             self.check_floors(&mut events);
+        }
+        // ST $012582: the render pass counts every retired slot down, once per
+        // iteration however many passes it ran. After the disc loop, so a disc
+        // caught in this one already reads one lower.
+        for _ in 0..outer {
+            disc::retire_tick(&mut self.discs);
         }
         // ST $96dc bsr $9c36, once per outer iteration too.
         for _ in 0..outer {

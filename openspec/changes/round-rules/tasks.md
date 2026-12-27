@@ -35,9 +35,9 @@ Implements: match-flow / "Match clock"; "Time-up and sudden death"; "End sequenc
 Depends on: 3; live-opponent-animation#3; falling-and-floor-loss#3
 Validation: `mise run core-check`
 
-- [ ] 4.1 Clock and pause, driven once per video frame; test against the `$81e2` probe.
-- [ ] 4.2 Time-up, tie, abandon and finished-sequence count; tests from the `$9746` probes.
-- [ ] 4.3 Gate the full-match fixture in `mise.toml` with a `--min-agree` that reaches the furthest frame achieved; record the first divergence if any.
+- [x] 4.1 Clock and pause, driven once per video frame; test against the `$81e2` probe.
+- [x] 4.2 Time-up, tie, abandon and finished-sequence count; tests from the `$9746` probes.
+- [x] 4.3 Gate the full-match fixture in `mise.toml` with a `--min-agree` that reaches the furthest frame achieved; record the first divergence if any.
 
 ## 5. Front end uses the simulation's match
 

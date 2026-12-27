@@ -124,11 +124,13 @@ TILE_MIN_AGREE = "214"
 # reproduction-length record: disc-core's own active-byte retirement countdown
 # (a pre-existing gap, not this bead's) diverges early, so these numbers are
 # small on purpose and gate the trace's OWN recorded columns, not a long clean
-# replay. 222 both bare and with --skip-waived (bare was 21 until player 2's
+# replay. It was 222 both bare and with --skip-waived (bare was 21 until player 2's
 # animation stopped being fed).
 HANDOVER = "tests/fixtures/handover.ndjson"
-HANDOVER_MIN_AGREE = "222"
-HANDOVER_SKIP_MIN_AGREE = "222"
+# 269 since retired disc slots count down once per loop iteration, not once per
+# pass (round-rules 4); first divergence now tiles[4].hp.
+HANDOVER_MIN_AGREE = "269"
+HANDOVER_SKIP_MIN_AGREE = "269"
 
 # The fifth fixture, minted in Part 12 (tests/fixtures/bonus.provenance.md):
 # the first trace in which a bonus is ever placed (bit 7 of a tile's hp word)
@@ -266,6 +268,15 @@ DOUBLE_DAMAGE_COMPUTED_MIN_AGREE = "244"
 # being told to ignore a rule. Everything since is compliant.
 CONVENTIONAL_SINCE = "ec61cbb"
 
+# Time-up, a tie, training, and a pause followed by escape, each to the row
+# past the exit of the match loop (the tie: past the verdict). The whole
+# recordings (tests/fixtures/match_timeup.provenance.md, round-rules 4).
+MATCH_TIMEUP_P1_MIN_AGREE = "247"
+MATCH_TIMEUP_P2_MIN_AGREE = "263"
+MATCH_TIMEUP_TIE_MIN_AGREE = "199"
+MATCH_TIMEUP_TRAINING_MIN_AGREE = "95"
+MATCH_KEYS_MIN_AGREE = "125"
+
 [tasks.build]
 description = "Build the workspace: disc-core and disc-tools, debug"
 run = "cargo build"
@@ -345,6 +356,11 @@ run = [
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_stumble_left.ndjson --min-agree 74",
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_stumble_right.ndjson --min-agree 59",
   "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/gap_wall.ndjson --min-agree 239",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/match_timeup_p1.ndjson --min-agree $MATCH_TIMEUP_P1_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/match_timeup_p2.ndjson --min-agree $MATCH_TIMEUP_P2_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/match_timeup_tie.ndjson --min-agree $MATCH_TIMEUP_TIE_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/match_timeup_training.ndjson --min-agree $MATCH_TIMEUP_TRAINING_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- tests/fixtures/match_keys.ndjson --min-agree $MATCH_KEYS_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_IDLE --computed-opponent --min-agree $MATCH_IDLE_COMPUTED_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_IDLE --computed-opponent --resync rng --min-agree $MATCH_IDLE_DRAWS_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $MATCH_IDLE --computed-opponent --own-pacing --resync rng --min-agree $MATCH_IDLE_OWN_MIN_AGREE",

@@ -65,7 +65,7 @@ use disc_core::bonus::{self, Bonus, Held};
 use disc_core::{DISC_SLOTS, DirBits, DiscSlot, GameState, Input, Mode, Player, TILE_CELLS, Tile};
 use serde::Deserialize;
 
-/// `docs/state-schema.md`, "Compared fields": 35 rows marked `compared`.
+/// `docs/state-schema.md`, "Compared fields": 39 rows marked `compared`.
 ///
 /// 18 through Part 10, +2 in Part 12 (discr-ovl.3, the far bank's
 /// `tiles_far[n].tile_type`/`.hp`), +2 in Part 12 (discr-st8,
@@ -73,10 +73,11 @@ use serde::Deserialize;
 /// `players[0].anim_cursor`/`.x_delta`/`.hit_box`), +4 (falling group 3, the
 /// end flags and `finished`), +1 (round-rules 3, `match_record.score`), +5
 /// (bonus-system 2 and 3: the countdown, the code on offer and player 2's
-/// held power). The
+/// held power), +4
+/// (round-rules 4, the clock and time-up). The
 /// three animation rows cover both players since `live-opponent-animation`
 /// group 3, which adds no row.
-const SCHEMA_COMPARED: usize = 35;
+const SCHEMA_COMPARED: usize = 39;
 /// `docs/state-schema.md`, "Waived and excluded": 10 rows marked `waived:`.
 ///
 /// 17 through Part 10, -2 in Part 12 (discr-ovl.3: the far bank's rows moved
@@ -132,6 +133,12 @@ fn not_in_trace(f: &Frame) -> Vec<&'static str> {
     }
     if f.score.is_none() {
         v.push("match_record.score ($6d12, $6d92)");
+    }
+    if f.clock.is_none() {
+        v.push("match_record.clock ($6c7c)");
+        v.push("match_record.clock_sub ($6c81)");
+        v.push("match_record.clock_running ($6c80)");
+        v.push("match_record.time_up ($6c82)");
     }
     if f.gate_6e3c.is_none() {
         v.push("bonus.countdown ($6e3c)");
@@ -316,6 +323,22 @@ struct Frame {
     /// ST `$6c80`, the match clock runs.
     #[serde(default)]
     clock_run: Option<u8>,
+    /// ST `$6c7c`-`$6c7f`, `$6c81` and `$6c82`. Absent on a trace minted
+    /// before the match-record columns.
+    #[serde(default)]
+    clock: Option<[u8; 4]>,
+    #[serde(default)]
+    clock_sub: Option<u8>,
+    #[serde(default)]
+    time_up: Option<u8>,
+    /// ST `$6c4a`: the match loop runs.
+    #[serde(default)]
+    in_match: Option<u8>,
+    /// ST `$6c56` and `$6c57`, the keyboard: inputs, see [`feed_keys`].
+    #[serde(default)]
+    key_6c56: u8,
+    #[serde(default)]
+    pause_6c57: u8,
     /// ST `$6e3c`, the countdown to the next bonus roll.
     #[serde(default)]
     gate_6e3c: Option<u16>,
@@ -682,6 +705,10 @@ impl Frame {
         // marked, with its whole life ahead of it.
         st.rng = self.rng_6c5d.unwrap_or(0);
         st.match_record.clock_running = self.clock_run.is_none_or(|r| r != 0);
+        st.match_record.clock = self.clock.unwrap_or_default();
+        st.match_record.clock_sub = self.clock_sub.unwrap_or_default();
+        st.match_record.time_up = self.time_up.is_some_and(|t| t != 0);
+        st.match_record.in_match = self.in_match.is_some_and(|m| m != 0);
         st.bonus = Bonus {
             code: self.mint_6e3a.unwrap_or(0),
             // Player 2's byte is fed, so the opponent's draws from `$6c5d`
@@ -745,10 +772,15 @@ fn seed_from(frames: &[Frame]) -> GameState {
     for (i, p) in st.players.iter_mut().enumerate() {
         let cursor = first.player[i].anim;
         if let Some((anim, cell)) = disc_core::player::anim_cell_for_cursor(cursor) {
-            let run = frames
+            // In passes, not rows: a pause or a slow iteration repeats rows.
+            let change = frames
                 .iter()
-                .take_while(|f| f.player[i].anim == cursor)
-                .count();
+                .position(|f| f.player[i].anim != cursor)
+                .unwrap_or(frames.len() - 1);
+            let run: usize = frames[1..=change]
+                .iter()
+                .map(|f| usize::from(f.updates))
+                .sum();
             p.anim_base = anim.start;
             p.anim_cell = cell;
             p.anim_shown = disc_core::player::NO_CELL;
@@ -933,6 +965,30 @@ fn checks(expected: &Frame, got: &GameState) -> Vec<Check> {
     if let Some(finished) = expected.finished {
         push("finished".into(), finished.into(), got.finished.into());
     }
+    if let Some(clock) = expected.clock {
+        let digits = |c: [u8; 4]| c.iter().fold(0, |n, &d| n * 10 + i64::from(d));
+        let record = &got.match_record;
+        push(
+            "match_record.clock".into(),
+            digits(clock),
+            digits(record.clock),
+        );
+        push(
+            "match_record.clock_sub".into(),
+            expected.clock_sub.unwrap_or_default().into(),
+            record.clock_sub.into(),
+        );
+        push(
+            "match_record.clock_running".into(),
+            expected.clock_run.is_some_and(|r| r != 0).into(),
+            record.clock_running.into(),
+        );
+        push(
+            "match_record.time_up".into(),
+            expected.time_up.is_some_and(|t| t != 0).into(),
+            record.time_up.into(),
+        );
+    }
     if let Some(score) = expected.score {
         for (n, (e, g)) in score.iter().zip(got.match_record.score).enumerate() {
             push(format!("match_record.score[{n}]"), (*e).into(), g.into());
@@ -1088,6 +1144,16 @@ fn feed_disc_inputs(state: &mut GameState, want: &GameState) {
     // docs), so it stays fed rather than compared. See bd discr-ovl.2.
     for (s, w) in state.discs.iter_mut().zip(&want.discs) {
         s.aim = w.aim;
+    }
+}
+
+/// The keyboard as it stood for the tick that produces `next`: escape is read
+/// at the end of an iteration and the pause holds the loop there, both after
+/// the sample `prev` was taken. A release shows in the row it takes effect in.
+fn feed_keys(state: &mut GameState, prev: &Frame, next: &Frame) {
+    state.set_paused(prev.pause_6c57 != 0 && next.pause_6c57 != 0);
+    if prev.key_6c56 == 1 {
+        state.abandon();
     }
 }
 
@@ -1394,6 +1460,7 @@ fn run(cli: &Cli) -> Result<bool, String> {
         // The passes belong to the tick that PRODUCES the next sample, so they
         // come from the frame being predicted. The divergence report quotes one
         // input; the first pass's is the one a reader wants.
+        feed_keys(&mut state, prev, expected);
         let before = opponent.is_some().then(|| state.clone());
         let passes = drive(&mut state, expected, cli.own_pacing, &mut bytes)?;
         let input = passes.first().map_or_else(Input::default, |p| p[0]);
@@ -1654,6 +1721,37 @@ mod tests {
             }
             assert_eq!(state.finished, 2);
         }
+    }
+
+    /// round-rules 4: the idle full match from row 700 on, past the bonus
+    /// claims a fed replay cannot roll: both end sequences finish (rows 718
+    /// and 906), the loop is left (907) and nothing moves afterwards.
+    #[test]
+    fn the_end_of_the_idle_match_reproduces_to_the_last_row() {
+        let frames: Vec<Frame> = include_str!("../../../tests/fixtures/match_idle.ndjson")
+            .lines()
+            .skip(700)
+            .map(|l| serde_json::from_str(l).expect("fixture line"))
+            .collect();
+        let mut state = seed_from(&frames);
+        let mut bytes = (frames[0].joy_6c58, frames[0].ai_6da1);
+        for w in frames.windows(2) {
+            let (prev, expected) = (&w[0], &w[1]);
+            feed_disc_inputs(&mut state, &prev.seed());
+            feed_keys(&mut state, prev, expected);
+            drive(&mut state, expected, false, &mut bytes).expect("pacing");
+            if let Some(c) = first_divergence(expected, &state) {
+                panic!(
+                    "frame {}: {} expected {} got {}",
+                    expected.frame, c.field, c.expected, c.got
+                );
+            }
+        }
+        assert_eq!(state.finished, 2);
+        assert_eq!(
+            state.result(),
+            Some(disc_core::Outcome::Winner(disc_core::PlayerId::Two))
+        );
     }
 
     /// The walk's gap jumps and stumbles (states 13, 14, 21, 22), both

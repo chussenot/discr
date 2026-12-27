@@ -1,8 +1,22 @@
-//! Round-level bookkeeping: the four possession counters the wall handlers
-//! move, and what is decoded (but not modelled) about round init, round-over
-//! and win/loss.
+//! What a match does around its players: score, clock, time-up, the end of
+//! the match, and the four possession counters the wall handlers move.
 //!
-//! Bead `discr-st8`. Full chain and every address: `reports/part12-round.md`.
+//! # Clock and end (`discr-1e1.2.3.4`)
+//!
+//! | ST | here |
+//! | --- | --- |
+//! | `$81dc`-`$822e`, in the VBL handler | [`MatchRecord::clock_tick`], once per video frame |
+//! | `$9732`-`$9742`, the pause | [`GameState::set_paused`] |
+//! | `$9746`-`$975c`, leave on finished end sequences | 2 of them, 1 in training |
+//! | `$9760`-`$97cc`, time-up | higher score wins; a tie plays on; training is player 1's |
+//! | `$97d0`-`$97e2`, escape | [`GameState::abandon`] |
+//! | `$97ea`, the exit | [`MatchRecord::result`], and the state stops changing |
+//! | `$949a`, who the result screen names | [`Outcome::Winner`] |
+//!
+//! The order within a video frame: the handler's clock runs first. The end of
+//! a loop iteration (pause, then end test) follows the wait for a VBL
+//! (`$9716`), so it runs after the handler and before the next iteration's
+//! passes. Measured: `tests/fixtures/match_{clock,end,timeup}*`.
 //!
 //! # The four counters
 //!
@@ -47,69 +61,60 @@
 //!
 //! # Not modelled here
 //!
-//! * **Round init, round-over and win/loss** -- match setup is now in
-//!   [`crate::match_setup`], measured. The rest was decoded from the static image
-//!   only (Ghidra plus a raw byte-pattern scan of `discram.bin` with
-//!   `capstone`, the same technique `reports/part12-rng.md` and
-//!   `part12-dirkind.md` used for code outside Ghidra's own CFG walk -- this
-//!   whole span was outside it too: `xref`/`scan` on `$aa50` both return zero
-//!   hits). No live Hatari capture in this project's history brackets a round
-//!   transition (the FDC boundary), so none of this is measured dynamically.
-//!   Full chain and every instruction: `reports/part12-round.md`. Summary:
-//!   - `$9628`-`$96b6`: round-start init, ~20 subroutine calls found by a
-//!     `bsr.w` targeting `$aa50` (Ghidra's own analysis has no xref to it --
-//!     the caller sits in the same undissassembled span Part 12b's `$968a`
-//!     reseed was found in). `$aa50` itself (disassembled in full) resets the
-//!     8 disc records: `active`/`aim` cleared, `world_y := 0x52`, and a
-//!     previously undocumented word at `disc+$18 := 3` this crate does not
-//!     carry (between `damage` at `+$16` and the excluded pointer at `+$1a`).
-//!     `$9682 clr.b $6c83` resets the round-over counter in the same chain,
-//!     alongside the already-known `$968a` RNG reseed.
-//!   - `$9600`-`$97d6`: the per-VBL round-play loop (`$96ba`'s `bsr $a4ea` is
-//!     `GameState::update`'s own disc loop, already modelled; `$9700`-`$972e`
-//!     is the VBL-pacing wait this crate's `updates`/`outer` fields already
-//!     account for from the trace side).
-//!   - `$6c83`: a GLOBAL (not per-player) "deaths this round" tally, bumped
-//!     +1 by each player's own state-23 terminal handler (`$10abe` player 1,
-//!     `$c3b6` player 2 -- `docs/disc-notes.md`'s state-23 section already
-//!     names the player-1 site and its bump) and, via that same section's
-//!     "state 31 forces an immediate round reset" finding, by state 31's
-//!     shared fallthrough into state 23's terminal code.
-//!   - `$9746`-`$975c`: the round-over THRESHOLD, gated by the mode byte
-//!     `$6ca0` (a word at player 1's own base address, `+$00` -- distinct
-//!     from any modelled `Player` field, which starts at `+$02`): training
-//!     ends the round on the first death (`tst.b $6c83; bne`), challenge and
-//!     tournament wait for two (`cmpi.b #2,$6c83; bge`).
-//!   - `$97b2`-`$97cc`: a win/loss comparison at a previously undocumented
-//!     field, `player+$72` (`$6d12` p1 / `$6d92` p2, right after
-//!     `throw_damage` at `+$70`) -- the smaller value's owner is marked DOWN
-//!     (`$cac`/`$cad`... i.e. the existing `down` field) and the larger
-//!     value's owner has its own `round_over` set. A BCD-style
-//!     incrementer-with-carry at `$9938` (mirrored at `$9956` for player 2)
-//!     writes it, chained off a second word at `+$74`: an increment
-//!     overflowing past 9 (`cmpi.b #$a`) carries into the digit above. Not
-//!     tied to any specific in-game event by evidence on hand -- no fixture's
-//!     `player+$72` ever moves -- but it is a strong candidate for the
-//!     on-screen score.
-//!   - `$97ea`: the round-over exit -- clears the "round active" flag
-//!     (`$6c4a`, set at `$9658` in the init chain) and returns to its caller.
-//!     That return is where the FDC boundary sits: `reports/part10-report.md`
-//!     found the round's end without its beginning; this part finds the
-//!     beginning and the counter that triggers the end, but the exit's OWN
-//!     caller -- whatever loads the next round or the match summary off
-//!     floppy -- is outside every snapshot this project has taken.
-//!
-//!   None of this is implemented: no committed fixture crosses a round
-//!   transition, so there is nothing to measure a `GameState` model against.
-//!   A future fixture would need a live Hatari watch armed on
-//!   `$6c83`/`$6ca0`/`$6d12`/`$6d92` from mid-round through the `$97ea` exit
-//!   and into whatever comes next -- `scripts/collect.py --scenario
-//!   scenarios/round_watch.yaml` is set up for exactly this, not yet run
-//!   through a full round to completion in this pass.
+//! What follows `$97ea`: the screen wipe (20 VBLs before `$6c4a` is cleared),
+//! the result screen and the load from floppy. The time-up sound cue
+//! (`$6c9c`, `$9776`). Escape's `clr.b $6ca0` (`$97da`), which only the
+//! front end reads.
 
-use crate::{MatchRecord, Player, PlayerId};
+use crate::{GameState, MatchRecord, Mode, Player, PlayerId};
+
+/// How a match ended.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Outcome {
+    /// The fighter the original's result screen names (`$949a tst.b $6cad`):
+    /// player 1 if their won flag is set, else player 2. **ST bug**: with both
+    /// flags set, after both have fallen, that is player 1.
+    Winner(PlayerId),
+    /// Escape left the match; nobody is credited.
+    Abandoned,
+}
 
 impl MatchRecord {
+    /// One video frame of the clock, ST `$81dc`-`$822e`. Returns whether the
+    /// handler goes on to `$8230`: not while the clock is stopped, and not on
+    /// the frame it reports time-up (`$81f8 bra $8250`).
+    ///
+    /// A second is 50 frames (`$6c81`, 49 down to 0). Time is up at the first
+    /// second boundary that finds 0:00, `50 * (seconds + 1)` frames from a
+    /// fresh clock.
+    pub fn clock_tick(&mut self) -> bool {
+        if !self.clock_running {
+            return false;
+        }
+        if let Some(left) = self.clock_sub.checked_sub(1) {
+            self.clock_sub = left;
+            return true;
+        }
+        self.clock_sub = 49;
+        if self.clock == [0; 4] {
+            self.time_up = true;
+            return false;
+        }
+        // mm:ss, one digit a byte, borrowing from the right.
+        let [min_tens, min_units, sec_tens, sec_units] = &mut self.clock;
+        for (digit, top) in [(sec_units, 9), (sec_tens, 5), (min_units, 9), (min_tens, 9)] {
+            match digit.checked_sub(1) {
+                Some(less) => {
+                    *digit = less;
+                    break;
+                }
+                None => *digit = top,
+            }
+        }
+        true
+    }
+
     /// One point for `who`. ST `$9938` (player 1) and `$9956` (player 2), the
     /// one routine every score goes through: a body hit (`$c9ac`, `$11174`), a
     /// destroyed tile (`$a0b4`, `$a382`) and, once bonuses are modelled, a
@@ -125,6 +130,115 @@ impl MatchRecord {
             ones => (tens, ones),
         };
         self.score[who.index()] = u16::from_be_bytes([tens, ones]);
+    }
+}
+
+impl GameState {
+    /// Pause or resume. ST `$6c57`, toggled by the `P` key (scancode `$19`).
+    /// Nothing moves and the clock does not count while paused; the clock
+    /// stops and restarts in the loop, after the VBL handler of the frame the
+    /// key is seen in.
+    pub fn set_paused(&mut self, paused: bool) {
+        self.match_record.paused = paused;
+    }
+
+    /// The abandon key, escape. The match loop is left at the end of the
+    /// current iteration with [`Outcome::Abandoned`] (`$97d0`), unless it was
+    /// about to be left anyway.
+    pub fn abandon(&mut self) {
+        self.match_record.abandoning = true;
+    }
+
+    /// How the match ended, `None` while it runs.
+    pub fn result(&self) -> Option<Outcome> {
+        self.match_record.result
+    }
+
+    /// The main loop between the VBL handler and the passes: `$9732`-`$97e2`.
+    /// False when nothing further happens this frame.
+    pub(crate) fn loop_may_run(&mut self, iteration_starts: bool) -> bool {
+        let record = &mut self.match_record;
+        if record.result.is_some() {
+            return false;
+        }
+        if record.paused {
+            record.clock_held |= record.clock_running;
+            record.clock_running = false;
+            return false;
+        }
+        if record.clock_held {
+            record.clock_running = true;
+            record.clock_held = false;
+        }
+        // The end test closes an iteration. That is the frame the next one
+        // starts in; an exit starts none, so it is also taken on the first
+        // frame after the pass that earned it. An original whose last
+        // iteration spans several frames leaves that much later.
+        if iteration_starts || self.leaving() {
+            self.end_test();
+        }
+        self.match_record.result.is_none()
+    }
+
+    /// `$9746`-`$975c` or `$97d0`: the next end test leaves the loop.
+    fn leaving(&self) -> bool {
+        self.sequences_done() || self.match_record.abandoning
+    }
+
+    /// `$9746`: one sequence in training. `$9756`: two, in every mode.
+    fn sequences_done(&self) -> bool {
+        self.finished
+            >= if self.match_record.mode == Mode::Training {
+                1
+            } else {
+                2
+            }
+    }
+
+    /// ST `$9746`-`$97e2`, once per loop iteration.
+    fn end_test(&mut self) {
+        if !self.match_record.in_match {
+            return;
+        }
+        let training = self.match_record.mode == Mode::Training;
+        let finished = self.sequences_done();
+        if !finished {
+            // $9760-$9770: once a sequence has finished, time no longer counts.
+            if self.match_record.time_up && self.finished == 0 {
+                self.time_up_verdict(training);
+            }
+            if !self.match_record.abandoning {
+                return;
+            }
+        }
+        // $949a. Escape also sets $6c5a, so no winner is shown.
+        let winner = if self.players[0].round_over {
+            PlayerId::One
+        } else {
+            PlayerId::Two
+        };
+        self.match_record.result = Some(if finished {
+            Outcome::Winner(winner)
+        } else {
+            Outcome::Abandoned
+        });
+        // $97ea, $97f4.
+        self.match_record.clock_running = false;
+        self.match_record.in_match = false;
+    }
+
+    /// ST `$97a8`-`$97cc`: the won flag of one side and the lost flag of the
+    /// other. The score words compare signed; equal ones leave both playing.
+    fn time_up_verdict(&mut self, training: bool) {
+        let [p1, p2] = self.match_record.score.map(|s| s as i16);
+        let winner = match p1.cmp(&p2) {
+            _ if training => PlayerId::One,
+            std::cmp::Ordering::Greater => PlayerId::One,
+            std::cmp::Ordering::Less => PlayerId::Two,
+            std::cmp::Ordering::Equal => return,
+        };
+        self.players[winner.index()].round_over = true;
+        self.players[1 - winner.index()].down = true;
     }
 }
 

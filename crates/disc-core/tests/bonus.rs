@@ -420,6 +420,8 @@ fn the_match_loop_rolls_and_counts_down() {
     };
     st.bonus = Bonus::new_match(Mode::Challenge);
     st.match_record.clock_running = true;
+    // Not 0:00, where the handler skips the powers on the time-up frame.
+    st.match_record.clock = [0, 5, 0, 0];
     st.bonus.held[0] = Held {
         code: bonus::SHIELD,
         uses: 0,

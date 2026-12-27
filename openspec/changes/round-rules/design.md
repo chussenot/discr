@@ -90,6 +90,33 @@ Fixtures `tests/fixtures/match_{hits,score}.*`. Oracle only.
 - **The idle full match** cannot be replayed past frame 157, where player 2
   claims a bonus tile; 2 of its 6 points are claims.
 
+## Findings (task group 4)
+
+Fixtures `tests/fixtures/match_{timeup_*,keys}.*`. Oracle only.
+
+- **Order in a frame**: the clock runs in the VBL handler; the pause and the
+  end test (`$9732`-`$97e2`) close a loop iteration, after a VBL wait, so they
+  see that frame's clock and precede the next iteration's passes. The
+  simulation runs them at the head of an iteration, and also on the first frame
+  after a pass that earned an exit (an exit starts no iteration).
+- **The pause** holds the loop at the end of an iteration: the VBL handler of
+  the frame the key is seen in still counts, and after release the clock
+  counts from the next frame.
+- **Time-up frame**: `$81f8` skips `$8230` on the frame time-up is reported, so
+  timed powers lose one frame there.
+- **Winner**: `$949a` names player 1 if `$6cad` is set, else player 2. With
+  both fighters flagged that is player 1.
+- **Retired disc slots** (`$012582`) count down once per loop iteration, not
+  once per pass. Retracted: the simulation counted per pass; the pause and
+  escape recording showed it after a two-frame iteration.
+- **The idle full match** (task 4.3) runs computed to 388 ticks here (bead
+  discr-1e1.2.3.8, player 1's own-disc catch, fixed by `player-one-offense`
+  group 4). A fed replay from row 700 covers its end: both sequences, the exit
+  and the stopped state (`tracecheck` test). The end is not reached by a replay
+  from row 0 yet.
+- **Not modelled**: the 20-VBL wipe before `$6c4a` clears, the time-up cue
+  (`$6c9c`), escape's clear of the mode byte.
+
 ## Goals / Non-Goals
 
 **Goals:** a match that starts and ends as the original's, decided in `disc-core`.

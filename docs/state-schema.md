@@ -66,13 +66,17 @@ tag or index.
 | `players[n].round_over` | `bool` | `player+$0d` (`$6cad` / `$6d2d`) | compared |
 | `finished` | `u8` | `$6c83` | compared |
 | `match_record.score` | `[u16; 2]` | `$6d12`, `$6d92` | compared |
+| `match_record.clock` | `[u8; 4]` | `$6c7c`-`$6c7f` | compared |
+| `match_record.clock_sub` | `u8` | `$6c81` | compared |
+| `match_record.clock_running` | `bool` | `$6c80` | compared |
+| `match_record.time_up` | `bool` | `$6c82` | compared |
 | `bonus.countdown` | `u16` | `$6e3c` | compared |
 | `bonus.code` | `u16` | `$6e3a` | compared |
 | `bonus.held[1].code` | `u16` | `$6d9a` | compared |
 | `bonus.held[1].uses` | `u16` | `$6d9e` | compared |
 | `bonus.held[1].frames` | `u16` | `$6d9c` | compared |
 
-35 compared fields. The end flags, `finished` and `score` come from their
+39 compared fields. The end flags, `finished`, `score` and the clock come from their
 columns (both players, never resynced), the bonus rows from `gate_6e3c`,
 `mint_6e3a`, `bonus_6d9a`, `code_6d9e` and `code_6d9c`; a trace recorded before
 a column is not compared on it. `countdown` and `code` follow the roll, so they
@@ -192,17 +196,20 @@ Notes on individual rows:
 
 ## Match record
 
-`GameState::new_match` sets these (`disc_core::match_setup`). They are checked
-against the setup probes (`tests/fixtures/match_setup.ndjson`), not compared
-in a replay: nothing updates them yet (`round-rules` group 4). The score is in
-the compared table above (`MatchRecord::award_point`).
+`GameState::new_match` sets these (`disc_core::match_setup`). The clock and
+the score are in the compared table above (`MatchRecord::clock_tick`,
+`MatchRecord::award_point`). The rest is checked against the setup and end
+probes (`tests/fixtures/match_{setup,end}.ndjson`,
+`crates/disc-core/tests/match_end.rs`), or is an input.
 
 | field path | Rust type | ST address |
 | --- | --- | --- |
 | `match_record.mode` | `Mode` | `$6ca0` |
 | `match_record.opponent` | `u8` | `$6c60` |
-| `match_record.clock` | `[u8; 4]` | `$6c7c`-`$6c7f` |
-| `match_record.clock_sub` / `clock_running` / `time_up` | `u8` / `bool` / `bool` | `$6c81` / `$6c80` / `$6c82` |
+| `match_record.in_match` | `bool` | `$6c4a` (the trace keeps it set through the 20-VBL wipe) |
+| `match_record.paused` | `bool` | `$6c57`, an input (`GameState::set_paused`) |
+| `match_record.abandoning` | `bool` | `$6c56` = 1, an input (`GameState::abandon`) |
+| `match_record.result` | `Option<Outcome>` | `$949a` reads `$6cad`; escape sets `$6c5a` |
 
 ## Waived and excluded
 
@@ -212,7 +219,7 @@ the compared table above (`MatchRecord::award_point`).
 | -- (the opponent's policy) | -- | `$d2cc`, the rule table at `$efa8` | waived:discr-b6x |
 | `discs[n].aim` | `PlayerId` | `disc+$11` | waived:discr-ovl.2 |
 | `players[n].throw_dir_kind` / `throw_damage` | `i16` | `player+$6e` / `+$70` | waived:discr-qqt |
-| -- (round init, round-over threshold, win/loss) | -- | `$aa50`, `$6c83`, `$6ca0`, `player+$72` | waived:discr-st8 |
+| -- (after the match loop: the wipe, the result screen) | -- | `$97ee`-`$980e`, `$949a` | waived:discr-st8 |
 | -- (player state semantics) | -- | `$10e2c` entries 5,11,14,19,20,21,23,24,27,31 | waived:discr-75o |
 | -- (player states 16, 17) | -- | `$10e2c` entries 16, 17 | waived:discr-rf9 |
 | -- (the bonus effects) | -- | damage, throws and reach under a held power; the barrier's deflection | waived:discr-z8m |

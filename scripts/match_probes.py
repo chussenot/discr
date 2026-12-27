@@ -2,7 +2,7 @@
 """Ground truth for how a match is set up, timed and ended (round-rules 1).
 
 Everything here is the original 68000 code run by disc-oracle; nothing comes
-from disc-core.  Seven files are written to --out:
+from disc-core.  Twelve files are written to --out:
 
 match_setup.ndjson  the setup chain run once per (mode, opponent, strength
                     value of player 1), plus one "entrance" record per opponent
@@ -14,6 +14,9 @@ match_hits.ndjson   the body hit of each side on chosen energies (round-rules
                     3.2) and the owner transfer at each wall in each mode
 match_score.ndjson  an oracle trace of a match with bonus tiles patched out, in
                     which player 2 scores by a hit and by destroyed tiles
+match_timeup_*.ndjson  oracle traces from time-up to the exit: each side ahead,
+                    a tie, and training (round-rules 4)
+match_keys.ndjson   an oracle trace with a pause and then escape (round-rules 4)
 match_entrance.ndjson  an oracle trace from match setup to player control,
                     with player 1 holding right from frame 40
 
@@ -353,6 +356,57 @@ def score_trace(a, ram, meta, path):
     print(path, os.path.getsize(path))
 
 
+# ---- time-up, pause and escape, as replayable traces -----------------------
+END_TRACE_SUB = 10              # frames left of 0:00, so time is up at once
+END_TRACES = [
+    # name, score words, mode byte, rows kept (0: to the exit), key script
+    ("p1", (5, 0), 2, 0, ""),
+    ("p2", (0, 5), 2, 0, ""),
+    ("tie", (0, 0), 2, 200, ""),     # past the verdict; the rest is as p2
+    ("training", (0, 5), 1, 0, ""),
+    ("keys", (0, 0), 2, 0,
+     "k 20 19 1\nk 21 19 0\nk 80 19 1\nk 81 19 0\nk 120 01 1\nk 121 01 0\n"),
+]
+
+
+def slim(f):
+    """A trace row without what no replay of these reads: screen positions and
+    the columns for the computed opponent."""
+    for d in f["disc"]:
+        del d["sx"], d["sy"]
+    for k in ("latch_id", "latch_prio", "opp_6c60", "points_6d14", "state_sha256"):
+        f.pop(k, None)
+    return f
+
+
+def end_traces(a, ram, meta, out):
+    """Whole runs to the exit of the match loop, with the bonus flags patched
+    out and the random byte set as in match_score."""
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, score, mode, rows, script in END_TRACES:
+            m = Ram(ram)
+            for at in (0x9B2C, 0x9B36):
+                m.put(at, b"\x4e\x71" * 3)
+            m.pb(0x6C5D, SCORE_RNG)
+            m.pw(0x6D12, score[0])
+            m.pw(0x6D92, score[1])
+            m.pb(0x6CA0, mode)
+            if not script:
+                m.put(0x6C7C, bytes(4))
+                m.pb(0x6C81, END_TRACE_SUB)
+            path = out("match_timeup_%s.ndjson" % name if not script
+                       else "match_keys.ndjson")
+            t = run(a, bytes(m.m), meta, 700, tmp, script=script, trace=path)
+            # The row in which the loop has stopped the clock ($97ea); with
+            # keys, the pause stops it first.
+            stop = next(f["frame"] for f in t if not f["clock_run"] and
+                        (not script or f["frame"] > 110))
+            keep = t[:rows or stop + 4]
+            write(path, (slim(f) for f in keep))
+            print(path, "rows", len(keep), "exit row", stop,
+                  "score", t[stop]["score"], "finished", t[stop]["finished"])
+
+
 # ---- tiles ---------------------------------------------------------------
 def tile_records(a, ram):
     """The wall routines $a24c (near bank) and $9f5e (far bank) on one cell."""
@@ -481,6 +535,7 @@ def main():
     write(out("match_tiles.ndjson"), tile_records(a, ram))
     write(out("match_hits.ndjson"), hit_records(a, ram))
     score_trace(a, ram, meta, out("match_score.ndjson"))
+    end_traces(a, ram, meta, out)
     with tempfile.TemporaryDirectory() as tmp:
         t = out("match_entrance.ndjson")
         run(a, from_setup(ram, meta, 15), meta, 131, tmp, script="j 40 08 00\n",

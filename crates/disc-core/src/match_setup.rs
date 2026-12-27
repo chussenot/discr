@@ -13,6 +13,7 @@ pub mod tables;
 
 use crate::ai::Opponent;
 use crate::player::{self, Anim, AnimStep};
+use crate::round::Outcome;
 use crate::{DiscSlot, GameState, Player, PlayerId, Tile};
 
 /// ST `$6cae` while a fighter walks on (`$1149e`, `$cce4`).
@@ -110,6 +111,17 @@ pub struct MatchRecord {
     pub time_up: bool,
     /// ST `player+$72` (`$6d12`, `$6d92`), two decimal digits in a word.
     pub score: [u16; 2],
+    /// ST `$6c4a`: the match loop runs, so its end test does
+    /// (`$9746`-`$97e2`). False in a `Default` state, which is never ended.
+    pub in_match: bool,
+    /// ST `$6c57`, the pause key's toggle. See [`GameState::set_paused`].
+    pub paused: bool,
+    /// The pause has cleared `$6c80` (`$9738`) and owes it back (`$9742`).
+    pub clock_held: bool,
+    /// ST `$6c56` reads 1, the escape scancode. See [`GameState::abandon`].
+    pub abandoning: bool,
+    /// How the match ended, once its loop has been left (`$97ea`).
+    pub result: Option<Outcome>,
 }
 
 /// `$11530` / `$cd9e`: `(energy, reach, speed, damage)` of the first row of
@@ -175,6 +187,7 @@ impl GameState {
             // $99a8.
             clock_sub: 0x31,
             clock_running: true,
+            in_match: true,
             ..MatchRecord::default()
         };
 

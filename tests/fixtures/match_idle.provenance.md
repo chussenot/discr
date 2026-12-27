@@ -37,5 +37,9 @@ The opponent's plan at row 0, which has no column, for `tracecheck
 watched disc `$6e00` = `$6e3e` (slot 0). The latch (`$e244`, priority 12) is in
 the trace.
 
-Gated: 16 ticks computed (stops at the bonus gate's draw, row 17), 36 with
-`--resync rng` (stops at the bonus placed, row 37).
+Gated in computed mode (`MATCH_IDLE_*` in `mise.toml`): 388 ticks, 282 with own
+pacing; the first divergence is `players[0].state_index` at row 389, player 1
+catching their own disc (bd discr-1e1.2.3.8). A fed replay stops at the first
+bonus (row 37). The `tracecheck` test
+`the_end_of_the_idle_match_reproduces_to_the_last_row` replays rows 700..928,
+fed, to the exit and past it.
