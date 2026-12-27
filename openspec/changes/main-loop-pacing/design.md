@@ -75,3 +75,19 @@ Detail and method: `reports/main-loop-pacing.md`.
 - Hatari's schedule differs from the oracle's (64 of 568 idle frames; 23 against
   27 two-pass frames, at different times). This answers the question of what
   Hatari looks like for one seed: same rule, different slow frames.
+
+## Findings (group 2)
+
+- `GameState::loop_frames` (ST `$6ab6` negated) carries the catch-up rule.
+  `tick_timed(iteration_starts, inputs)` is the declared-timing entry: the
+  caller says which frames start an iteration and the pass count follows. It
+  gives the recorded `updates` on all seven replayable traces; `tracecheck`
+  stops with an error if it does not.
+- A trace seeded in a loop already behind needs the debt: `tracecheck` takes it
+  from the first recorded iteration (only `pacing_hatari` needs it, and that
+  one has no player columns, so nothing replays it).
+- `tracecheck --own-pacing` agrees for all of golden (99) and tile_damage (214),
+  nothing waived; a `disc-tools` test gates it. p1_walk stops at 191 ticks,
+  handover at 21, bonus_code1 at 17; those keep recorded timing.
+- Leaving and re-entering the loop (`$9690` clears `$6ab8`) is
+  `loop_frames = 0`; nothing models a re-entry yet (round-rules).

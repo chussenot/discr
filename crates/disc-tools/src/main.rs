@@ -140,6 +140,12 @@ struct Cli {
     /// argument -- the run's own header always says which trace it read.
     #[arg(default_value = DEFAULT_TRACE)]
     trace: PathBuf,
+    /// Take no pass or iteration counts from the trace: every frame runs one
+    /// pass and one loop iteration, as in play. Only a trace in which the
+    /// original never fell behind can agree. Without it the trace's `outer`
+    /// column declares which frames start an iteration.
+    #[arg(long)]
+    own_pacing: bool,
     /// Stop after this many ticks instead of running the whole trace.
     #[arg(long, value_name = "N")]
     frames: Option<usize>,
@@ -372,20 +378,17 @@ fn steer_hook(raw: u32) -> disc_core::SteerHook {
 impl Frame {
     /// The inputs for each of this frame's update passes, in order.
     ///
-    /// A frame holds `updates` passes and **each has its own pair of joystick
+    /// A frame holds `n` passes and **each has its own pair of joystick
     /// bytes**, because `$d2cc` rewrites `$6da1` inside the repeat loop. The
     /// fire edge is computed across the flattened pass sequence, not per frame,
     /// since that is the sequence the ST saw.
     ///
     /// A trace recorded before Part 11g has no per-pass columns; it falls back to
     /// one pass carrying the frame's own bytes, which is what those traces did.
-    fn passes(&self, prev_joy: u8, prev_ai: u8) -> Vec<[Input; 2]> {
-        // `updates` is the authority on how many passes ran -- an EMPTY
-        // pass array means "zero passes this frame" on a Part-11g trace and
-        // "no such column" on an older one, and only `updates` tells them
-        // apart. The bytes come from the arrays where they exist and from the
-        // frame's own sample where they do not.
-        let n = usize::from(self.updates);
+    fn passes(&self, n: usize, prev_joy: u8, prev_ai: u8) -> Vec<[Input; 2]> {
+        // The bytes come from the arrays where they exist and from the frame's
+        // own sample where they do not. How many passes there are is `n`, the
+        // caller's: an empty array alone cannot say "zero passes".
         let mut out = Vec::with_capacity(n);
         let (mut pj, mut pa) = (prev_joy, prev_ai);
         for k in 0..n {
@@ -409,13 +412,17 @@ impl Frame {
         out
     }
 
-    /// The last pass's bytes, which is what the next frame's edges compare
-    /// against.
-    fn last_bytes(&self, prev_joy: u8, prev_ai: u8) -> (u8, u8) {
+    /// The bytes of the last of `n` passes, which is what the next frame's
+    /// edges compare against.
+    fn last_bytes(&self, n: usize, prev_joy: u8, prev_ai: u8) -> (u8, u8) {
         // A frame with no passes consumed nothing, so the previous bytes stand.
+        let last = |pass: &[u8], sample: u8, prev: u8| match n.checked_sub(1) {
+            Some(k) => pass.get(k).copied().unwrap_or(sample),
+            None => prev,
+        };
         (
-            self.pass_joy.last().copied().unwrap_or(prev_joy),
-            self.pass_ai.last().copied().unwrap_or(prev_ai),
+            last(&self.pass_joy, self.joy_6c58, prev_joy),
+            last(&self.pass_ai, self.ai_6da1, prev_ai),
         )
     }
 
@@ -598,7 +605,58 @@ fn seed_from(frames: &[Frame]) -> GameState {
         st.players[0].anim_cell = cell as u8;
         st.players[0].anim_hold = run.max(1) as u16;
     }
+    // ST `$6ab8`/`$6ab6` at the seed have no column: the capture may sit in a
+    // loop that is already behind. The first iteration's recorded pass count
+    // says how far (rows 1..k are inside the running iteration).
+    if let Some((k, f)) = frames
+        .iter()
+        .enumerate()
+        .skip(1)
+        .find(|(_, f)| f.outer != 0)
+    {
+        st.loop_frames = f.updates.saturating_sub(k as u16);
+    }
     st
+}
+
+/// Drive the frame that produces `expected`, returning the first pass's input
+/// (if a pass ran). `prev` holds the last consumed `$6c58`/`$6da1` bytes, which
+/// fire edges are computed against.
+///
+/// Recorded timing declares which frames start a loop iteration (`outer`) and
+/// lets the simulation derive the pass count, which must then match the
+/// trace's. Own pacing reads neither column.
+fn drive(
+    state: &mut GameState,
+    expected: &Frame,
+    own_pacing: bool,
+    prev: &mut (u8, u8),
+) -> Result<Option<[Input; 2]>, String> {
+    let n = if own_pacing {
+        // A fresh or unloaded loop; never anything else on this path.
+        state.passes_due()
+    } else {
+        let due = if expected.outer == 0 {
+            0
+        } else {
+            state.passes_due()
+        };
+        if expected.outer > 1 || due != usize::from(expected.updates) {
+            return Err(format!(
+                "frame {}: the trace ran {} pass(es) and {} iteration(s), the catch-up rule gives {due} pass(es)",
+                expected.frame, expected.updates, expected.outer
+            ));
+        }
+        due
+    };
+    let passes = expected.passes(n, prev.0, prev.1);
+    if own_pacing {
+        state.tick(passes[0]);
+    } else {
+        state.tick_timed(expected.outer != 0, |k| passes[k]);
+    }
+    *prev = expected.last_bytes(n, prev.0, prev.1);
+    Ok(passes.first().copied())
 }
 
 // ---------------------------------------------------------------------------
@@ -1095,8 +1153,15 @@ fn run(cli: &Cli) -> Result<bool, String> {
         );
     }
     println!(
-        "  ST inputs fed each tick, never modelled: player 2's own player+$3a/$1a/$1c..$22\n         \x20              (animation cursor, X delta, hit box) -- player 1's copies are\n         \x20              reconstructed from the animation tables now (discr-rxx.1, Part 12;\n         \x20              reports/part12-anim.md), but player 2's own idle/walk sequences are\n         \x20              not fully catalogued and the serve gate reads its cursor directly,\n         \x20              so it stays fed (discr-b6x); player+$12/$6e/$70, three per-player\n         \x20              constants nothing in the image writes (discr-b6x, discr-qqt);\n         \x20              updates and outer, the $96ba pass count and the $96b6\n         \x20              outer-iteration count (Parts 11f, 11h); and disc+$11, the owner byte\n         \x20              -- polarity settled Part 12 (0 = player 2's disc, 0xFF = player 1's;\n         \x20              reports/part12-owner.md). The four possession counters it steers\n         \x20              have their own writer now (discr-st8, Part 12/round) and are\n         \x20              compared, not fed; the owner byte itself still has none, so it\n         \x20              stays fed (discr-ovl.2)."
+        "  ST inputs fed each tick, never modelled: player 2's own player+$3a/$1a/$1c..$22\n         \x20              (animation cursor, X delta, hit box) -- player 1's copies are\n         \x20              reconstructed from the animation tables now (discr-rxx.1, Part 12;\n         \x20              reports/part12-anim.md), but player 2's own idle/walk sequences are\n         \x20              not fully catalogued and the serve gate reads its cursor directly,\n         \x20              so it stays fed (discr-b6x); player+$12/$6e/$70, three per-player\n         \x20              constants nothing in the image writes (discr-b6x, discr-qqt);\n         \x20              and disc+$11, the owner byte\n         \x20              -- polarity settled Part 12 (0 = player 2's disc, 0xFF = player 1's;\n         \x20              reports/part12-owner.md). The four possession counters it steers\n         \x20              have their own writer now (discr-st8, Part 12/round) and are\n         \x20              compared, not fed; the owner byte itself still has none, so it\n         \x20              stays fed (discr-ovl.2)."
     );
+    if cli.own_pacing {
+        println!("  timing: OWN -- one pass and one loop iteration per frame, no counts read");
+    } else {
+        println!(
+            "  timing: RECORDED -- the trace's `outer` column says which frames start a loop\n          iteration; the pass count follows ($96ba) and is checked against `updates`"
+        );
+    }
     println!(
         "  seeded from frame {} (ST $6ab4 = {}), driving {ticks} tick(s)",
         first.frame, first.vbl_6ab4
@@ -1104,8 +1169,10 @@ fn run(cli: &Cli) -> Result<bool, String> {
 
     let skip = |field: &str| cli.waiver(field).is_some();
     let mut state = seed_from(&frames);
-    let mut prev_joy = first.joy_6c58;
-    let mut prev_ai = first.ai_6da1;
+    if cli.own_pacing {
+        state.loop_frames = 0;
+    }
+    let mut bytes = (first.joy_6c58, first.ai_6da1);
     let mut prev = first;
 
     for (tick, expected) in rest[..ticks].iter().enumerate() {
@@ -1125,12 +1192,10 @@ fn run(cli: &Cli) -> Result<bool, String> {
         }
         feed_disc_inputs(&mut state, &prev.seed());
         // The passes belong to the tick that PRODUCES the next sample, so they
-        // come from the frame being predicted.
-        let passes = expected.passes(prev_joy, prev_ai);
-        // The divergence report quotes one input; the first pass's is the one a
-        // reader wants, and the header says how many there were.
-        let input = passes.first().map_or_else(Input::default, |p| p[0]);
-        state.tick_frame(&passes, usize::from(expected.outer));
+        // come from the frame being predicted. The divergence report quotes one
+        // input; the first pass's is the one a reader wants.
+        let input = drive(&mut state, expected, cli.own_pacing, &mut bytes)?
+            .map_or_else(Input::default, |p| p[0]);
         resync(&mut state, &expected.seed(), &skip);
 
         let cs = checks(expected, &state);
@@ -1141,7 +1206,6 @@ fn run(cli: &Cli) -> Result<bool, String> {
             return Ok(gated(cli.min_agree, matched));
         }
 
-        (prev_joy, prev_ai) = expected.last_bytes(prev_joy, prev_ai);
         prev = expected;
     }
 
@@ -1249,10 +1313,9 @@ mod tests {
     fn fire_is_an_edge_not_a_level() {
         let mut f: Frame = serde_json::from_str(F0.lines().next().unwrap()).unwrap();
         f.joy_6c58 = 0x84;
-        f.updates = 1;
         f.pass_joy.clear();
         f.pass_ai.clear();
-        let p1 = |prev| f.passes(prev, 0)[0][0];
+        let p1 = |prev| f.passes(1, prev, 0)[0][0];
         assert!(p1(0x00).fire_edge, "0 -> 1 on bit 7 is an edge");
         assert!(!p1(0x80).fire_edge, "held fire is consumed, not an edge");
         assert!(p1(0x80).fire_held, "...but it is still HELD");
@@ -1264,10 +1327,9 @@ mod tests {
     #[test]
     fn fire_edges_run_across_passes_not_frames() {
         let mut f: Frame = serde_json::from_str(F0.lines().next().unwrap()).unwrap();
-        f.updates = 2;
         f.pass_ai = vec![0x80, 0x80];
         f.pass_joy = vec![0x00, 0x80];
-        let p = f.passes(0x00, 0x00);
+        let p = f.passes(2, 0x00, 0x00);
         assert_eq!(p.len(), 2, "two passes");
         assert!(p[0][1].fire_edge, "player 2's first pass is the edge");
         assert!(!p[1][1].fire_edge, "the second pass is the same press held");
@@ -1326,23 +1388,18 @@ mod tests {
         let f = golden();
         let skip = |field: &str| WAIVED.iter().any(|(p, _)| field.starts_with(p));
         let mut state = seed_from(&f);
-        let mut prev_joy = f[0].joy_6c58;
-        let mut prev_ai = f[0].ai_6da1;
+        let mut bytes = (f[0].joy_6c58, f[0].ai_6da1);
 
         for (matched, w) in f.windows(2).enumerate() {
             let (prev, expected) = (&w[0], &w[1]);
             feed_disc_inputs(&mut state, &prev.seed());
-            state.tick_frame(
-                &expected.passes(prev_joy, prev_ai),
-                usize::from(expected.outer),
-            );
+            drive(&mut state, expected, false, &mut bytes).unwrap();
             resync(&mut state, &expected.seed(), &skip);
             assert!(
                 first_divergence(expected, &state).is_none(),
                 "diverged after {matched} tick(s): {:?}",
                 first_divergence(expected, &state).map(|d| d.field)
             );
-            (prev_joy, prev_ai) = expected.last_bytes(prev_joy, prev_ai);
         }
         assert_eq!(f.len() - 1, 99, "the fixture is 100 frames");
     }
@@ -1358,22 +1415,74 @@ mod tests {
     fn nothing_waived_reproduces_the_whole_golden_fixture() {
         let f = golden();
         let mut state = seed_from(&f);
-        let mut prev_joy = f[0].joy_6c58;
-        let mut prev_ai = f[0].ai_6da1;
+        let mut bytes = (f[0].joy_6c58, f[0].ai_6da1);
 
         for (matched, w) in f.windows(2).enumerate() {
             let (prev, expected) = (&w[0], &w[1]);
             feed_disc_inputs(&mut state, &prev.seed());
-            state.tick_frame(
-                &expected.passes(prev_joy, prev_ai),
-                usize::from(expected.outer),
-            );
+            drive(&mut state, expected, false, &mut bytes).unwrap();
             assert!(
                 first_divergence(expected, &state).is_none(),
                 "diverged after {matched} tick(s): {:?}",
                 first_divergence(expected, &state).map(|d| d.field)
             );
-            (prev_joy, prev_ai) = expected.last_bytes(prev_joy, prev_ai);
+        }
+    }
+
+    /// `$96ba`-`$96cc` inside the simulation: told only which frames start an
+    /// iteration, it runs the passes the original ran, on every recorded trace
+    /// of the game with the columns.
+    #[test]
+    fn declared_iterations_reproduce_every_recorded_pass_count() {
+        let traces = [
+            include_str!("../../../tests/fixtures/bonus.ndjson"),
+            include_str!("../../../tests/fixtures/bonus_code1.ndjson"),
+            include_str!("../../../tests/fixtures/farbank.ndjson"),
+            F0,
+            include_str!("../../../tests/fixtures/handover.ndjson"),
+            include_str!("../../../tests/fixtures/p1_walk.ndjson"),
+            include_str!("../../../tests/fixtures/tile_damage.ndjson"),
+        ];
+        for text in traces {
+            let frames: Vec<Frame> = text
+                .lines()
+                .map(|l| serde_json::from_str(l).unwrap())
+                .collect();
+            let mut state = seed_from(&frames);
+            let mut bytes = (0, 0);
+            for f in &frames[1..] {
+                drive(&mut state, f, false, &mut bytes).unwrap();
+            }
+        }
+    }
+
+    /// The pacing gate: golden and tile_damage never fall behind (one pass in
+    /// every frame), so the simulation pacing itself must reproduce both whole,
+    /// with nothing waived and no pass or iteration count read.
+    #[test]
+    fn own_pacing_reproduces_the_traces_that_never_fall_behind() {
+        for (name, text, ticks) in [
+            ("golden", F0, 99),
+            (
+                "tile_damage",
+                include_str!("../../../tests/fixtures/tile_damage.ndjson"),
+                214,
+            ),
+        ] {
+            let frames: Vec<Frame> = text
+                .lines()
+                .map(|l| serde_json::from_str(l).unwrap())
+                .collect();
+            assert_eq!(frames.len() - 1, ticks, "{name}");
+            let mut state = seed_from(&frames);
+            state.loop_frames = 0;
+            let mut bytes = (frames[0].joy_6c58, frames[0].ai_6da1);
+            for w in frames.windows(2) {
+                feed_disc_inputs(&mut state, &w[0].seed());
+                drive(&mut state, &w[1], true, &mut bytes).unwrap();
+                let d = first_divergence(&w[1], &state).map(|d| d.field);
+                assert_eq!(d, None, "{name}: frame {}", w[1].frame);
+            }
         }
     }
 

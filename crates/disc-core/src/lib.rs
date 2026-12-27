@@ -95,9 +95,14 @@ pub struct GameState {
     /// and it survived eleven parts because both clean fixtures happen to run
     /// exactly one pass per frame.
     ///
-    /// What paces the main loop is not modelled.
-    /// `// UNKNOWN: see bd discr-ovl.7`.
+    /// How many passes an iteration runs follows from [`Self::loop_frames`].
+    /// What makes an iteration slow is CPU time, which is not modelled.
     pub updates: u16,
+    /// Video frames the current main-loop iteration has lasted so far. ST
+    /// `-$6ab6` while the iteration runs; `$9726` turns it into `$6ab8`, the
+    /// extra passes the next one owes. 0 is the unloaded loop, and what
+    /// `$9690` leaves on entry: the next iteration runs one pass.
+    pub loop_frames: u16,
     /// ST `$6ab4` `vbl_frame_counter`, which is a *word* and wraps. Held here
     /// as a `u32` so the simulation has an unambiguous frame number; compare
     /// against the ST word as `frame as u16`.
@@ -106,7 +111,7 @@ pub struct GameState {
 
 impl GameState {
     /// One pass of `$96be`-`$96c6`: the disc loop, the player dispatcher and
-    /// player 2's throw. Run `$6ab8 + 1` times per frame by [`Self::tick`].
+    /// player 2's throw. Run `$6ab8 + 1` times per loop iteration.
     fn update(&mut self, inputs: [Input; 2], events: &mut Vec<Event>) {
         // ST $a4ea: the disc update loop walks all 8 records.
         for slot in 0..DISC_SLOTS {
@@ -187,35 +192,48 @@ impl GameState {
         }
     }
 
-    /// Run one PAL VBL and return everything observable that happened.
+    /// Run one PAL VBL with no timing supplied: a loop iteration starts in it,
+    /// so an unloaded match gets one pass and one collapse step per frame.
     ///
     /// `inputs` is indexed by [`PlayerId::index`]. See the module docs for the
     /// frame order and the ST sites it mirrors.
     pub fn tick(&mut self, inputs: [Input; 2]) -> Vec<Event> {
-        self.tick_passes(&[inputs])
+        self.tick_timed(true, |_| inputs)
     }
 
-    /// Run one PAL VBL that contained `passes.len()` update passes.
+    /// Passes a main-loop iteration starting in the next frame would run: as
+    /// many as the frames the current one will then have lasted
+    /// (`$9698`, `$9716`-`$972e`, `$96ba`-`$96cc`).
+    pub fn passes_due(&self) -> usize {
+        usize::from(self.loop_frames) + 1
+    }
+
+    /// Run one PAL VBL under declared timing, for replaying a run that fell
+    /// behind. The caller says only whether a loop iteration starts in this
+    /// frame; an iteration that spans several frames is declared by passing
+    /// `false` for the rest of them. The pass count follows: [`Self::passes_due`].
     ///
-    /// A frame is **not** one update: `$96ba`-`$96cc` sits in the main loop, the
-    /// sampling point is the VBL, and between two samples the loop completes
-    /// however many passes it got round to -- 0, 1 or 2 in the traces we have.
-    ///
-    /// Each pass carries **its own inputs**, because `$10ec6 bsr $d2cc` rewrites
-    /// `$6da1` and `$10ece bsr $abb2` consumes it, both inside that loop. With
-    /// two passes in one frame there are two different AI bytes, and a trace that
-    /// samples once per frame only shows the last: `p1_walk` frame 224 used `$08`
-    /// then `$00`, and driving both passes from `$00` loses the walk step the
-    /// first one made.
-    ///
-    /// `tick` is the one-pass case. This is `tick_frame` with a single collapse
-    /// step, which is what a frame with one outer main-loop iteration has.
-    pub fn tick_passes(&mut self, passes: &[[Input; 2]]) -> Vec<Event> {
-        self.tick_frame(passes, 1)
+    /// `inputs(k)` gives pass `k` its own joystick bytes, because
+    /// `$10ec6 bsr $d2cc` rewrites `$6da1` inside the repeat loop. It is not
+    /// called in a frame with no iteration.
+    pub fn tick_timed(
+        &mut self,
+        iteration_starts: bool,
+        inputs: impl FnMut(usize) -> [Input; 2],
+    ) -> Vec<Event> {
+        if !iteration_starts {
+            self.loop_frames = self.loop_frames.saturating_add(1);
+            return self.tick_frame(&[], 0);
+        }
+        let passes: Vec<_> = (0..self.passes_due()).map(inputs).collect();
+        self.loop_frames = 0;
+        self.tick_frame(&passes, 1)
     }
 
     /// Run one PAL VBL that contained `passes.len()` update passes and `outer`
-    /// iterations of the outer main loop.
+    /// iterations of the outer main loop, both as the caller says. It neither
+    /// reads nor writes [`Self::loop_frames`]; [`Self::tick`] and
+    /// [`Self::tick_timed`] apply the original's rule on top of it.
     ///
     /// **They are different counts.** `$96cc bpl` branches back to `$96be`, not
     /// to `$96b6`, so the collapse advance at `$96b6` runs once per *outer*
@@ -278,6 +296,54 @@ mod tests {
         assert_eq!(st.frame, 1);
         st.tick([Input::default(); 2]);
         assert_eq!(st.frame, 2);
+    }
+
+    /// `$9716`-`$972e` then `$96ba`-`$96cc`: after an iteration that spanned
+    /// two frames, the next runs two passes and one collapse step (`$96b6` is
+    /// above the repeat target). Measured: `reports/main-loop-pacing.md`.
+    #[test]
+    fn a_two_frame_iteration_makes_the_next_run_two_passes() {
+        let mut st = GameState::default();
+        st.collapse[0] = Some(tile::Collapse {
+            busy: 0xff,
+            cell: 0,
+            frames_left: 10,
+        });
+        let mut passes = 0;
+        let mut frame = |st: &mut GameState, starts| {
+            let (before, left) = (passes, st.collapse[0].unwrap().frames_left);
+            st.tick_timed(starts, |_| {
+                passes += 1;
+                [Input::default(); 2]
+            });
+            (passes - before, left - st.collapse[0].unwrap().frames_left)
+        };
+        // (passes, collapse steps)
+        assert_eq!(frame(&mut st, true), (1, 1), "an iteration starts");
+        assert_eq!(
+            frame(&mut st, false),
+            (0, 0),
+            "and runs into a second frame"
+        );
+        assert_eq!(frame(&mut st, true), (2, 1), "the next one catches up");
+        assert_eq!(frame(&mut st, true), (1, 1), "and is back on time");
+        assert_eq!(st.frame, 4);
+    }
+
+    #[test]
+    fn untimed_play_runs_one_pass_and_one_iteration_per_frame() {
+        let mut st = GameState::default();
+        st.collapse[0] = Some(tile::Collapse {
+            busy: 0xff,
+            cell: 0,
+            frames_left: 200,
+        });
+        for _ in 0..100 {
+            assert_eq!(st.passes_due(), 1);
+            st.tick([Input::default(); 2]);
+        }
+        assert_eq!(st.collapse[0].unwrap().frames_left, 100);
+        assert_eq!(st.frame, 100);
     }
 
     #[test]

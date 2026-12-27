@@ -14,8 +14,8 @@ Implements: simulation-tick / "Standalone pacing"; "Catch-up after a slow iterat
 Depends on: 1
 Validation: `mise run core-check`, `mise run app-check`
 
-- [ ] 2.1 Default schedule in `tick`; explicit iteration-span entry for replay; tests for a two-frame iteration.
-- [ ] 2.2 Own-pacing replay flag; gate golden and tile_damage with it.
+- [x] 2.1 Default schedule in `tick`; explicit iteration-span entry for replay; tests for a two-frame iteration.
+- [x] 2.2 Own-pacing replay flag; gate golden and tile_damage with it.
 
 ## 3. Randomness and the opponent move inside
 

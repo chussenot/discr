@@ -187,13 +187,12 @@ FARBANK_MIN_AGREE = "34"
 # fixture's job is crates/disc-core/src/ai.rs's rng_verify test and
 # tile.rs's tile_bonus_code1 test, both of which DO gate `cargo test`.
 #
-# --skip-waived: 27 -- players[0].anim_cursor, a pre-existing animation-table
-# gap this fixture's own input shape reaches earlier than any other fixture
-# does, not a regression.
+# --skip-waived: 41 (27 until player 1's right walk and right turn were
+# transcribed, live-opponent-animation group 1).
 # Full: 17 -- player 2's own unhandled $c6ec states, the same discr-b6x
 # limitation every other fixture already waives around.
 BONUS_CODE1 = "tests/fixtures/bonus_code1.ndjson"
-BONUS_CODE1_MIN_AGREE = "27"
+BONUS_CODE1_MIN_AGREE = "41"
 BONUS_CODE1_FULL_MIN_AGREE = "17"
 
 # The repository's first three commits predate conventional commits (`bd init`
@@ -247,6 +246,10 @@ run = [
   "cargo run -q -p disc-tools --bin tracecheck -- $TILE_DAMAGE --skip-waived --min-agree $TILE_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $GOLDEN --min-agree $FULL_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $TILE_DAMAGE --min-agree $TILE_FULL_MIN_AGREE",
+  # The simulation paces itself (no pass or iteration counts read from the
+  # trace) on the two traces that never fall behind.
+  "cargo run -q -p disc-tools --bin tracecheck -- $GOLDEN --own-pacing --min-agree $FULL_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $TILE_DAMAGE --own-pacing --min-agree $TILE_FULL_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $P1_WALK --min-agree $P1_WALK_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $HANDOVER --skip-waived --min-agree $HANDOVER_SKIP_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $HANDOVER --min-agree $HANDOVER_MIN_AGREE",

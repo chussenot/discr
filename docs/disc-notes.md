@@ -2311,8 +2311,14 @@ The oracle emits the count as an `updates` column and `GameState::tick` runs
 clean fixtures unchanged. What paces the main loop is not modelled, so `updates`
 is a fed input like the rest.
 
+**Superseded (discr-1e1.1.2.2):** the pass count is no longer fed. It is the
+previous iteration's span in frames (`reports/main-loop-pacing.md`), and
+`GameState::tick_timed` derives it from which frames start an iteration
+(`outer`); `tracecheck` checks the result against `updates`. What makes an
+iteration slow is still not modelled, so `outer` stays declared timing.
+
 `$6ab8` is emitted too, as `repeat_6ab8`, but it is explanatory: it accounts for
-the 2s and not for the 0s.
+the 2s and not for the 0s (the 0s are the frames an iteration runs on into).
 
 ## Each update pass consumes its own joystick bytes (Part 11g)
 
