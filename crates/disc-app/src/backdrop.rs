@@ -45,8 +45,8 @@ impl Backdrop {
     /// The backdrop of a match against `opponent` (1-18). `memory` is the
     /// image's resident memory, which holds the game's table.
     ///
-    /// Number 0, the front screens' `DECOR00.DAT`, is refused: the original
-    /// runs a further pass over that file which `disc-assets` does not.
+    /// Number 0, the front screens' `DECOR00.DAT`, is refused: it is no match's
+    /// backdrop, and the colour changes made here are a match's.
     pub fn load(image: &DiskImage, memory: &[u8], opponent: u8) -> Result<Self, String> {
         if !(1..=18).contains(&opponent) {
             return Err(format!("no match backdrop for opponent {opponent}"));
@@ -113,8 +113,7 @@ mod tests {
         let image = image();
         let memory = image.resident_image().unwrap();
         let mut checked = 0;
-        // The first line is number 0, the front screens: not a match.
-        for line in BACKDROPS.lines().skip(1) {
+        for line in BACKDROPS.lines() {
             let value = |key: &str| {
                 let at = line.find(key).expect("field") + key.len();
                 line[at..].split(['"', ',', '}']).next().expect("value")
@@ -123,11 +122,14 @@ mod tests {
             let name = file_name(&memory, opponent).expect("a name");
             let file = image.file(name).unwrap();
             assert_eq!(sha256(&file), value("\"sha256\":\""), "{opponent} {name}");
-            assert!(Backdrop::load(&image, &memory, opponent).is_ok());
+            // Number 0 is the front screens: its file, but not a match.
+            assert_eq!(
+                Backdrop::load(&image, &memory, opponent).is_ok(),
+                opponent != 0
+            );
             checked += 1;
         }
-        assert_eq!(checked, 18);
-        assert!(Backdrop::load(&image, &memory, 0).is_err());
+        assert_eq!(checked, 19);
         assert!(Backdrop::load(&image, &memory, 19).is_err());
     }
 

@@ -62,8 +62,10 @@ never come from `disc-core` or the renderer.
 
 ## Open Questions
 
-- `disc-assets` depacks `DECOR00.DAT` (front screens, opponent number 0)
-  differently from the original: 14572 of 32032 bytes (group 2 findings).
+- Resolved (discr-1e1.3.1.9): `DECOR00.DAT` (front screens, opponent number
+  0) differed from the original in 14572 of 32032 bytes. It was a bug in both
+  depackers, not a transform by the loader: they misread the bit that asks for
+  the bit-plane pass (`offline-asset-pipeline` design, findings of group 1).
 - Formats of DISC, DISC01, IMPACT01, BONUS01, GENERIC; consumers `$a4a0`/`$14d38`,
   `$a1d4`/`$14f38`/`$14980`, `$ab42`/`$12b2a`, `$9c36`/`$1490c`.
 - Meaning of frame-block byte `+$14` (a third blit path at `$13094`, possibly mirroring).

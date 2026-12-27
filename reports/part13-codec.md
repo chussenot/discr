@@ -165,6 +165,12 @@ SAME match is still in the process of writing, correctly, byte at a time).
 
 ### Post-process: chunky4→planar4 bit-scatter ($344-$36c)
 
+**Retraction (2026-12-27, discr-1e1.3.1.9).** `DECOR00.DAT`'s bit is 1, not 0.
+The pseudo-code above ends the loop when a match fills the output; the 68000
+ends it only at `$3b4`, so it first reads the next literal flag. The DECOR00
+"proof pair" below was captured at `$3b4`, before the pass, and its hash is not
+the file's. See `crates/disc-assets/tests/reference_hashes.provenance.md`.
+
 Right after the main token loop finishes (destination fully written), one
 more bit is read; if 1, a fixed 4000-iteration, 8-bytes-per-iteration
 (32,000-byte) transform runs over the **tail** of the output buffer

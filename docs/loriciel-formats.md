@@ -85,11 +85,25 @@ chain: `reports/part13-formats.md` §3.
 | `LAUNCHER.HA` | `HABS` header: magic(4) + u32×6 = 28 B; load addr `0x1000`, code len `0x1F72`; entry `BRA.W` at +0x1C | Loriciel absolute executable |
 | `PROGRAM.HA` | `HABS` segmented executable, not packed: magic(4), 12 bytes not read, `u32` segment count (3) at `+$10`, then per segment `u32` length (bit 31 set: zero fill, no data), `u32` load address, data; all big-endian | Main game program (80,340 B, which the list consumes exactly): `$D6FC` bytes at `$8000`, `$6AC20` zero bytes at `$156FC`, `$62AC` bytes at `$800` (`crates/disc-assets/src/habs.rs`) |
 | `*.NSQ` | `NSEQ` + u8 count (`50.NSQ`: count=0x32=50; `LORI.NSQ`: count=0x24=36) + offset table | Loriciel animation sequence (intro/logo). Fully decoded, see below |
-| `*.SPL` | Headerless signed 8-bit PCM | Sound samples; French names map to game events (CHUTE=fall, DESDALLE=tile destroyed, MORT=death, PARADE=block, VICTOIRE, GONG…) |
-| `CONVERTX/Y.DAT` | Signed-byte LUTs, 2094 / 1071 B | Coordinate/projection conversion tables (X ≈ 2× Y — screen aspect) |
-| `HEADS.DAT` | Exactly 256 B, periodic signed 8-byte rows | Small LUT — likely sprite hotspot/bobbing offsets (speculative) |
-| `DECOR*.DAT`, `DALLES01.DAT`, `PLAYER01.DAT`, `ENEMY01.DAT`, `VIC.DAT`, etc. | Signed-byte / delta-looking data | Graphics, likely Loriciel-packed; decoder lives in PROGRAM.HA / bootstrap |
+| `*.SPL` | Headerless signed 8-bit PCM, 11 files; CHUTE, IMPACT, LAUNCH, MORT, PARADE and VICTOIRE are `Ice!` containers, the other five are stored as they are | Sound samples; French names map to game events (CHUTE=fall, DESDALLE=tile destroyed, MORT=death, PARADE=block, VICTOIRE, GONG…) |
+| `CONVERTX.DAT` | `Ice!`, 2094 → 6400 B: 80 rows of 80 unsigned bytes. At `$59952` | Screen X: the row is the depth (table `$7abe`), the column is world X less 80, or 79 less world X left of the centre; the byte is added to 160, or taken from it (`$a668`-`$a696`) |
+| `CONVERTY.DAT` | `Ice!`, 1071 → 3200 B: 80 rows of 40 bytes. At `$5B252` | Screen Y: the row is the depth (table `$7b5e`), the column the height less 60; the byte is the screen line (`$a696`-`$a6ae`) |
+| `HEADS.DAT` | 256 B, not packed: 8 records of 32 bytes, each opening with an 8-character name padded with spaces (MACDO, YEYE, ZAPPY, PILI, MAX, MORLO, ZOOM, GORGO) | Loaded at `$79be` (list `$6872`). The rest of a record is not decoded here |
+| `DECOR00`-`DECOR04.DAT`, `VIC.DAT` | `Ice!`, 32032 B each: 16 colour words and a 320x200 screen of 4 interleaved bit planes. `DECOR00` alone is stored as packed 4-bit pixels, which the depacker turns into planes (`$344`, asked for by a bit at the end of its stream) | Full pictures, loaded at `$156fc`: the backdrops (`$67a6`, 0 is `DECOR00`) and the victory picture (`$154ac`) |
+| `DALLES01.DAT`, `PLAYER01.DAT`, `ENEMY01.DAT` | `Ice!`, 31664 / 152360 / 63070 B, at `$1D41C` / `$24FCC` / `$4A2F4` | Tile and animation frame planes (`crates/disc-app/src/tiles.rs`, `gfx.rs`) |
+| `DISC01.DAT`, `IMPACT01.DAT`, `BONUS01.DAT` | `Ice!`, 6912 / 15552 / 7296 B, at `$5BED2` / `$5D9D2` / `$61692` | Held in memory during a match; layout not described here |
+| `DISC.DAT`, `GENERIC.DAT`, `OPTIONS.DAT` | `Ice!`, 4288 / 2812 / 37260 B; the load lists from `$67f2` send them to `$6ae80`, `$6bf40` and `$6ae80` | Layout not decoded here |
 | `DISC.ALL` | u16 field + 4×u32 header, then nested 0xFFFF-terminated sub-tables (see below) | Master index over its own packed-payload region — not a flat index of the 29 aliased files (mechanically tested and rejected, see below) |
+
+The sizes above are those of the true contents (see "The TRUE Ice! containers"
+below); `Ice!` sizes are packed → depacked.
+
+**Retraction** (2026-12-27). Rows of this table described the decoy bytes at
+the declared offsets: `CONVERTX/Y.DAT` as "signed-byte LUTs, 2094 / 1071 B"
+with "X ≈ 2× Y", `HEADS.DAT` as "periodic signed 8-byte rows", likely hotspot
+offsets, and the graphics as "signed-byte / delta-looking data" whose decoder
+"lives in PROGRAM.HA / bootstrap". 2094 and 1071 are the packed sizes, and the
+decoder is the `Ice!` depacker (`$31a`, `crates/disc-assets/src/ice.rs`).
 
 **Retraction.** This table used to say of `PROGRAM.HA` "No HABS magic;
 high-entropy signed bytes ... packed or encrypted". That described the decoy
@@ -207,7 +221,8 @@ Verified against **all 23** of the directory's flag=1 entries that carry an
 `"Ice!"` header at this computed position (every one: header `P` == the
 directory's own `byte_size` field, exactly) — and independently confirmed
 bit-exact against all four live-Hatari ground-truth proof pairs
-(`reports/part13-codec.md`'s DALLES01/PLAYER01/ENEMY01/DECOR00 sha256 table),
+(`reports/part13-codec.md`'s DALLES01/PLAYER01/ENEMY01 sha256 table; its
+DECOR00 value was taken before the bit-plane pass and is withdrawn there),
 reproduced fully offline via `scripts/loriciel_depack.py`'s new
 `extract_container()` + `depack_ice()`. Newly decoded this pass, never
 before observed loading in any live session: **DECOR01/02/03/04.DAT**, all
@@ -326,5 +341,6 @@ and its provenance):
 | files | how confirmed |
 |---|---|
 | CONVERTX, CONVERTY, DISC01, IMPACT01, BONUS01, DALLES01, PLAYER01, ENEMY01 `.DAT` and all 11 `.SPL` | found whole and byte-identical in the RAM of a running match (`seeds/match_challenge.seed`) |
-| DALLES01, PLAYER01, ENEMY01, DECOR00 | also equal to live Hatari captures at the depacker's exit (`reports/part13-codec.md`) |
-| the other 15 (LAUNCHER.HA, DISC.ALL, `*.NSQ`, PROGRAM.HA, DISC, GENERIC, OPTIONS, HEADS, DECOR00-04, VIC) | not found whole in that RAM; they rest on the Python decoder, except DECOR00 above. PROGRAM.HA's segments are compared in part (`openspec/changes/offline-asset-pipeline/design.md`) |
+| DALLES01, PLAYER01, ENEMY01 | also equal to live Hatari captures at the depacker's exit (`reports/part13-codec.md`) |
+| DECOR00-04 `.DAT` | equal to what the game's loader leaves at `$156fc` in Hatari (`tests/fixtures/backdrops.provenance.md`) |
+| the other 10 (LAUNCHER.HA, DISC.ALL, `*.NSQ`, PROGRAM.HA, DISC, GENERIC, OPTIONS, HEADS, VIC) | not found whole in that RAM. DISC, GENERIC, OPTIONS and VIC equal the output of the game's own depacker run on the oracle's CPU (`reference_hashes.provenance.md`); the rest rest on the Python decoder. PROGRAM.HA's segments are compared in part (`openspec/changes/offline-asset-pipeline/design.md`) |

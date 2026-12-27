@@ -66,8 +66,13 @@ when the seed is absent, compares each asset and the `$8000` code with seed RAM.
 - All 23 `Ice!` containers end with the output full and the stream consumed exactly down to the
   12-byte header. `disc-assets` requires that, which is stricter than the original: without it a
   depacked size raised by 2 in a header yields wrong bytes and no error.
-- None of the 23 sets the trailing bit for the bitplane rearrangement (`$344`). The Rust port of
-  that step is checked only against the Python decoder, on a made-up pattern.
+- **Retracted** (discr-1e1.3.1.9): "none of the 23 sets the trailing bit for the bitplane
+  rearrangement (`$344`)". `DECOR00.DAT` does. The game leaves the token loop only at `$3b4`,
+  after a literal run; 20 of the 23 fill the output with a match, and there both decoders
+  stopped early and took the empty run's flag (0) for the bit `$33e` tests. The game's own
+  depacker, run on the oracle's CPU over the 23 containers, gives the fixed decoders' bytes
+  for all of them; `$344` is reached for `DECOR00.DAT` and changes 14572 of its bytes. The
+  consumption check above passed both ways.
 - The reference hashes are in `crates/disc-assets/tests/reference_hashes.txt`; the 19 files found
   whole in seed RAM carry their address.
 

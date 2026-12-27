@@ -16,6 +16,8 @@ Shown (2026-12-27):
 * numbers 1-15 cycle `DECOR01`-`DECOR04` (`((n-1) % 4) + 1`), 16-18 take
   `DECOR01`: the loaded bytes equal the depacked file exactly, as the table at
   `$67a6` says;
-* number 0 (front screens) loads `DECOR00.DAT`, but **14572 bytes differ** from
-  `disc-assets`' depacking of it (the sixteen colours agree; the screen looks
-  like bit planes not yet reordered). Its hash here is the original's.
+* number 0 (front screens) loads `DECOR00.DAT`: equal to the depacked file too.
+  Until 2026-12-27 14572 bytes differed, because `disc-assets` and the Python
+  decoder skipped the depacker's bit-plane pass (`$344`) for it
+  (`crates/disc-assets/tests/reference_hashes.provenance.md`). The hashes in
+  the fixture did not change.

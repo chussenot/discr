@@ -578,6 +578,9 @@ class _IceDecoder:
     def run(self):
         self._prime()
         while True:
+            # $38a-$3b4: the only way out is after a literal run, so the flag
+            # of an (empty) last run is read even when a match filled the
+            # output. The bit after it is the one $33e tests (DECOR00.DAT).
             bit0 = self._get_bit()
             lit_len = None
             if bit0:
@@ -585,8 +588,8 @@ class _IceDecoder:
             if lit_len is not None:
                 for _ in range(lit_len + 1):
                     self._write_byte(self._read_byte_back())
-                if self.wpos <= 0:
-                    break
+            if self.wpos <= 0:
+                break
             d4 = self._decode_length()
             distance = (self._decode_reduced_distance() if d4 == 0
                         else self._decode_distance())
@@ -601,8 +604,6 @@ class _IceDecoder:
                 src_pos -= 1
                 b = self.out[src_pos] if src_pos < self.dest_len else 0
                 self._write_byte(b)
-            if self.wpos <= 0:
-                break
         if self._get_bit():
             self._bit_scatter()
         return bytes(self.out)

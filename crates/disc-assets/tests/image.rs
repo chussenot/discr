@@ -44,7 +44,10 @@ fn every_file_matches_its_reference_hash() {
     assert_eq!(seen, names, "the hash file lists every directory entry");
 }
 
-/// `reports/part13-codec.md`, "The four proof pairs": live Hatari RAM.
+/// Live Hatari RAM: three of the "four proof pairs" of
+/// `reports/part13-codec.md`, and for DECOR00 what the game's loader leaves at
+/// `$156fc` (`tests/fixtures/backdrops.ndjson`, opponent 0). The report's
+/// DECOR00 hash was taken at `$3b4`, before `$33e` rearranges its bit planes.
 #[test]
 fn live_captured_outputs_are_reproduced() {
     let image = image();
@@ -63,7 +66,7 @@ fn live_captured_outputs_are_reproduced() {
         ),
         (
             "DECOR00.DAT",
-            "39414af0211b537c260af310cc6f6446336faf2af774cd547a725f38b460a9c2",
+            "6b3f14df8c24c664e6755da0a3e461745e8e5990e8d5ee4132092d50905fb83a",
         ),
     ] {
         assert_eq!(sha256(&image.file(name).unwrap()), hash, "{name}");

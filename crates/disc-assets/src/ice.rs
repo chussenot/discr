@@ -199,6 +199,9 @@ impl Decoder<'_> {
         // `$3b6`: the first long is taken as is, without adding a marker.
         self.bits = self.long()?;
         loop {
+            // `$38a`-`$3b4`: the only way out is after a literal run, so the
+            // flag of an (empty) last run is read even when a match filled
+            // the output. The bit after it is the one `$33e` tests.
             for _ in 0..self.literal_run()? {
                 let byte = self.byte()?;
                 self.push(byte)?;
@@ -229,12 +232,9 @@ impl Decoder<'_> {
                 let byte = self.out[from];
                 self.push(byte)?;
             }
-            if self.free == 0 {
-                break;
-            }
         }
-        // `$33e`: one more bit asks for the bitplane rearrangement. No file on
-        // the disk sets it.
+        // `$33e`: one more bit asks for the bitplane rearrangement. Of the
+        // files on the disk only DECOR00.DAT sets it.
         if self.bit()? {
             scatter(&mut self.out)?;
         }
@@ -272,8 +272,9 @@ mod tests {
     use super::*;
     use sha2::{Digest, Sha256};
 
-    /// No file on the disk takes this path, so it is checked on a made-up
-    /// pattern against the value `_IceDecoder._bit_scatter` (Python) gives.
+    /// Only DECOR00.DAT takes this path (checked whole by its hash), so the
+    /// step alone is also checked on a made-up pattern against the value
+    /// `_IceDecoder._bit_scatter` (Python) gives.
     #[test]
     fn scatter_matches_the_python_reference() {
         let mut out: Vec<u8> = (0..32008u32)

@@ -20,6 +20,19 @@ What is compared with the original, and what is not:
 
 * 19 files carry an address: they are whole and byte-identical in the RAM of
   the seed (8 graphics files, 11 samples).
-* DALLES01, PLAYER01, ENEMY01 and DECOR00 also equal live Hatari captures taken
-  at the depacker's exit (`reports/part13-codec.md`, "The four proof pairs").
-* The other files (`-`) rest on the Python decoder only.
+* DALLES01, PLAYER01 and ENEMY01 also equal live Hatari captures taken at the
+  depacker's exit (`reports/part13-codec.md`, "The four proof pairs").
+* DECOR00 to DECOR04 equal what the game's own loader leaves at `$156fc` in
+  Hatari (`tests/fixtures/backdrops.provenance.md`).
+* All 23 `Ice!` files equal the output of the game's own depacker (`$31a`, from
+  the seed) run on the oracle's CPU, with `A0` the container and `A1` the
+  destination. This needs more than the 2,000,000 cycles `--call` allows, so it
+  was run once with a scratch build of the oracle and is not a gate.
+* The other files (`-`) not named above rest on the Python decoder only.
+
+**Changed 2026-12-27: DECOR00.DAT**, from `39414af0...` to `6b3f14df...`. The
+old value was the output of both decoders with one bit misread: the game leaves
+the token loop only at `$3b4`, after a literal run, so when the last token is a
+match it still reads that empty run's flag, and the bit `$33e` tests is the one
+after. Reading the flag as that bit skipped the bit-plane pass (`$344`) for the
+one file that asks for it. No other line changed.
