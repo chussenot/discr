@@ -112,3 +112,24 @@ Compared with `seeds/match_challenge.seed` (`crates/disc-assets/tests/resident.r
 - `assets/original/` is unchanged and still tracked. The app and the tools' outputs no longer
   depend on it; one `dscfs` test still compares it with the declared-offset bytes. The owner
   question above stays open.
+
+## Findings (group 3)
+
+- **The window was not opened or screenshotted**: the build machine has no sound device and the
+  app panics in the audio thread there. Checked by tests instead: all 144 animation cells of
+  `disc_core::player::ANIMS` and the six wall icons decode from the tracked image, equal to the
+  same decode of seed RAM (optional test), and the idle frame has the 453 opaque pixels matched
+  against Hatari in `reports/part14-psprites.md`. A person still has to look at the running game.
+- `disc_core` can leave `anim_cursor` one cell past a finished sequence: player 1 after the turn
+  (`$2f7e`, cursor `$2f84`, state 2), about 2% of player-ticks under a random joystick. The app
+  draws the last shown cell (`anim_shown`), which is what `$6ce4` holds by the animation tail
+  (`$f1ca`). Whether the original reaches that state at all was not measured.
+  **Superseded at merge:** this was the left turn's cells being used for the right turn. With
+  the right turn transcribed (live-opponent-animation, group 1) the same 20,000-tick run leaves
+  no cursor outside its sequence, and the test now asserts that. The fallback stays as a guard.
+- The palette is still the captured constant `gfx::TRAINING_PALETTE`; where the disk holds it
+  was not traced.
+- The arena, floor, discs and HUD are drawn as shapes and text: no original picture for them is
+  decoded by this change so far.
+- The image is read and decoded before the window opens, so a bad image ends the process without
+  one (`crates/disc-app/tests/missing_image.rs`).

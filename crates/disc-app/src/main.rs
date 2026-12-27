@@ -22,6 +22,12 @@
 //!   same decoded constants; see its own doc for exactly what it does and
 //!   does not take over from core.
 //!
+//! # Assets
+//!
+//! Sprites, wall icons and samples come from the disk image alone
+//! (`assets/disch/DSC`, or `DISCR_DSC`), read before the window opens. An
+//! image that is missing or does not parse ends the program, naming the path.
+//!
 //! # Fixed 50 Hz
 //!
 //! The ST runs exactly one [`GameState::tick`] per PAL VBL. [`Clock`]
@@ -44,7 +50,7 @@ use disc_core::{DirBits, Event, GameState, Input, TILE_TYPE_DESTROYED, tile};
 use macroquad::prelude::*;
 
 use audio::{Cue, Sfx};
-use gfx::{SpriteAtlas, TileAtlas, TileShape};
+use gfx::{Art, SpriteAtlas, TileAtlas, TileShape};
 use round::{Match, Mode, Phase};
 
 /// One PAL VBL. ST video is 50 Hz and `$8198` runs once per frame.
@@ -660,10 +666,9 @@ fn draw_match(ms: &MatchState, alpha: f32) {
         // The real PLAYER01/ENEMY01 art for this player's exact animation
         // cell, if `ms.sprites` loaded one (`gfx::SpriteAtlas`'s own doc --
         // proven against a live screenshot, `reports/part14-psprites.md`).
-        // `q.anim_cursor` already IS the frame's own identity (`base +
-        // 6*cell`, `disc_core::player::Anim`'s cursor rule), so no
-        // state-to-pose mapping is invented here, unlike `tile_shape_for_hp`.
-        match ms.sprites.texture(q.anim_cursor) {
+        // The player's animation cell names the frame (`gfx::drawn_cell`), so
+        // no state-to-pose mapping is invented here, unlike `tile_shape_for_hp`.
+        match ms.sprites.texture(q) {
             Some((tex, tw, th)) => {
                 // One fixed ST-pixel-to-world-unit scale (not normalised per
                 // frame) so a frame's own height still reads as pose --
@@ -684,9 +689,9 @@ fn draw_match(ms: &MatchState, alpha: f32) {
                     },
                 );
             }
-            // No RAM-image capture available: the original flat-rectangle
-            // placeholder, unchanged -- a downed/dead player reads as a
-            // flattened, dimmer rectangle rather than the standing block.
+            // A player in no catalogued sequence (and every test, which
+            // has no textures): a flat rectangle, dimmer and
+            // flattened for a downed/dead player.
             None => {
                 let (w, h, colour) = if down {
                     (
@@ -849,35 +854,41 @@ fn disk_image_path() -> std::path::PathBuf {
     )
 }
 
-async fn load_sfx() -> Result<Sfx, disc_assets::AssetError> {
-    let image = disc_assets::DiskImage::open(disk_image_path())?;
-    audio::load(&image).await
+/// What is read from the disk image before the window opens.
+struct Assets {
+    image: disc_assets::DiskImage,
+    art: Art,
 }
 
-#[macroquad::main("Disc (1990, Loriciel) -- disc-core front end")]
-async fn main() {
-    // Loaded once, before the menu ever shows: the samples from the disk
-    // image (see `audio`'s module doc). Cheap to clone into every
-    // `MatchState` since `macroquad::audio::Sound` is itself an `Arc`
-    // internally.
-    let sfx = match load_sfx().await {
-        Ok(sfx) => sfx,
-        Err(err) => {
-            eprintln!("disc-app: {err} (set DISCR_DSC to the path of the DSC disk image)");
-            std::process::exit(1);
-        }
-    };
-    // Same "load once, clone cheaply" shape as `sfx` above -- see
-    // `TileAtlas`'s own doc. `TileAtlas::load` needs a live graphics
-    // context (this line runs after `#[macroquad::main]` has made one), and
-    // falls back to `TileAtlas::default()` (placeholder rendering) on its
-    // own if no depack source is available.
-    let gfx = TileAtlas::load();
-    // Same "load once, clone cheaply" shape as `gfx` above -- see
-    // `SpriteAtlas`'s own doc. Falls back to `SpriteAtlas::default()`
-    // (placeholder rendering) on its own if no RAM-image capture is
-    // available.
-    let sprites = SpriteAtlas::load();
+/// Read and decode the image at `path`. The error names the path: there is no
+/// other source to fall back to.
+fn load_assets(path: &std::path::Path) -> Result<Assets, String> {
+    let fail = |err: String| format!("cannot load the disk image {}: {err}", path.display());
+    let image = disc_assets::DiskImage::open(path).map_err(|e| fail(e.to_string()))?;
+    let art = Art::decode(&image).map_err(fail)?;
+    Ok(Assets { image, art })
+}
+
+fn exit_without_assets(err: &str) -> ! {
+    eprintln!("disc-app: {err} (set DISCR_DSC to the path of the DSC disk image)");
+    std::process::exit(1);
+}
+
+fn main() {
+    let assets = load_assets(&disk_image_path()).unwrap_or_else(|err| exit_without_assets(&err));
+    macroquad::Window::new("Disc (1990, Loriciel) -- disc-core front end", run(assets));
+}
+
+async fn run(assets: Assets) {
+    // Loaded once, before the menu ever shows (see the `audio` and `gfx`
+    // module docs). Cheap to clone into every `MatchState`: macroquad's
+    // `Sound` and `Texture2D` are `Arc`s internally. The uploads need the
+    // graphics context that exists by now.
+    let sfx = audio::load(&assets.image)
+        .await
+        .unwrap_or_else(|err| exit_without_assets(&err.to_string()));
+    let gfx = TileAtlas::load(&assets.art);
+    let sprites = SpriteAtlas::load(&assets.art);
 
     let mut screen = Screen::Menu {
         selected: Mode::Training,

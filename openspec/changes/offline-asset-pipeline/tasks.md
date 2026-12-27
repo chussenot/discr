@@ -23,9 +23,10 @@ Implements: asset-formats / "Disk image is the only asset source"
 Depends on: 2
 Validation: `mise run app-check`; run the app on a clean clone and screenshot it under Xvfb
 
-- [ ] 3.1 Feed `TileAtlas` and `SpriteAtlas` from `resident_image()`; remove the dump path and `DISCR_RAM_IMAGE`
-- [ ] 3.2 Missing or unparsable image exits with the path tried; test it
-- [ ] 3.3 Update the module docs and README
+- [x] 3.1 Feed `TileAtlas` and `SpriteAtlas` from `resident_image()`; remove the dump path and `DISCR_RAM_IMAGE`
+- [x] 3.2 Missing or unparsable image exits with the path tried; test it
+- [x] 3.3 Update the module docs and README
+  The Xvfb screenshot in this group's validation line was not taken (see design.md, "Findings (group 3)")
 
 ## 4. Front end plays the true samples
 

@@ -73,22 +73,28 @@ instruction that reads a record's `+0x0F` byte and branches on it was not
 located — not in LAUNCHER.HA's full disassembly, not in either disk image's
 boot region (PP's `DSC` zeroes that span; the `.st` crack release's
 equivalent span is the crack group's own greeting-text loader, not
-Loriciel's code). The remaining candidate is PROGRAM.HA, packed and not
-statically disassemblable (see depack's reports). Full evidence chain:
-`reports/part13-formats.md` §3.
+Loriciel's code). The remaining candidate is PROGRAM.HA, which has not been
+searched for it. (This said PROGRAM.HA was "packed and not statically
+disassemblable"; that is withdrawn, see the retraction in §4.) Full evidence
+chain: `reports/part13-formats.md` §3.
 
 ## 4. Embedded file formats (34 files, all extracted)
 
 | Pattern | Format | Notes |
 |---|---|---|
 | `LAUNCHER.HA` | `HABS` header: magic(4) + u32×6 = 28 B; load addr `0x1000`, code len `0x1F72`; entry `BRA.W` at +0x1C | Loriciel absolute executable |
-| `PROGRAM.HA` | No HABS magic; high-entropy signed bytes | Main game program, packed or encrypted (80,340 B) |
+| `PROGRAM.HA` | `HABS` segmented executable, not packed: magic(4), 12 bytes not read, `u32` segment count (3) at `+$10`, then per segment `u32` length (bit 31 set: zero fill, no data), `u32` load address, data; all big-endian | Main game program (80,340 B, which the list consumes exactly): `$D6FC` bytes at `$8000`, `$6AC20` zero bytes at `$156FC`, `$62AC` bytes at `$800` (`crates/disc-assets/src/habs.rs`) |
 | `*.NSQ` | `NSEQ` + u8 count (`50.NSQ`: count=0x32=50; `LORI.NSQ`: count=0x24=36) + offset table | Loriciel animation sequence (intro/logo). Fully decoded, see below |
 | `*.SPL` | Headerless signed 8-bit PCM | Sound samples; French names map to game events (CHUTE=fall, DESDALLE=tile destroyed, MORT=death, PARADE=block, VICTOIRE, GONG…) |
 | `CONVERTX/Y.DAT` | Signed-byte LUTs, 2094 / 1071 B | Coordinate/projection conversion tables (X ≈ 2× Y — screen aspect) |
 | `HEADS.DAT` | Exactly 256 B, periodic signed 8-byte rows | Small LUT — likely sprite hotspot/bobbing offsets (speculative) |
 | `DECOR*.DAT`, `DALLES01.DAT`, `PLAYER01.DAT`, `ENEMY01.DAT`, `VIC.DAT`, etc. | Signed-byte / delta-looking data | Graphics, likely Loriciel-packed; decoder lives in PROGRAM.HA / bootstrap |
 | `DISC.ALL` | u16 field + 4×u32 header, then nested 0xFFFF-terminated sub-tables (see below) | Master index over its own packed-payload region — not a flat index of the 29 aliased files (mechanically tested and rejected, see below) |
+
+**Retraction.** This table used to say of `PROGRAM.HA` "No HABS magic;
+high-entropy signed bytes ... packed or encrypted". That described the decoy
+bytes at its declared offset. Its true contents, `404480` bytes further on
+(below), are the plain `HABS` file of the row above.
 
 Directory total: 758,847 B of file data in a 773,120 B (0xBCC00 = 1,510
 sectors = 151 logical tracks) container; the difference is boot/directory
@@ -223,8 +229,8 @@ a proper `HABS` header (magic + `u32`x6: load addr `$8000`, code len
 `$D6FC`) with real 68000 code immediately following (`46FC 2700` = `move
 #$2700,SR`, the same supervisor-mode-entry idiom `LAUNCHER.HA` and the boot
 sector use) — a world away from the decoy bytes at `PROGRAM.HA`'s own
-*declared* directory position, which ss4 already flags as "No HABS magic;
-high-entropy signed bytes." See `reports/part14-containers.md` for the
+*declared* directory position (the bytes ss4 once described as the program;
+see the retraction there). See `reports/part14-containers.md` for the
 discr-zg4 angle this opens (not independently live-confirmed this pass).
 
 **The bigger repo-root `.st` image (819,200 B)** carries the SAME
@@ -306,7 +312,8 @@ Verified in this repository against the primary bytes:
 The game loads a flag=1 file from `declared offset + 404480` (§4, "The TRUE
 Ice! containers"), raw or in an `Ice!` container, and a flag=0 file from its
 declared offset. `crates/disc-assets`, `dscfs extract`/`samples`,
-`loriciel_depack.py --extract` and the front end's sounds all follow that rule.
+`loriciel_depack.py --extract` and the front end's graphics and sounds all follow
+that rule.
 
 `assets/original/` does not: it holds the declared-offset bytes, which for
 every flag=1 file are decoys. Nothing that plays or draws the game may read it.

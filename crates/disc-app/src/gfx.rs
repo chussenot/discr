@@ -1,5 +1,6 @@
-//! Original ST graphics: a pixel-format decoder plus the DALLES01 wall-icon
-//! tile atlas, proven against the real game (`reports/part13-sprites.md`).
+//! Original ST graphics: the pixel-format decoders, the DALLES01 wall-icon
+//! tiles and the PLAYER01/ENEMY01 animation frames, all drawn from the disk
+//! image.
 //!
 //! # The pixel format
 //!
@@ -17,47 +18,28 @@
 //! self-check method `reports/part13-art.md` used) before being trusted
 //! against real data.
 //!
-//! # DALLES01: proven; PLAYER01/ENEMY01: not proven this pass
+//! # DALLES01: the wall icons
 //!
 //! [`decode_planar`] at `width_words=2` (32px), 4 planes, applied to
-//! DALLES01's depacked bytes starting at its own resident RAM address
-//! (`reports/part13-depack2.md` Finding B: dest `$1D41C`, decompressed
-//! length 31664), reproduces the manual's own six-shape wall-icon damage
-//! cycle byte-for-byte: equals, triangle, square, pentagon, circle,
-//! lemniscate, each a crisp 32x16 icon starting at row 48 of the decode and
-//! repeating every 16 rows -- see [`TileShape`] and `reports/part13-
-//! sprites.md` for the row math and rendered proof images.
-//!
-//! The same decoder, swept across every 16-multiple width and a wide offset
-//! range anchored on `crates/disc-core/src/player.rs`'s own frame-block
-//! pointers into PLAYER01, did **not** reproduce a recognisable player or
-//! enemy sprite -- the best template-match score against a real screenshot's
-//! own palette-index ground truth was ~27%, barely above the ~19% a random
-//! 3-of-16-colour match would score by chance. Per house rules ("a
-//! hypothesis is proven by a rendered image that looks right", "never guess
-//! the algorithm into the code"), PLAYER01/ENEMY01 stay on `main.rs`'s
-//! existing placeholder rendering; the frame-block's `offset`/`height`
-//! fields (word 1 / word 2 of the 10-byte sprite-data header
-//! `crates/disc-core/src/player.rs::Frame` doesn't carry) ARE confirmed --
-//! reproduced exactly by seven independent frame-pair byte-size deltas
-//! across idle/walk/struck/dead -- only the raw pixel sub-format inside each
-//! frame's own byte span is still open. See `reports/part13-sprites.md` §2
-//! for the full negative-result writeup (offsets tried, scores, images).
+//! DALLES01's bytes starting at its own resident address (`$1D41C`, 31664
+//! bytes), reproduces the manual's own six-shape wall-icon damage cycle:
+//! equals, triangle, square, pentagon, circle, lemniscate, each a crisp
+//! 32x16 icon starting at row 48 of the decode and repeating every 16 rows --
+//! see [`TileShape`] and `reports/part13-sprites.md` for the row math and
+//! rendered proof images.
 //!
 //! # PLAYER01/ENEMY01: the blitter's own format, disassembled live
 //!
-//! Where the search above left off, this pass read the game's own sprite
-//! blitter instead of guessing further -- `scripts/ghidra/q.sh`'s query
-//! harness against `discram.bin` (a full flat RAM image; the frame-block
-//! table baked into the game's code/data segment and PLAYER01/ENEMY01's own
-//! depacked pixel bytes are all one address space, ST address == file
-//! offset) found the routine that reads a frame block's pointer and writes
-//! screen RAM directly: `sh scripts/ghidra/q.sh scan 6ce4` names every site
+//! Searching the sprite files for a plausible layout failed
+//! (`reports/part13-sprites.md` §2), so the game's own sprite blitter was
+//! read instead. The frame blocks (in the program's segments) and the pixel
+//! bytes of PLAYER01/ENEMY01 are one address space; `scripts/ghidra/q.sh`
+//! over a RAM image of it found the routine that reads a frame block's pointer
+//! and writes screen RAM directly: `sh scripts/ghidra/q.sh scan 6ce4` names every site
 //! that copies a frame block's first long out to `$6ce4` (the animation
 //! tail, `$f1ca`, matches `docs/disc-notes.md`'s "Part 12" section
 //! byte-for-byte); one of those sites, at `$12dcc`/`$12f7c`, is not the
-//! metadata copy -- it is the actual blit, decompiled straight out of
-//! `discram.bin`'s own code:
+//! metadata copy -- it is the actual blit, decompiled from that code:
 //!
 //! ```text
 //! $12dcc  A0 = ($6ce4).l           ; the frame block's OWN first long is a
@@ -98,20 +80,24 @@
 //! and "the enemy" are the same on-screen character, drawn from ENEMY01's
 //! data through the `cb5==0` (16px, 4-plane) path.
 //!
-//! # Depack source: codec's real decoder, or a documented dev fallback
+//! # Where the bytes come from
 //!
-//! [`depacked_dalles01`] is the one function-call swap point: today it reads
-//! the already-depacked bytes straight out of a local `discram.bin` RAM
-//! image (the same ground-truth capture `reports/part13-depack2.md` and
-//! `reports/part13-art.md` used), if the worktree happens to have one --
-//! gitignored runtime state, never embedded (`include_bytes!`) or committed.
-//! Once discr-rxx.5 lands `depack_ice()`, this function's body becomes
-//! `disc_tools::depack_ice(&std::fs::read(assets/original/DALLES01.DAT)?)`
-//! and every caller is unaffected. Absent both sources, it returns `None`
-//! and callers fall back to today's placeholder rendering -- never a panic,
-//! never a build-time dependency on either source being present.
+//! [`Art::decode`] reads everything from the disk image through
+//! `disc_assets::DiskImage::resident_image`: the program's segments and each
+//! asset at the ST address the original holds it, so frame blocks, animation
+//! cells and pixel pointers are followed as they are. No RAM capture, seed or
+//! emulator is involved, and nothing decoded is written to disk. Anything
+//! that does not decode is an error: there is no substitute art.
+//!
+//! The image holds the files as loaded, before the game runs. The one
+//! difference known in the data segment is the opponent's hit boxes (see
+//! `disc_assets::resident`); no pixel field is affected.
 
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::ops::Range;
+
+use disc_assets::{DiskImage, asset_address};
+use disc_core::Player;
 
 /// Decode one Atari ST 9-bit `0RGB` palette register (3 bits/channel) to
 /// 8-bit-per-channel RGB. `word`'s top 4 bits (rarely used, sometimes a
@@ -184,12 +170,6 @@ pub fn decode_planar(
     Some(out)
 }
 
-/// DALLES01's resident span inside the depacked RAM image: dest address and
-/// decompressed length, both from the Ice!-loader header capture
-/// (`reports/part13-depack2.md` Finding B's table).
-pub const DALLES01_RAM_ADDR: usize = 0x1D41C;
-pub const DALLES01_LEN: usize = 31664;
-
 const TILE_WIDTH_WORDS: usize = 2; // 32px
 const TILE_HEIGHT: usize = 16;
 const TILE_BYTES_PER_ROW: usize = TILE_WIDTH_WORDS * 4 * 2; // 16
@@ -239,74 +219,13 @@ impl TileShape {
 }
 
 /// Decode one shape's `TILE_WIDTH x TILE_HEIGHT_PX` palette-index grid out
-/// of already-depacked DALLES01 bytes (from [`depacked_dalles01`]).
+/// of already-depacked DALLES01 bytes.
 pub fn tile_shape_indices(dalles01: &[u8], shape: TileShape) -> Option<Vec<u8>> {
     let row0 = TILE_SHAPE_ROW0 + shape.index() * TILE_HEIGHT;
     let byte_off = row0 * TILE_BYTES_PER_ROW;
     let slice = dalles01.get(byte_off..)?;
     decode_planar(slice, TILE_WIDTH_WORDS, TILE_HEIGHT, 4)
 }
-
-/// Depacked DALLES01 bytes, from whichever source is available.
-///
-/// See the module doc's "Depack source" section: this is the one call site
-/// that becomes codec's real `depack_ice()` once discr-rxx.5 lands. Returns
-/// `None` gracefully (never panics) when neither source is present.
-pub fn depacked_dalles01() -> Option<Vec<u8>> {
-    // TODO(discr-rxx.5): once codec's depack_ice() lands, prefer it here:
-    //   let packed = std::fs::read(asset_dir().join("DALLES01.DAT")).ok()?;
-    //   return disc_tools::depack_ice(&packed).ok();
-    // and drop the RAM-image fallback below to a `cfg(test)`-only path.
-    dev_ram_image_slice_at(ram_image_path(), DALLES01_RAM_ADDR, DALLES01_LEN)
-}
-
-/// Worktree-relative default location for the ground-truth RAM image,
-/// overridable with `DISCR_RAM_IMAGE` (e.g. for a differently-laid-out
-/// checkout). Gitignored runtime state -- see `reports/part13-depack2.md`
-/// and `reports/part13-art.md` for how it is produced.
-fn ram_image_path() -> Option<PathBuf> {
-    if let Ok(p) = std::env::var("DISCR_RAM_IMAGE") {
-        let p = PathBuf::from(p);
-        return p.exists().then_some(p);
-    }
-    let p = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../tmp/ghidra_proj/discram.bin"
-    ));
-    p.exists().then_some(p)
-}
-
-/// Pure slicing logic, split out from [`ram_image_path`]'s env/filesystem
-/// resolution so it is directly testable with an explicit (possibly
-/// nonexistent) path -- this crate is `#![forbid(unsafe_code)]`, so tests
-/// cannot mutate `DISCR_RAM_IMAGE` via the unsafe-as-of-1.82
-/// `std::env::set_var` to exercise the "no image" path.
-fn dev_ram_image_slice_at(path: Option<PathBuf>, addr: usize, len: usize) -> Option<Vec<u8>> {
-    let data = std::fs::read(path?).ok()?;
-    if data.len() < addr + len {
-        return None;
-    }
-    Some(data[addr..addr + len].to_vec())
-}
-
-/// The full flat RAM image, unsliced -- unlike [`depacked_dalles01`], the
-/// sprite path needs this because a frame block's pointer field and its
-/// pixel data are both plain ST addresses into the *same* address space
-/// (see the module doc's "PLAYER01/ENEMY01" section), so a fixed one-asset
-/// slice can't serve both. Same gitignored dev fallback as everywhere else
-/// in this module: `None` gracefully when the worktree has no capture.
-pub fn depacked_ram_image() -> Option<Vec<u8>> {
-    std::fs::read(ram_image_path()?).ok()
-}
-
-/// PLAYER01's own resident span in the RAM image (`reports/part13-codec.md`'s
-/// proof-pair table). Exposed for callers that want to sanity-check a
-/// resolved sprite pointer against its expected asset.
-pub const PLAYER01_RAM_ADDR: u32 = 0x24FCC;
-pub const PLAYER01_LEN: u32 = 152_360;
-/// ENEMY01's own resident span, same source.
-pub const ENEMY01_RAM_ADDR: u32 = 0x4A2F4;
-pub const ENEMY01_LEN: u32 = 63_070;
 
 /// Sentinel palette index meaning "transparent" -- the blitter's mask word
 /// had a 1 bit here, so the background shows through rather than any
@@ -320,14 +239,14 @@ pub const SPRITE_TRANSPARENT: u8 = 0xff;
 /// `frame_block_addr` is a 6-byte animation cell's own first four bytes,
 /// dereferenced (`disc_core::player::Anim`'s cursor rule: `base + 6*cell`
 /// names the CELL; the cell's own first longword, read out of `ram`, is the
-/// frame block this function wants). `ram` must be the full flat RAM image
-/// ([`depacked_ram_image`]) -- both the frame block's own fields and the
+/// frame block this function wants). `ram` must be ST memory from address 0
+/// (the resident image) -- both the frame block's own fields and the
 /// pixel data its first field points to are plain ST addresses into it.
 ///
 /// Returns `(width, height, indices)`, row-major, one palette index per
 /// pixel (`SPRITE_TRANSPARENT` where the mask hid it). `None` if `ram` is
 /// too short to hold the frame block or the pixel span its own height
-/// claims -- never panics on a truncated or bogus capture.
+/// claims -- never panics on truncated or bogus memory.
 pub fn decode_sprite_frame(ram: &[u8], frame_block_addr: u32) -> Option<(usize, usize, Vec<u8>)> {
     let fb = usize::try_from(frame_block_addr).ok()?;
     let hdr = ram.get(fb..fb + 22)?;
@@ -376,21 +295,6 @@ pub fn decode_sprite_frame(ram: &[u8], frame_block_addr: u32) -> Option<(usize, 
     Some((width, height, out))
 }
 
-/// Which of the two known sprite assets `ptr` (a frame block's own resolved
-/// pixel pointer) falls inside, if either -- used as a sanity gate before
-/// decoding, so a stale or unrelated RAM capture produces a missing texture
-/// (falls back to the placeholder) rather than a decode of garbage bytes
-/// that happen to parse.
-fn sprite_asset_for_ptr(ptr: u32) -> Option<&'static str> {
-    if (PLAYER01_RAM_ADDR..PLAYER01_RAM_ADDR + PLAYER01_LEN).contains(&ptr) {
-        Some("PLAYER01")
-    } else if (ENEMY01_RAM_ADDR..ENEMY01_RAM_ADDR + ENEMY01_LEN).contains(&ptr) {
-        Some("ENEMY01")
-    } else {
-        None
-    }
-}
-
 /// Resolve an `anim_cursor` (`disc_core::types::Player::anim_cursor`, always
 /// `anim_base + 6*anim_cell` -- one catalogued animation cell's own ST
 /// address) to the frame block it points at: the cell's first four bytes.
@@ -400,124 +304,174 @@ pub fn frame_block_addr_for_cursor(ram: &[u8], cursor: u32) -> Option<u32> {
     Some(u32::from_be_bytes(b.try_into().ok()?))
 }
 
-/// Player/enemy sprite textures, one per `anim_cursor` every sequence in
-/// `disc_core::player::ANIMS` can take -- built once, up front, exactly like
-/// [`TileAtlas`], so drawing stays a read-only lookup (`draw_match` takes
-/// `&MatchState`, not `&mut`). Empty ([`SpriteAtlas::default`]) keeps every
-/// `#[cfg(test)]` `MatchState::new` call site working, same shape as
-/// `TileAtlas`/`audio::Sfx`.
-#[derive(Clone, Default)]
-pub struct SpriteAtlas {
-    frames: std::collections::HashMap<u32, (macroquad::texture::Texture2D, u16, u16)>,
+/// One decoded picture, RGBA, row-major.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Picture {
+    pub width: u16,
+    pub height: u16,
+    pub rgba: Vec<u8>,
 }
 
-impl SpriteAtlas {
-    /// Build the atlas from whatever [`depacked_ram_image`] can find. `None`
-    /// source, or a cursor whose frame block/pixel span doesn't decode,
-    /// just leaves that entry out -- [`Self::texture`] returning `None` is
-    /// how a caller falls back to the placeholder rendering it already had.
-    pub fn load() -> Self {
-        let Some(ram) = depacked_ram_image() else {
-            return Self::default();
+impl Picture {
+    /// Colour palette indices with [`TRAINING_PALETTE`];
+    /// [`SPRITE_TRANSPARENT`] gets alpha 0.
+    fn from_indices(width: usize, height: usize, indices: &[u8]) -> Self {
+        let mut rgba = Vec::with_capacity(indices.len() * 4);
+        for &i in indices {
+            if i == SPRITE_TRANSPARENT {
+                rgba.extend_from_slice(&[0, 0, 0, 0]);
+            } else {
+                let [r, g, b] = st_color_to_rgb(TRAINING_PALETTE[usize::from(i & 0xf)]);
+                rgba.extend_from_slice(&[r, g, b, 255]);
+            }
+        }
+        Self {
+            width: width as u16,
+            height: height as u16,
+            rgba,
+        }
+    }
+
+    fn texture(&self) -> macroquad::texture::Texture2D {
+        let image = macroquad::texture::Image {
+            width: self.width,
+            height: self.height,
+            bytes: self.rgba.clone(),
         };
-        let mut frames = std::collections::HashMap::new();
+        let texture = macroquad::texture::Texture2D::from_image(&image);
+        texture.set_filter(macroquad::texture::FilterMode::Nearest);
+        texture
+    }
+}
+
+/// Every picture the front end draws, decoded but not yet on the GPU, so it
+/// can be built (and tested) without a window.
+#[derive(Debug)]
+pub struct Art {
+    /// The wall icons, in [`TileShape::ALL`] order.
+    pub tiles: [Picture; 6],
+    /// One frame per animation cell of `disc_core::player::ANIMS`, keyed by
+    /// the cell's ST address (`Player::anim_cursor`).
+    pub sprites: HashMap<u32, Picture>,
+}
+
+/// The sheets a frame block's pixel pointer may point into.
+const SPRITE_SHEETS: [&str; 2] = ["PLAYER01.DAT", "ENEMY01.DAT"];
+const TILE_SHEET: &str = "DALLES01.DAT";
+
+/// Where `name` lies in the resident image.
+fn resident_span(image: &DiskImage, name: &str) -> Result<Range<usize>, String> {
+    let start = asset_address(name).ok_or_else(|| format!("{name}: no load address"))? as usize;
+    let len = image.file(name).map_err(|e| e.to_string())?.len();
+    Ok(start..start + len)
+}
+
+impl Art {
+    /// Decode all the pictures from the disk image. Fails, saying what did
+    /// not decode, rather than leaving a picture out.
+    pub fn decode(image: &DiskImage) -> Result<Self, String> {
+        let memory = image.resident_image().map_err(|e| e.to_string())?;
+
+        let dalles = memory
+            .get(resident_span(image, TILE_SHEET)?)
+            .ok_or_else(|| format!("{TILE_SHEET}: outside memory"))?;
+        let mut tiles = Vec::with_capacity(TileShape::ALL.len());
+        for shape in TileShape::ALL {
+            let indices = tile_shape_indices(dalles, shape)
+                .ok_or_else(|| format!("{TILE_SHEET}: too short for the {shape:?} icon"))?;
+            tiles.push(Picture::from_indices(TILE_WIDTH, TILE_HEIGHT_PX, &indices));
+        }
+        let tiles = tiles.try_into().map_err(|_| "six wall icons".to_string())?;
+
+        let mut sheets = Vec::with_capacity(SPRITE_SHEETS.len());
+        for name in SPRITE_SHEETS {
+            sheets.push(resident_span(image, name)?);
+        }
+        let mut sprites = HashMap::new();
         for anim in disc_core::player::ANIMS {
             for cell in 0..anim.holds.len() as u32 {
                 let cursor = anim.start + 6 * cell;
-                if frames.contains_key(&cursor) {
+                if sprites.contains_key(&cursor) {
                     continue;
                 }
-                let Some(fb) = frame_block_addr_for_cursor(&ram, cursor) else {
-                    continue;
-                };
-                let Some(ptr) = ram
-                    .get(fb as usize..fb as usize + 4)
-                    .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
-                else {
-                    continue;
-                };
-                if sprite_asset_for_ptr(ptr).is_none() {
-                    continue;
-                }
-                let Some((w, h, idx)) = decode_sprite_frame(&ram, fb) else {
-                    continue;
-                };
-                let mut rgba = Vec::with_capacity(idx.len() * 4);
-                for i in idx {
-                    if i == SPRITE_TRANSPARENT {
-                        rgba.extend_from_slice(&[0, 0, 0, 0]);
-                    } else {
-                        let [r, g, b] = st_color_to_rgb(TRAINING_PALETTE[(i & 0xf) as usize]);
-                        rgba.extend_from_slice(&[r, g, b, 255]);
-                    }
-                }
-                let image = macroquad::texture::Image {
-                    width: w as u16,
-                    height: h as u16,
-                    bytes: rgba,
-                };
-                let texture = macroquad::texture::Texture2D::from_image(&image);
-                texture.set_filter(macroquad::texture::FilterMode::Nearest);
-                frames.insert(cursor, (texture, w as u16, h as u16));
+                let picture = sprite_picture(&memory, &sheets, cursor).ok_or_else(|| {
+                    format!("animation cell ${cursor:X}: no frame in the sprite files")
+                })?;
+                sprites.insert(cursor, picture);
             }
         }
+        Ok(Self { tiles, sprites })
+    }
+}
+
+/// The frame of the animation cell at `cursor`, if its pixels lie in one of
+/// `sheets`.
+fn sprite_picture(memory: &[u8], sheets: &[Range<usize>], cursor: u32) -> Option<Picture> {
+    let block = frame_block_addr_for_cursor(memory, cursor)?;
+    let pixels = frame_block_addr_for_cursor(memory, block)? as usize;
+    if !sheets.iter().any(|s| s.contains(&pixels)) {
+        return None;
+    }
+    let (width, height, indices) = decode_sprite_frame(memory, block)?;
+    Some(Picture::from_indices(width, height, &indices))
+}
+
+/// The animation cell to draw for `player`, `known` saying which cells have
+/// a picture. Normally `anim_cursor`. When a sequence has run out and no
+/// handler has loaded another, the cursor stands one past the last cell
+/// (seen after player 1's turn, `$2f7e`); the original goes on blitting the
+/// frame block it last copied (`$6ce4`), which is the last shown cell's.
+pub fn drawn_cell(player: &Player, known: impl Fn(u32) -> bool) -> u32 {
+    if known(player.anim_cursor) {
+        player.anim_cursor
+    } else {
+        player.anim_base + 6 * u32::from(player.anim_shown)
+    }
+}
+
+/// Player/enemy sprite textures, one per animation cell -- built once, up
+/// front, exactly like [`TileAtlas`], so drawing stays a read-only lookup
+/// (`draw_match` takes `&MatchState`, not `&mut`). Empty
+/// ([`SpriteAtlas::default`]) only in `#[cfg(test)]`, where there is no
+/// graphics context; the game always has [`SpriteAtlas::load`]'s.
+#[derive(Clone, Default)]
+pub struct SpriteAtlas {
+    frames: HashMap<u32, (macroquad::texture::Texture2D, u16, u16)>,
+}
+
+impl SpriteAtlas {
+    /// Upload `art`'s frames. Needs a graphics context.
+    pub fn load(art: &Art) -> Self {
+        let frames = art
+            .sprites
+            .iter()
+            .map(|(&cursor, p)| (cursor, (p.texture(), p.width, p.height)))
+            .collect();
         Self { frames }
     }
 
-    /// The texture and its pixel size for `cursor`
-    /// (`disc_core::types::Player::anim_cursor`), if it decoded. `None` --
-    /// draw the placeholder instead -- when the atlas didn't load or this
-    /// cursor isn't one any catalogued sequence uses.
-    pub fn texture(&self, cursor: u32) -> Option<(&macroquad::texture::Texture2D, u16, u16)> {
-        self.frames.get(&cursor).map(|(t, w, h)| (t, *w, *h))
+    /// The texture and its pixel size for `player`'s [`drawn_cell`]. `None`
+    /// for an empty atlas, or a player in no catalogued sequence.
+    pub fn texture(&self, player: &Player) -> Option<(&macroquad::texture::Texture2D, u16, u16)> {
+        let cell = drawn_cell(player, |c| self.frames.contains_key(&c));
+        self.frames.get(&cell).map(|(t, w, h)| (t, *w, *h))
     }
 }
 
 /// The six [`TileShape`] icons, built once into GPU textures. Cheap to clone
 /// into a `MatchState` -- `macroquad::texture::Texture2D` is `Arc`-backed
 /// internally, same reasoning `audio::Sfx`'s doc gives for `Sound`.
-///
-/// [`TileAtlas::default`] (no textures) keeps every `MatchState::new` call
-/// site -- all of them in `#[cfg(test)]`, which never touches a macroquad
-/// graphics context -- working unchanged; only [`TileAtlas::load`] (called
-/// once from `main`, after a context exists) can produce `Some`.
+/// [`TileAtlas::default`] (no textures) is for `#[cfg(test)]` only.
 #[derive(Clone, Default)]
 pub struct TileAtlas {
     textures: Option<[macroquad::texture::Texture2D; 6]>,
 }
 
 impl TileAtlas {
-    /// Build the atlas from whatever [`depacked_dalles01`] can find. `None`
-    /// (falls back to `main.rs`'s existing placeholder rendering) if no
-    /// depack source is available or the decode comes up short.
-    pub fn load() -> Self {
-        let Some(dalles01) = depacked_dalles01() else {
-            return Self::default();
-        };
-        let mut textures: Vec<macroquad::texture::Texture2D> = Vec::with_capacity(6);
-        for shape in TileShape::ALL {
-            let Some(indices) = tile_shape_indices(&dalles01, shape) else {
-                return Self::default();
-            };
-            let mut rgba = Vec::with_capacity(indices.len() * 4);
-            for idx in indices {
-                let [r, g, b] = st_color_to_rgb(TRAINING_PALETTE[idx as usize]);
-                rgba.extend_from_slice(&[r, g, b, 255]);
-            }
-            let image = macroquad::texture::Image {
-                width: TILE_WIDTH as u16,
-                height: TILE_HEIGHT_PX as u16,
-                bytes: rgba,
-            };
-            let texture = macroquad::texture::Texture2D::from_image(&image);
-            texture.set_filter(macroquad::texture::FilterMode::Nearest);
-            textures.push(texture);
-        }
-        let textures: [macroquad::texture::Texture2D; 6] = textures
-            .try_into()
-            .unwrap_or_else(|_| unreachable!("TileShape::ALL has exactly 6 entries"));
+    /// Upload `art`'s icons. Needs a graphics context.
+    pub fn load(art: &Art) -> Self {
         Self {
-            textures: Some(textures),
+            textures: Some(art.tiles.each_ref().map(Picture::texture)),
         }
     }
 
@@ -615,28 +569,11 @@ mod tests {
         assert_eq!(idxs.len(), 6);
     }
 
-    #[test]
-    fn dev_ram_image_slice_is_none_without_a_path() {
-        assert_eq!(dev_ram_image_slice_at(None, 0, 10), None);
-    }
-
-    #[test]
-    fn dev_ram_image_slice_is_none_for_a_missing_file() {
-        assert_eq!(
-            dev_ram_image_slice_at(
-                Some(PathBuf::from("/nonexistent/path/does-not-exist.bin")),
-                0,
-                10
-            ),
-            None
-        );
-    }
-
     /// Hand-build a tiny "RAM image" with a frame block at address 0x100
     /// pointing at pixel data at 0x200, masked-3-plane (32px) format, and
     /// check the decode against pixels chosen by hand -- the same
     /// round-trip self-check `decode_planar`'s own test uses, before this
-    /// decoder is trusted against `discram.bin`.
+    /// decoder is trusted against the game's own data.
     #[test]
     fn decode_sprite_frame_round_trips_masked_3plane() {
         let width = 32;
@@ -722,17 +659,109 @@ mod tests {
 
     #[test]
     fn sprite_atlas_default_has_no_textures() {
-        assert_eq!(SpriteAtlas::default().texture(0x2c78), None);
+        assert_eq!(SpriteAtlas::default().texture(&Player::default()), None);
     }
 
-    /// PLAYER01's resident span ends exactly where ENEMY01's begins
-    /// (`reports/part13-codec.md`'s proof-pair table: dest `$24FCC` len
-    /// 152360, dest `$4A2F4` len 63070, and `$24FCC + 152360 == $4A2F4`) --
-    /// the two assets are back-to-back in RAM, not just nearby.
+    fn tracked_image() -> DiskImage {
+        DiskImage::open(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/disch/DSC"
+        ))
+        .expect("the tracked image parses")
+    }
+
+    /// The idle frame of player 1 is 48 rows high and has 453 opaque pixels:
+    /// the pixels that matched a Hatari screenshot exactly
+    /// (`reports/part14-psprites.md`).
     #[test]
-    fn player01_and_enemy01_spans_are_back_to_back() {
-        assert_eq!(PLAYER01_RAM_ADDR + PLAYER01_LEN, ENEMY01_RAM_ADDR);
-        assert_eq!(ENEMY01_RAM_ADDR, 0x4A2F4);
-        assert_eq!(ENEMY01_RAM_ADDR + ENEMY01_LEN, 0x59952);
+    fn the_tracked_image_alone_gives_the_art() {
+        let art = Art::decode(&tracked_image()).expect("every picture decodes");
+        let idle = &art.sprites[&0x2c78];
+        assert_eq!((idle.width, idle.height), (32, 48));
+        assert_eq!(idle.rgba.chunks(4).filter(|p| p[3] != 0).count(), 453);
+        assert_eq!(art.tiles.len(), 6);
+    }
+
+    /// Whatever player 1 does, there is a picture to draw: no tick of a
+    /// long run with a wandering joystick falls back to a rectangle.
+    #[test]
+    fn a_wandering_player_always_has_a_picture() {
+        use disc_core::{DirBits, Input};
+        let art = Art::decode(&tracked_image()).expect("every picture decodes");
+        let mut state = crate::round::Match::fresh_round_state();
+        let mut random = 1u64;
+        let mut dir = DirBits::NONE;
+        let mut past_the_end = 0;
+        for tick in 0..20_000 {
+            random = random
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
+            if tick % 25 == 0 {
+                dir = [
+                    DirBits::NONE,
+                    DirBits::UP,
+                    DirBits::DOWN,
+                    DirBits::LEFT,
+                    DirBits::RIGHT,
+                ][(random >> 40) as usize % 5];
+            }
+            let p1 = Input {
+                dir,
+                ..Input::default()
+            };
+            state.tick([p1, Input::default()]);
+            for p in &state.players {
+                let known = |c| art.sprites.contains_key(&c);
+                past_the_end += u32::from(!known(p.anim_cursor));
+                assert!(known(drawn_cell(p, known)), "tick {tick}: {p:?}");
+            }
+        }
+        // Before player 1's right turn was transcribed (it used the left
+        // turn's cells), about 2% of these ticks left the cursor one past a
+        // finished sequence. `drawn_cell` still covers that case; the run
+        // no longer reaches it.
+        assert_eq!(past_the_end, 0, "a cursor left its sequence");
+    }
+
+    /// Every picture decoded from the disk image equals the one decoded from
+    /// the RAM of a running match. Needs `seeds/match_challenge.seed` (never
+    /// committed; `DISCR_SEED` names it elsewhere); says `SKIPPED` without.
+    #[test]
+    fn the_art_equals_the_art_in_a_running_match() {
+        use std::io::Write;
+        let path = std::env::var("DISCR_SEED").unwrap_or_else(|_| {
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../seeds/match_challenge.seed"
+            )
+            .into()
+        });
+        let ram = match std::fs::read(&path) {
+            Ok(ram) => ram,
+            Err(e) => {
+                writeln!(
+                    std::io::stderr(),
+                    "SKIPPED: seed RAM comparison, {path}: {e}"
+                )
+                .expect("stderr");
+                return;
+            }
+        };
+        let image = tracked_image();
+        let art = Art::decode(&image).expect("every picture decodes");
+        let dalles = resident_span(&image, TILE_SHEET).unwrap();
+        for (shape, tile) in TileShape::ALL.into_iter().zip(&art.tiles) {
+            let indices = tile_shape_indices(&ram[dalles.clone()], shape).unwrap();
+            let theirs = Picture::from_indices(TILE_WIDTH, TILE_HEIGHT_PX, &indices);
+            assert_eq!(*tile, theirs, "{shape:?}");
+        }
+        let sheets: Vec<_> = SPRITE_SHEETS
+            .iter()
+            .map(|n| resident_span(&image, n).unwrap())
+            .collect();
+        for (&cursor, picture) in &art.sprites {
+            let theirs = sprite_picture(&ram, &sheets, cursor);
+            assert_eq!(Some(picture), theirs.as_ref(), "cell ${cursor:X}");
+        }
     }
 }

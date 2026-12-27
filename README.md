@@ -122,6 +122,13 @@ the workspace `default-members`** so its system dependencies — `libGL`,
 
     cargo run -p disc-app
 
+It needs no seed, RAM capture or emulator: every original graphic and sound it
+uses is read at startup from the tracked disk image, `assets/disch/DSC`, through
+`crates/disc-assets`. `DISCR_DSC=<path>` names another copy. If the image is
+missing or does not parse, the game prints the path it tried and exits. What has
+no decoded original picture (the arena, floor and discs) is drawn as shapes.
+`mise run app-check` lints and tests it.
+
 ## Working here
 
 `AGENTS.md` is the coordination protocol (pact) and the issue tracker (bd)
