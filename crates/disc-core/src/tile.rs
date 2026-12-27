@@ -177,9 +177,9 @@ pub const INDESTRUCTIBLE_HP: i16 = 7;
 /// Returns whether this hit destroyed the cell (the caller owes a point).
 ///
 /// Pushes [`Event::TileDamaged`] for a surviving cell, or
-/// [`Event::TileDestroyed`] for a killing hit. `$a360` also queues sample 3
-/// (`move.b #$03,$6c5c`) on destruction; sound is out of scope for
-/// `disc-core`, so that store is deliberately not modelled.
+/// [`Event::TileDestroyed`] for a killing hit. The sounds at `$a360` and after
+/// are reported by the caller, [`crate::bonus::wall_strike`], which also
+/// covers the strikes that never reach this function.
 ///
 /// Bit 7 of the HP word marks the bonus tile. A marked position never gets
 /// here: [`crate::bonus::wall_strike`] claims it first.

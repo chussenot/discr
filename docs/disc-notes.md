@@ -4081,3 +4081,17 @@ read whole and recorded in `tests/fixtures/drop_*.ndjson` (oracle only).
 
 **Retractions.** The `$aae8` call in states 5 and 6 is the side wall's impact
 effect, not an aerial attack. States 24, 25, 29 and 30 are now recorded.
+
+## Sounds from the simulation (original-audio group 4)
+
+Oracle only (`tests/fixtures/sound_events.provenance.md`).
+
+* `$9baa` and `$9c1c` are inside `$9b3e`, the mid-court barrier. **Retracted**:
+  they are not "bonus mark hit". A claim of the marked tile has no start site
+  of its own and goes on to `$a3ba` / `$a0c0`, the tile's IMPACT.
+* **A knock upward can end in a fall.** `$10592 cmpi.w #$19,$6ca6; bge $105a4`
+  and `$be90 cmpi.w #$32,$6d26; ble $bea0`: from that row the next new cell of
+  state 12 moves the player one row further and enters state 31 (`$2f92` for
+  player one, `$49ce` for the opponent). The note that the far arm's work was
+  "not decoded" is superseded.
+* The launch sample starts before the search for a free disc slot.

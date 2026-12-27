@@ -572,4 +572,80 @@ pub enum Event {
         /// Whose shield.
         player: PlayerId,
     },
+    /// The original reached one of its sample start sites. It is reported
+    /// whether or not the sample would be heard: the priority test at the site
+    /// ([`Cue::priority`], against the one voice's `$6c5c`) is the front
+    /// end's, because no rule reads it. Within a tick they come in the order
+    /// the original makes them.
+    Sound(Cue),
+}
+
+/// One reason the original starts a sample. `PlayerId::One` is the player of a
+/// one-player match, `Two` the opponent.
+///
+/// Sites and measurements: `tests/fixtures/sound_starts.provenance.md`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Cue {
+    /// A disc is thrown, whether or not a slot is free (`$a894`, `$a972`).
+    Throw,
+    /// A disc rings off a wall and no tile takes it (`$a6e8`).
+    Rebound,
+    /// A back wall tile takes a disc (`$a0de`, `$a3d8`): damaged, one that
+    /// cannot be damaged, or the marked bonus tile. **ST bug**: the near wall
+    /// reaches this after destroying a tile too, where the destruction sample
+    /// outranks it.
+    TileHit,
+    /// A back wall tile is destroyed (`$a0a4`, `$a372`).
+    TileDestroyed,
+    /// A disc strikes a player's body (`$1115e`, `$c996`), hurt or not.
+    Struck,
+    /// The mid-court barrier turns a disc back (`$9baa`, `$9c1c`).
+    Barrier,
+    /// A shield turns a disc back (`$11086`, `$c8d4`).
+    Parry,
+    /// A player loses their footing (`$105c2`-`$10f92`, `$bebe`-`$c7e0`).
+    Fall(PlayerId),
+    /// Player one goes into the knocked-out sequence (`$f190`). The opponent
+    /// has no such sound.
+    KnockedOut,
+    /// A player goes into the victory sequence (`$f144`, `$abf0`): the first
+    /// time they are idle with the round won.
+    Victory(PlayerId),
+    /// The match clock has run out, once (`$9792`).
+    TimeUp,
+}
+
+impl Cue {
+    /// The priority the start site tests against `$6c5c`: a sample replaces
+    /// the one playing if this is at least as high.
+    #[must_use]
+    pub const fn priority(self) -> u8 {
+        match self {
+            Cue::Throw | Cue::Rebound | Cue::TileHit | Cue::Struck | Cue::Barrier | Cue::Parry => 1,
+            Cue::TileDestroyed => 3,
+            Cue::Fall(PlayerId::Two) | Cue::Victory(PlayerId::Two) => 4,
+            Cue::Fall(PlayerId::One) | Cue::Victory(PlayerId::One) | Cue::KnockedOut => 5,
+            Cue::TimeUp => 6,
+        }
+    }
+
+    /// The sample the site starts, as the stem of its `.SPL` file, on a
+    /// machine with `$88` set, which selects the extra samples. That is the
+    /// set the recreation reproduces.
+    #[must_use]
+    pub const fn sample(self) -> &'static str {
+        match self {
+            Cue::Throw => "LAUNCH",
+            Cue::Rebound => "VITRE15K",
+            Cue::TileHit => "IMPACT",
+            Cue::TileDestroyed => "DESDALLE",
+            Cue::Struck | Cue::Barrier => "TOUCHDEF",
+            Cue::Parry => "PARADE",
+            Cue::Fall(_) => "CHUTE",
+            Cue::KnockedOut => "MORT",
+            Cue::Victory(_) => "VICTOIRE",
+            Cue::TimeUp => "GONG",
+        }
+    }
 }

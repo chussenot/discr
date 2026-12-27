@@ -58,7 +58,7 @@ pub use match_setup::{MatchConfig, MatchRecord, Mode};
 pub use round::Outcome;
 pub use tile::{COLLAPSE_SLOTS, Collapse};
 pub use types::{
-    COLUMN_TABLE_LEN, COLUMN_WIDTH, DISC_SLOTS, DirBits, DiscSlot, Event, FACING_LEFT,
+    COLUMN_TABLE_LEN, COLUMN_WIDTH, Cue, DISC_SLOTS, DirBits, DiscSlot, Event, FACING_LEFT,
     FACING_RIGHT, FAR_ROW_Y, GRID_CELL_BASE, GRID_CELL_FAR_ROW, Input, Player, PlayerId, SteerHook,
     TILE_CELLS, TILE_TYPE_DESTROYED, Tile, VEL_CLAMP, WALK_STEP, WALK_X_MAX, WALK_X_MIN,
 };
@@ -240,6 +240,15 @@ impl GameState {
         // A stumble that stays pushed ends in the fall ($10682, $bf7c).
         if was != player::STATE_FALLING && p.state_index == player::STATE_FALLING {
             events.push(Event::PlayerFell { player: who });
+            events.push(Event::Sound(Cue::Fall(who)));
+        }
+        // $f122 / $abd0 and $f170, both on the idle path.
+        if was != player::STATE_WON && p.state_index == player::STATE_WON {
+            events.push(Event::Sound(Cue::Victory(who)));
+        }
+        if who == PlayerId::One && was != player::STATE_DEAD && p.state_index == player::STATE_DEAD
+        {
+            events.push(Event::Sound(Cue::KnockedOut));
         }
         let entering = !was_done && p.end_done;
         // ST $f1b4 (entering the death state) and $10de0 / $c6a0 (the falling
@@ -247,10 +256,11 @@ impl GameState {
         // reads it to clear the board. Set here, between the two dispatches,
         // because `$10eac` runs player 1 first: player 2 sees player 1's flag
         // in the same pass.
-        // A stumble enters state 31 without having run its handler, which is
-        // what sets `down` and the flag.
-        if p.state_index == player::STATE_DEAD || (p.state_index == player::STATE_FALLING && p.down)
-        {
+        // A stumble or a knock over the back edge enters state 31 without
+        // having run its handler, which is what sets `down` and the flag; a
+        // player out of energy is `down` before it runs.
+        let fell = was == player::STATE_FALLING && p.state_index == player::STATE_FALLING;
+        if p.state_index == player::STATE_DEAD || (fell && p.down) {
             self.players[1 - i].round_over = true;
         }
         // $10abe / $c3b6: one more end sequence finished.
@@ -392,7 +402,12 @@ impl GameState {
         let reaches_8230 = self.match_record.clock_tick();
         self.bonus.frame_tick(reaches_8230);
         // ST $9732-$97e2: a pause or the end of the match stops the loop here.
-        if !self.loop_may_run(outer > 0) {
+        let rung = self.match_record.gong_rung;
+        let running = self.loop_may_run(outer > 0);
+        if self.match_record.gong_rung != rung {
+            events.push(Event::Sound(Cue::TimeUp));
+        }
+        if !running {
             return events;
         }
 
@@ -464,6 +479,7 @@ impl GameState {
         ] {
             if player::floor_check(&mut self.players[i], who, bank) {
                 events.push(Event::PlayerFell { player: who });
+                events.push(Event::Sound(Cue::Fall(who)));
             }
         }
     }

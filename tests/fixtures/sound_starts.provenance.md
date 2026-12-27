@@ -54,7 +54,7 @@ script prints are before thinning; do not count rows.
 | `$a6e8` | disc meets a wall and no tile takes it | VITRE15K (IMPACT if `$88` = 0) | 1 |
 | `$a0de` / `$a3d8` | far / near tile hit, not destroyed | IMPACT | 1 |
 | `$a0a4` / `$a372` | far / near tile destroyed | DESDALLE | 3 |
-| `$9baa`, `$9c1c` | disc hits the bonus mark | TOUCHDEF (IMPACT) | 1 |
+| `$9baa`, `$9c1c` | the mid-court barrier turns a disc back (`$9b3e`) | TOUCHDEF (IMPACT) | 1 |
 | `$1115e` / `$c996` | player one / opponent struck | TOUCHDEF (IMPACT) | 1 |
 | `$11086` / `$c8d4` | player one / opponent parries | PARADE | 1 |
 | `$105c2`-`$10f92` | player one falls | CHUTE | 5 |
@@ -70,3 +70,7 @@ CHUTE 67, TOUCHDEF 40, PARADE 19, GONG 147, VICTOIRE 52 frames.
 The opponent's victory sample is dropped 25 times out of 26 reached: player one's
 death sample (priority 5) is still playing when `$abd6` tests for priority 4.
 The one start is in `patch_p2_wins`, where nobody died first.
+
+**Retracted**: `$9baa` / `$9c1c` were labelled "bonus mark hit" until group 4.
+Both sit inside `$9b3e`, the barrier. A disc claiming the marked tile has no
+site of its own: it goes on to the tile's IMPACT (`$a002`, `$a2f4`).

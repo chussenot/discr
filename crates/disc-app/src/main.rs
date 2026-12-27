@@ -52,11 +52,10 @@ mod tiles;
 use std::mem;
 
 use disc_core::career::{GameType, Step};
-use disc_core::player::STATE_WON;
-use disc_core::{Event, GameState, Input, MatchConfig, PlayerId};
+use disc_core::{Event, GameState, Input, MatchConfig};
 use macroquad::prelude::*;
 
-use audio::{Cue, Sfx};
+use audio::Sfx;
 use backdrop::Backdrop;
 use controls::Controllers;
 use flow::{BANNER_VBLS, Session, WIPE_VBLS};
@@ -207,11 +206,7 @@ impl MatchState {
                 }
                 self.wall_hits
                     .observe(&self.prev.tiles_far, &self.cur.tiles_far, 1);
-                let cues = events.iter().filter_map(audio::event_cue);
-                for cue in cues.chain(audio::state_cues(&self.prev.players, &self.cur.players)) {
-                    self.sfx.play(cue);
-                }
-                self.end_cues();
+                self.sfx.play_events(&events);
                 if self.cur.result().is_some() {
                     self.phase = Phase::Wipe(WIPE_VBLS);
                 }
@@ -245,21 +240,6 @@ impl MatchState {
     /// A tick after the match loop was left: only the frame counter moves.
     fn idle_vbl(&mut self) {
         self.cur.tick([Input::default(); 2]);
-    }
-
-    /// The sounds of a match's end: a victory sequence starts (`$f144`,
-    /// `$abf0`), time runs out (`$9792`).
-    fn end_cues(&self) {
-        for (i, who) in [PlayerId::One, PlayerId::Two].into_iter().enumerate() {
-            if self.cur.players[i].state_index == STATE_WON
-                && self.prev.players[i].state_index != STATE_WON
-            {
-                self.sfx.play(Cue::Victory(who));
-            }
-        }
-        if self.cur.match_record.time_up && !self.prev.match_record.time_up {
-            self.sfx.play(Cue::TimeUp);
-        }
     }
 
     /// `$11782`: update ratings and the game, and decide what follows. The
@@ -454,6 +434,7 @@ fn main() {
         }
         return;
     }
+    audio::run_silent_without_a_device();
     let window = Conf {
         window_title: "Disc (1990, Loriciel) -- disc-core front end".into(),
         // Three times the ST's 320x200.
@@ -561,6 +542,7 @@ async fn run(assets: Assets) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use disc_core::PlayerId;
 
     /// A render clock that is neither 50 Hz nor even must still produce exactly
     /// the ticks the elapsed real time is worth, and no others.

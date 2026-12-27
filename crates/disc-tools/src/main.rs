@@ -54,6 +54,7 @@
 //! the computer it is `$6da1`, or `--computed-opponent`.
 
 mod computed;
+mod sounds;
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -244,6 +245,14 @@ struct Cli {
     /// Start dumping at this tick. Only meaningful with `--dump`.
     #[arg(long, value_name = "N", default_value_t = 0)]
     from: usize,
+    /// Also compare the sounds the simulation reports with the sample starts
+    /// recorded in LOG (`scripts/sound_log.py --full`), in the rows replayed.
+    /// Any difference fails the run.
+    #[arg(long, value_name = "LOG", requires = "sounds_run")]
+    sounds: Option<PathBuf>,
+    /// Which run of the sound log the trace is.
+    #[arg(long, value_name = "NAME")]
+    sounds_run: Option<String>,
 }
 
 impl Cli {
@@ -841,12 +850,11 @@ fn seed_from(frames: &[Frame]) -> GameState {
 ///
 /// Recorded timing declares which frames start a loop iteration (`outer`) and
 /// lets the simulation derive the pass count, which must then match the
+/// What one replayed frame fed the passes, and what it reported.
+type Driven = (Vec<[Input; 2]>, Vec<Event>);
+
 /// trace's. Own pacing reads neither column.
-fn drive(
-    state: &mut GameState,
-    expected: &Frame,
-    own_pacing: bool,
-) -> Result<Vec<[Input; 2]>, String> {
+fn drive(state: &mut GameState, expected: &Frame, own_pacing: bool) -> Result<Driven, String> {
     let n = if own_pacing {
         // A fresh or unloaded loop; never anything else on this path.
         state.passes_due()
@@ -865,12 +873,12 @@ fn drive(
         due
     };
     let passes = expected.passes(n);
-    if own_pacing {
-        state.tick(passes[0]);
+    let events = if own_pacing {
+        state.tick(passes[0])
     } else {
-        state.tick_timed(expected.outer != 0, |k| passes[k]);
-    }
-    Ok(passes)
+        state.tick_timed(expected.outer != 0, |k| passes[k])
+    };
+    Ok((passes, events))
 }
 
 /// `--latch`: the two controllers, fed from what the dispatcher found.
@@ -899,7 +907,7 @@ impl Latches {
         &mut self,
         state: &mut GameState,
         expected: &Frame,
-    ) -> Result<(Vec<[Input; 2]>, Vec<Check>), String> {
+    ) -> Result<(Driven, Vec<Check>), String> {
         let n = if expected.outer == 0 {
             0
         } else {
@@ -926,8 +934,9 @@ impl Latches {
             self.left = *left;
             passes.push([self.pads[0].byte(), self.pads[1].byte()]);
         }
-        for event in state.tick_timed(expected.outer != 0, |k| passes[k]) {
-            if let Event::FireUsed { player } = event {
+        let events = state.tick_timed(expected.outer != 0, |k| passes[k]);
+        for event in &events {
+            if let Event::FireUsed { player } = *event {
                 self.pads[player.index()].used();
             }
         }
@@ -942,7 +951,7 @@ impl Latches {
                 }
             })
             .collect();
-        Ok((passes, checks))
+        Ok(((passes, events), checks))
     }
 }
 
@@ -1560,6 +1569,14 @@ fn run(cli: &Cli) -> Result<bool, String> {
     }
     let mut latches = cli.latch.then(|| Latches::new(first));
     let mut prev = first;
+    let mut sounds = match (&cli.sounds, &cli.sounds_run) {
+        (Some(log), Some(run)) => Some(sounds::Sounds::load(log, run)?),
+        _ => None,
+    };
+    let heard = |sounds: &Option<sounds::Sounds>| match sounds {
+        Some(sounds) => sounds.report(),
+        None => Ok(true),
+    };
 
     for (tick, expected) in rest[..ticks].iter().enumerate() {
         if let Some(prefix) = &cli.dump
@@ -1582,10 +1599,13 @@ fn run(cli: &Cli) -> Result<bool, String> {
         // input; the first pass's is the one a reader wants.
         feed_keys(&mut state, prev, expected);
         let before = opponent.is_some().then(|| state.clone());
-        let (passes, latched) = match &mut latches {
+        let ((passes, events), latched) = match &mut latches {
             Some(latches) => latches.drive(&mut state, expected)?,
             None => (drive(&mut state, expected, cli.own_pacing)?, Vec::new()),
         };
+        if let Some(sounds) = &mut sounds {
+            sounds.tick(expected.frame, &events);
+        }
         let input = passes.first().map_or_else(Input::default, |p| p[0]);
         // Before the resync, so that the pass bytes come from the same run.
         let mut cs = match (&opponent, &before) {
@@ -1615,14 +1635,14 @@ fn run(cli: &Cli) -> Result<bool, String> {
                 println!("  {}", o.context(tick + 1, &state));
             }
             println!("\n{matched} tick(s) matched before this one.");
-            return Ok(gated(cli.min_agree, matched));
+            return Ok(gated(cli.min_agree, matched) & heard(&sounds)?);
         }
 
         prev = expected;
     }
 
     println!("\nOK: {ticks} tick(s) matched, no divergence.");
-    Ok(true)
+    heard(&sounds)
 }
 
 /// Whether a divergence after `matched` ticks still counts as a pass.

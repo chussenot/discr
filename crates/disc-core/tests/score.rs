@@ -78,9 +78,28 @@ fn a_body_hit_scores_for_the_other_side() {
         }
         d.damage = powers::body_damage(&held, struck, d.damage);
         if p1 {
-            let _ = player::hit_test(&mut p, &mut d, 55, 85, z - 1, z, &bank, &mut rec);
+            let _ = player::hit_test(
+                &mut p,
+                &mut d,
+                55,
+                85,
+                z - 1,
+                z,
+                &bank,
+                &mut rec,
+                &mut Vec::new(),
+            );
         } else {
-            let _ = player::p2_hit_test(&mut p, &mut d, 55, z - 1, z, &bank, &mut rec);
+            let _ = player::p2_hit_test(
+                &mut p,
+                &mut d,
+                55,
+                z - 1,
+                z,
+                &bank,
+                &mut rec,
+                &mut Vec::new(),
+            );
         }
         assert_eq!(rec.score, score(&r["out"]["score"]), "{r}");
         assert_eq!(p.energy, int(&r["out"]["energy"]), "{r}");

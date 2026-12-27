@@ -62,7 +62,7 @@
 //! this crate does not carry. `// UNKNOWN: see bd discr-75o`.
 
 use crate::{
-    DirBits, DiscSlot, Event, FACING_LEFT, FACING_RIGHT, FAR_ROW_Y, GRID_CELL_BASE,
+    Cue, DirBits, DiscSlot, Event, FACING_LEFT, FACING_RIGHT, FAR_ROW_Y, GRID_CELL_BASE,
     GRID_CELL_FAR_ROW, Input, MatchRecord, Player, PlayerId, SteerHook, TILE_CELLS,
     TILE_TYPE_DESTROYED, Tile, WALK_STEP, WALK_X_MAX, WALK_X_MIN,
 };
@@ -2015,7 +2015,8 @@ const fn jump_anim(who: PlayerId, left: bool, first: bool) -> Anim {
 /// (`$10674` / `$10732`). Otherwise idle. Neither ending runs a tail, so the
 /// last cell's `x_delta` (9 towards the way back) is left for the idle path.
 ///
-/// The fall's sound cue (`$6c5c`) and draw hook are not modelled.
+/// The fall's sound is [`crate::GameState`]'s to report ([`crate::Cue::Fall`]);
+/// its draw hook is not modelled.
 fn stumble(player: &mut Player, who: PlayerId, input: Input, left: bool) {
     if anim_tick(player) != AnimStep::Ended {
         return;
@@ -2385,8 +2386,9 @@ fn falling(player: &mut Player) {
 /// for player 2) and, unless the player is in state 21, 22, 29, 30 or 31, tests
 /// that cell's walk copy. On a hole it enters state 31 with the falling
 /// sequence; the frame block is not copied until the handler first runs.
-/// Returns whether the fall started. The sound cue (`$6c5c`) and the draw hook
-/// (`$6cce` / `$6d4e`) it also installs are presentation, not modelled.
+/// Returns whether the fall started. The sound is the caller's to report
+/// ([`crate::Cue::Fall`]); the draw hook (`$6cce` / `$6d4e`) it also installs
+/// is presentation, not modelled.
 pub fn floor_check(player: &mut Player, who: PlayerId, bank: &[Tile; TILE_CELLS]) -> bool {
     let far_row = match who {
         PlayerId::One => player.world_y > FAR_ROW_Y,
@@ -2544,23 +2546,35 @@ fn run_out(player: &mut Player, who: PlayerId) {
     }
 }
 
+/// The rows a knock upward pushes a player off from. ST `$10592 cmpi.w
+/// #$19,$6ca6; bge` and `$be90 cmpi.w #$32,$6d26; ble`.
+const BACK_ROW: i16 = 25;
+const BACK_ROW_P2: i16 = 50;
+
 /// State 12, knocked upward. ST `$1057c`, the mirror of [`struck_down`].
 ///
-/// Both arms of its `cmpi.w #$19,$6ca6` add one to `$6ca6`; the `>= 25` arm
-/// (`$105a4`) then does more that is not decoded, so this models the add and
-/// stops. `// UNKNOWN: see bd discr-75o`.
-///
-/// Player 2's copy is `$be7a`, and it is the same mirror as state 11's:
-/// `cmpi.w #$32,$6d26; ble; subq.w #1`. Both of ITS arms subtract, and the
-/// `<= $32` arm (`$bea0`) is the one with the undecoded tail. Part 11i.
+/// Each new animation cell pushes the player one row back (`$1059c`); from the
+/// last row the push is over the edge, into a fall ([`BACK_ROW`]). Player 2's
+/// copy is `$be7a`, the same mirror as state 11's.
 fn struck_up(player: &mut Player, who: PlayerId) {
     player.facing = STATE_STRUCK_UP;
     if anim_advanced(player) {
-        // Unbounded on purpose: both arms of the compare step, and only the
-        // bounded arm's extra work is undecoded.
-        match who {
-            PlayerId::One => player.world_y += 1, // $1059c / $105a4
-            PlayerId::Two => player.world_y -= 1, // $be98 / $bea0
+        // $10592 / $be90: a player pushed again on their last row goes over
+        // the back of the floor.
+        let (over, step, fall) = match who {
+            PlayerId::One => (player.world_y >= BACK_ROW, 1, ANIM_P1_FALL),
+            PlayerId::Two => (
+                player.world_y <= BACK_ROW_P2,
+                -1,
+                depth::ANIM_P2_EDGE_UP_FALL,
+            ),
+        };
+        player.world_y += step;
+        if over {
+            // $105d2 / $bece: state 31 and nothing else.
+            player.state_index = STATE_FALLING;
+            enter_anim(player, fall);
+            return;
         }
     }
     if anim_tick(player) == AnimStep::Ended {
@@ -2616,6 +2630,7 @@ pub fn hit_test(
     z_cand: i16,
     own_bank: &[Tile; TILE_CELLS],
     record: &mut MatchRecord,
+    events: &mut Vec<Event>,
 ) -> i16 {
     // $10fd8: a player already down is not hit again.
     if player.down {
@@ -2643,7 +2658,15 @@ pub fn hit_test(
 
     // $11030: in states 7..10 the shield is tried first; a disc it does not
     // cover goes to the body box.
-    if let Some(z) = shield::deflect(player, PlayerId::One, disc, x_cand, z_cand, record.mode) {
+    if let Some(z) = shield::deflect(
+        player,
+        PlayerId::One,
+        disc,
+        x_cand,
+        z_cand,
+        record.mode,
+        events,
+    ) {
         return z;
     }
 
@@ -2663,6 +2686,7 @@ pub fn hit_test(
     if player.state_index == 0x1a {
         return z_cand;
     }
+    events.push(Event::Sound(Cue::Struck)); // $1115e
 
     // $1116e-$111c6: only one owner value takes damage -- raw owner 0 docks
     // player 1, per discr-ovl.8's settled polarity that is PlayerId::Two.
@@ -2809,6 +2833,7 @@ pub const CATCH_HIGH_REACH: i16 = 0x20;
 /// Returns the possibly-modified `world_z`. Only the catch and the anticipation
 /// tail are modelled; everything else returns the candidate unchanged.
 /// `// UNKNOWN: see bd discr-b6x`.
+#[allow(clippy::too_many_arguments)]
 pub fn p2_hit_test(
     player: &mut Player,
     disc: &mut DiscSlot,
@@ -2817,6 +2842,7 @@ pub fn p2_hit_test(
     z_cand: i16,
     own_bank: &[Tile; TILE_CELLS],
     record: &mut MatchRecord,
+    events: &mut Vec<Event>,
 ) -> i16 {
     // $c826: a player already out does not catch.
     if player.down {
@@ -2877,17 +2903,25 @@ pub fn p2_hit_test(
                 player.state_index = STATE_AFTER_CATCH;
                 enter_anim(player, anim);
             }
-            return strike(player, disc, x_cand, z_cand, own_bank, record);
+            return strike(player, disc, x_cand, z_cand, own_bank, record, events);
         }
         return z_cand;
     }
 
     // $c87e: in states 7..10 the shield is tried first; a disc it does not
     // cover, and every other state, goes to the body box.
-    if let Some(z) = shield::deflect(player, PlayerId::Two, disc, x_cand, z_cand, record.mode) {
+    if let Some(z) = shield::deflect(
+        player,
+        PlayerId::Two,
+        disc,
+        x_cand,
+        z_cand,
+        record.mode,
+        events,
+    ) {
         return z;
     }
-    strike(player, disc, x_cand, z_cand, own_bank, record)
+    strike(player, disc, x_cand, z_cand, own_bank, record, events)
 }
 
 /// Player 2's strike, `$c934`-`$ca10`: the mirror of [`hit_test`]'s body box.
@@ -2915,6 +2949,7 @@ fn strike(
     z_cand: i16,
     own_bank: &[Tile; TILE_CELLS],
     record: &mut MatchRecord,
+    events: &mut Vec<Event>,
 ) -> i16 {
     // $c934-$c964: the body box, from the current animation cell.
     let [b0, b1, b2, b3] = player.hit_box;
@@ -2934,6 +2969,7 @@ fn strike(
     if player.state_index == 0x1a {
         return z_cand;
     }
+    events.push(Event::Sound(Cue::Struck)); // $c996
 
     // $c9a6-$ca02, the inverted owner gate: raw owner non-zero docks player 2,
     // which is PlayerId::One under discr-ovl.8's settled polarity.

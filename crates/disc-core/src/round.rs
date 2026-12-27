@@ -62,9 +62,8 @@
 //! # Not modelled here
 //!
 //! What follows `$97ea`: the screen wipe (20 VBLs before `$6c4a` is cleared),
-//! the result screen and the load from floppy. The time-up sound cue
-//! (`$6c9c`, `$9776`). Escape's `clr.b $6ca0` (`$97da`), which only the
-//! front end reads.
+//! the result screen and the load from floppy. Escape's `clr.b $6ca0`
+//! (`$97da`), which only the front end reads.
 
 use crate::{GameState, MatchRecord, Mode, Player, PlayerId};
 
@@ -205,6 +204,7 @@ impl GameState {
         if !finished {
             // $9760-$9770: once a sequence has finished, time no longer counts.
             if self.match_record.time_up && self.finished == 0 {
+                self.match_record.gong_rung = true; // $97a2
                 self.time_up_verdict(training);
             }
             if !self.match_record.abandoning {

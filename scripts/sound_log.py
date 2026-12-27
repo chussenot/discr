@@ -18,7 +18,7 @@ at most 8 probes fit on a command line, so each programme is run several times.
         --out tests/fixtures/sound_starts.ndjson \\
         --rebounds-out tests/fixtures/sound_rebounds.ndjson
 """
-import argparse, collections, hashlib, json, os, random, re, subprocess, tempfile
+import argparse, collections, hashlib, json, os, random, re, shutil, subprocess, tempfile
 from concurrent.futures import ProcessPoolExecutor
 
 # Load addresses, crates/disc-assets/src/resident.rs.
@@ -30,7 +30,7 @@ SAMPLES = {0x63312: "CHUTE", 0x64D08: "DESDALLE", 0x6664C: "IMPACT",
 # What each start site is, read from the code around it.  Code-read, not
 # measured: the recorded events are the measurement.
 SITES = {
-    0x9792: "time up", 0x9BAA: "bonus mark hit (1)", 0x9C1C: "bonus mark hit (2)",
+    0x9792: "time up", 0x9BAA: "barrier turns (deeper)", 0x9C1C: "barrier turns (back)",
     0xA0A4: "far tile destroyed", 0xA0DE: "far tile hit",
     0xA372: "near tile destroyed", 0xA3D8: "near tile hit",
     0xA6E8: "disc rebound", 0xA8AE: "launch ($a894)", 0xA98C: "launch ($a972)",
@@ -314,6 +314,9 @@ def one(job):
     stats = collections.Counter()
     with tempfile.TemporaryDirectory() as tmp:
         hits, timer, bounds, rows = record(a, ram, meta, sites, prog, tmp)
+        if a.traces:
+            shutil.copyfile(os.path.join(tmp, "trace"),
+                            os.path.join(a.traces, prog[0] + ".ndjson"))
     tile_frames = {(e["frame"] + 1, True) for e, site, _ in hits if site in TILE_SITES}
     return (starts(prog[0], sites, hits, timer, rows),
             rebounds(prog[0], bounds, stats, tile_frames), stats)
@@ -324,13 +327,19 @@ def main():
     ap.add_argument("--seed", required=True)
     ap.add_argument("--oracle", default="./oracle/disc-oracle")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--rebounds-out", required=True)
+    ap.add_argument("--rebounds-out")
+    ap.add_argument("--runs", help="comma-separated programme names; default all")
+    ap.add_argument("--full", action="store_true", help="do not thin --out")
+    ap.add_argument("--traces", help="directory to keep each programme's trace in, "
+                    "for tracecheck --sounds")
     a = ap.parse_args()
     ram = open(a.seed, "rb").read()
     meta = json.load(open(a.seed + ".json"))
     sites = find_sites(ram)
     allstarts, allrebounds, stats, reached = [], [], collections.Counter(), collections.Counter()
-    jobs = [(a, ram, meta, sites, prog) for prog in programmes()]
+    wanted = a.runs.split(",") if a.runs else None
+    jobs = [(a, ram, meta, sites, prog) for prog in programmes()
+            if wanted is None or prog[0] in wanted]
     with ProcessPoolExecutor() as pool:
         for recs, bounced, st in pool.map(one, jobs):
             stats.update(st)
@@ -343,9 +352,11 @@ def main():
     for r in allstarts:
         key = (r["run"], r["site"], r["started"])
         kept[key] += 1
-        if kept[key] <= 8:
+        if a.full or kept[key] <= 8:
             thin.append(r)
     for path, recs in ((a.out, thin), (a.rebounds_out, allrebounds)):
+        if not path:
+            continue
         with open(path, "w") as f:
             for r in recs:
                 f.write(json.dumps(r, separators=(",", ":")) + "\n")

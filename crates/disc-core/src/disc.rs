@@ -71,8 +71,8 @@ use core::cmp::Ordering;
 
 use crate::bonus::{self, Bonus};
 use crate::{
-    COLUMN_TABLE_LEN, COLUMN_WIDTH, DirBits, DiscSlot, Event, Input, MatchRecord, Mode, Player,
-    PlayerId, SteerHook, TILE_CELLS, Tile, VEL_CLAMP, tile,
+    COLUMN_TABLE_LEN, COLUMN_WIDTH, Cue, DirBits, DiscSlot, Event, Input, MatchRecord, Mode,
+    Player, PlayerId, SteerHook, TILE_CELLS, Tile, VEL_CLAMP, tile,
 };
 
 /// Subtracted from the aimed player's world X to get the disc's X aim point.
@@ -515,6 +515,8 @@ pub fn step(
     // $10fd8/$c826 read the coordinate the disc is LEAVING as well as the one
     // it is arriving at, so keep it.
     let z_before = disc.world_z;
+    // d4 at $a6ba: a bound was met, and no tile took the disc.
+    let (mut bounded, mut taken) = (false, false);
 
     // $a546-$a550: the hook, before the integrate.
     let (aim_x, aim_y) = aim_for(disc.hook, &*players);
@@ -549,11 +551,13 @@ pub fn step(
     // the same three things: clear the hook, negate vel_x, clamp.
     match disc.world_x.saturating_add(disc.vel_x) {
         next if next > X_MAX => {
+            bounded = true;
             disc.hook = SteerHook::None;
             disc.vel_x = disc.vel_x.wrapping_neg();
             disc.world_x = X_MAX;
         }
         next if next < X_MIN => {
+            bounded = true;
             disc.hook = SteerHook::None;
             disc.vel_x = disc.vel_x.wrapping_neg();
             disc.world_x = X_MIN;
@@ -570,6 +574,7 @@ pub fn step(
     // (-3) comes back three times faster than the outbound (+1) goes out.
     match disc.world_z.saturating_add(disc.dir_kind) {
         next if next > Z_FAR => {
+            bounded = true;
             disc.hook = SteerHook::None;
             disc.world_z = Z_FAR;
             if disc.aim == PlayerId::One {
@@ -585,7 +590,7 @@ pub fn step(
                 let cell = disc_cell(disc.world_x, disc.world_y);
                 // $a0b4: a destroyed far tile is player 1's point; a marked
                 // one is claimed.
-                bonus::wall_strike(
+                taken = bonus::wall_strike(
                     bonus,
                     PlayerId::One,
                     disc,
@@ -612,6 +617,7 @@ pub fn step(
             }
         }
         next if next < Z_NEAR => {
+            bounded = true;
             disc.hook = SteerHook::None;
             disc.world_z = Z_NEAR;
             if disc.aim == PlayerId::Two {
@@ -624,7 +630,7 @@ pub fn step(
                 let cell = disc_cell(disc.world_x, disc.world_y);
                 // $a382: a destroyed near tile is player 2's point; a marked
                 // one is claimed.
-                bonus::wall_strike(
+                taken = bonus::wall_strike(
                     bonus,
                     PlayerId::Two,
                     disc,
@@ -681,6 +687,7 @@ pub fn step(
                 disc.world_z,
                 tiles,
                 record,
+                events,
             )
         },
     );
@@ -715,6 +722,7 @@ pub fn step(
                 disc.world_z,
                 tiles_far,
                 record,
+                events,
             )
         },
     );
@@ -729,7 +737,15 @@ pub fn step(
     }
     // $a65a bsr $9b3e: the mid-court barrier, last, on the depth the hit tests
     // left.
+    let kind = disc.dir_kind;
     bonus.deflect(disc, z_before);
+    if disc.dir_kind != kind {
+        events.push(Event::Sound(Cue::Barrier));
+    }
+    // $a6ba-$a6e8, after everything else.
+    if bounded && !taken {
+        events.push(Event::Sound(Cue::Rebound));
+    }
 }
 
 /// Serve a disc from `thrower`, who is player `who`, into the first free slot.
@@ -785,6 +801,8 @@ pub fn serve(
     step: i16,
     events: &mut Vec<Event>,
 ) -> Option<usize> {
+    // $a894 / $a972: the sample starts before the search for a slot.
+    events.push(Event::Sound(Cue::Throw));
     // $a9a2: the first record whose +$10 is zero.
     let slot = discs.iter().position(|d| !d.occupied())?;
 
@@ -1531,7 +1549,10 @@ mod tests {
         assert_eq!((d.world_x, d.world_y, d.world_z), (48, 81, 53));
         assert_eq!((d.vel_x, d.vel_y, d.dir_kind), (2, 0, -3));
         assert_eq!(d.damage, 3, "$a9cc copies the thrower's +$70");
-        assert_eq!(events, vec![Event::DiscServed { slot: 0 }]);
+        assert_eq!(
+            events,
+            [Event::Sound(Cue::Throw), Event::DiscServed { slot: 0 }]
+        );
     }
 
     /// golden.ndjson f75 -> f76: state 16 is the same code with +3 instead of

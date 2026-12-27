@@ -27,7 +27,7 @@ use super::{
     STATE_STUB, STATE_TURN, STRUCK_Y_CEILING_P2, STRUCK_Y_FLOOR, anim_tail, anim_tick, can_stand,
     enter_anim, run_out, seq,
 };
-use crate::{DirBits, Input, Mode, Player, PlayerId, SteerHook, TILE_CELLS, Tile};
+use crate::{Cue, DirBits, Event, Input, Mode, Player, PlayerId, SteerHook, TILE_CELLS, Tile};
 
 /// ST state 7: the shield swing.
 pub const STATE_SHIELD_SWING: u8 = 7;
@@ -295,6 +295,7 @@ pub(super) fn deflect(
     x_cand: i16,
     z_cand: i16,
     mode: Mode,
+    events: &mut Vec<Event>,
 ) -> Option<i16> {
     if !(STATE_SHIELD_SWING..=STATE_SHIELD_RIGHT).contains(&player.state_index) {
         return None;
@@ -308,6 +309,7 @@ pub(super) fn deflect(
     if x_cand < x + low - 8 || x_cand > x + high + 4 || !approaching {
         return None;
     }
+    events.push(Event::Sound(Cue::Parry)); // $11086 / $c8d4
     disc.hook = SteerHook::None;
     disc.dir_kind = disc.dir_kind.wrapping_neg();
     disc.vel_x += push;

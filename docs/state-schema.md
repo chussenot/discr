@@ -79,6 +79,10 @@ tag or index.
 | `bonus.held[1].uses` | `u16` | `$6d9e` | compared |
 | `bonus.held[1].frames` | `u16` | `$6d9c` | compared |
 
+`match_record.gong_rung` (`$6c9c`, the gong has sounded) is not compared: no
+trace records it. It only decides whether `Event::Sound(Cue::TimeUp)` is
+reported.
+
 `players[n].diag_step` (`player+$34`, `$6cd4` / `$6d54`) has no trace column: a
 diagonal jump writes it when it starts, so only a replay seeded mid-jump would
 miss it.

@@ -114,6 +114,9 @@ pub struct MatchRecord {
     pub clock_running: bool,
     /// ST `$6c82`.
     pub time_up: bool,
+    /// `$6c9c`: the loop has seen the time up and rung the gong, once.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub gong_rung: bool,
     /// ST `player+$72` (`$6d12`, `$6d92`), two decimal digits in a word.
     pub score: [u16; 2],
     /// ST `$6c4a`: the match loop runs, so its end test does

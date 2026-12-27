@@ -21,7 +21,7 @@
 
 use crate::match_setup::{MatchRecord, Mode};
 use crate::tile::{self, Collapse};
-use crate::{COLLAPSE_SLOTS, DiscSlot, Event, PlayerId, TILE_CELLS, Tile, powers};
+use crate::{COLLAPSE_SLOTS, Cue, DiscSlot, Event, PlayerId, TILE_CELLS, Tile, powers};
 
 /// Bit 7 of a tile's hit-point word: the bonus is on this position. The claim
 /// and the expiry keep only the low four bits.
@@ -329,12 +329,15 @@ pub fn wall_strike(
     collapse: &mut [Option<Collapse>; COLLAPSE_SLOTS],
     record: &mut MatchRecord,
     events: &mut Vec<Event>,
-) {
+) -> bool {
     let tile = tiles[cell];
     if tile.hp & MARK != 0 {
         tiles[cell].hp &= 0x0f;
         bonus.claim(who, record);
-        return;
+        if tile.walkable() {
+            events.push(Event::Sound(Cue::TileHit));
+        }
+        return tile.walkable();
     }
     // $a2ec: a destroyed cell is past all of this.
     let power = bonus.held[who.index()];
@@ -346,5 +349,12 @@ pub fn wall_strike(
     }
     if destroyed {
         record.award_point(who);
+        events.push(Event::Sound(Cue::TileDestroyed));
     }
+    // $a0c0 is past the far wall's destroy path; the near wall's falls into
+    // $a3ba (**ST bug**, inaudible).
+    if tile.walkable() && !(destroyed && who == PlayerId::One) {
+        events.push(Event::Sound(Cue::TileHit));
+    }
+    tile.walkable()
 }

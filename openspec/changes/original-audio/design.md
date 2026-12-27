@@ -111,6 +111,28 @@ converted samples).
 - `Event::TileDestroyed` comes twice per tile, the second time when the
   collapse ends, naming cell + 8. Only the first has a sound.
 
+## Findings (task group 4)
+
+Evidence: `tests/fixtures/sound_events.provenance.md` (oracle only).
+
+- `disc-core` reports `Event::Sound(Cue)` at each start site, started or not;
+  the priority test is the front end's. 904 of the 904 starts that the replay
+  of the 39 recorded programmes reaches are reported on their frame, and
+  nothing else is. 56 records lie past older state divergences.
+- **Retracted**: `$9baa` / `$9c1c` are not the bonus mark. They are the
+  barrier's two arms (`$9b3e`). The claim of a marked tile goes on to the
+  tile's IMPACT, or to the wall's ring if the cell is gone.
+- The near wall's destroy path falls into `$a3ba`, so it asks for IMPACT right
+  after DESDALLE (**ST bug**, dropped by priority). The far wall's returns.
+- A throw sounds before the search for a free slot (`$a894`).
+- A knock upward from row 25 (player one, `$105a4`) or 50 (the opponent,
+  `$bea0`) is a fall. `disc-core` only added the row; it now falls, which the
+  sound needed. This also removes the divergences of `rand6` (row 62),
+  `rand11` (273), `rand12` (306) and three two-player runs.
+- The gong rings once (`$6c9c`): `MatchRecord::gong_rung`.
+- Not reached by a recording, so code-read: `$bf5e`, `$c01a`, `$c42a`,
+  `$10bea`.
+
 ## Open Questions
 
 - What the opening music data is and where (`DISC.ALL` is the likely source), and

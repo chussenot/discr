@@ -33,8 +33,8 @@ Implements: audio / "Disc sounds"; audio / "Tile sounds"; audio / "Player struck
 Depends on: 1, 3; player-one-offense; falling-and-floor-loss; bonus-system; round-rules#4
 Validation: `mise run core-check`; `mise run app-check`
 
-- [ ] 4.1 Emit sound events at the modelled sites; compare with 1.1 logs frame by frame
-- [ ] 4.2 Delete `cue_state_edges` and the app's mapping; each of the listed changes' mechanics has a cue test
+- [x] 4.1 Emit sound events at the modelled sites; compare with 1.1 logs frame by frame
+- [x] 4.2 Delete `cue_state_edges` and the app's mapping; each of the listed changes' mechanics has a cue test
 
 ## 5. Opening music
 

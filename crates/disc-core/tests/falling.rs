@@ -3,7 +3,7 @@
 //! core-check`); these cover what those two recordings do not reach.
 
 use disc_core::player::{self, STATE_FALLING, floor_check};
-use disc_core::{DirBits, Event, GameState, Input, Player, PlayerId, TILE_CELLS, Tile};
+use disc_core::{Cue, DirBits, Event, GameState, Input, Player, PlayerId, TILE_CELLS, Tile};
 
 const SOLID: Tile = Tile {
     tile_type: 1,
@@ -70,6 +70,8 @@ fn a_fall_cannot_be_steered_and_counts_once() {
     assert!(events.contains(&Event::PlayerFell {
         player: PlayerId::One
     }));
+    // `$10f92`, the floor gone.
+    assert!(events.contains(&Event::Sound(Cue::Fall(PlayerId::One))));
     for _ in 0..400 {
         st.tick([push, Input::default()]);
     }

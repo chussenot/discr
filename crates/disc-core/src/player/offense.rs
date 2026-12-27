@@ -127,7 +127,17 @@ mod tests {
         };
         let bank = [Tile::default(); TILE_CELLS];
         let record = &mut MatchRecord::default();
-        let _ = hit_test(&mut player, &mut disc, x, 0, 19, 18, &bank, record);
+        let _ = hit_test(
+            &mut player,
+            &mut disc,
+            x,
+            0,
+            19,
+            18,
+            &bank,
+            record,
+            &mut Vec::new(),
+        );
         (player, disc)
     }
 

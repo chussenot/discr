@@ -6,7 +6,9 @@
 //! disc, both tile banks and the score are computed and compared on every row.
 
 use disc_core::player::{anim_cell_for_cursor, idle_anim};
-use disc_core::{DirBits, DiscSlot, GameState, Input, Mode, Player, PlayerId, SteerHook, Tile};
+use disc_core::{
+    Cue, DirBits, DiscSlot, Event, GameState, Input, Mode, Player, PlayerId, SteerHook, Tile,
+};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -136,7 +138,8 @@ fn floor(bank: &[Tile]) -> Vec<(u16, i16)> {
     bank.iter().map(|t| (t.tile_type, t.hp & !0x80)).collect()
 }
 
-fn replay(rows: &[Row]) {
+/// Returns how many parry cues the run made.
+fn replay(rows: &[Row]) -> usize {
     let first = &rows[0];
     let run = first.run.as_str();
     let mut st = GameState::default();
@@ -163,11 +166,16 @@ fn replay(rows: &[Row]) {
         first.b.as_deref().expect("banks"),
     );
 
+    let mut parries = 0;
     for row in &rows[1..] {
         let passes: Vec<[Input; 2]> = (0..row.u)
             .map(|k| [input(row.j[k]), input(row.k[k])])
             .collect();
-        st.tick_frame(&passes, row.o);
+        let events = st.tick_frame(&passes, row.o);
+        parries += events
+            .iter()
+            .filter(|&&e| e == Event::Sound(Cue::Parry))
+            .count();
 
         for (i, who) in [PlayerId::One, PlayerId::Two].into_iter().enumerate() {
             let want = seen(&player(&row.p[i], who));
@@ -196,28 +204,45 @@ fn replay(rows: &[Row]) {
         }
         assert_eq!(st.match_record.score, row.s, "{run} frame {}: score", row.f);
     }
+    parries
 }
 
-/// Every run of a fixture; returns how many there were.
-fn replay_all(text: &str) -> usize {
+/// Every run of a fixture; returns each one's name and parry cues.
+fn replay_all(text: &str) -> Vec<(String, usize)> {
     let rows: Vec<Row> = text
         .lines()
         .map(|l| serde_json::from_str(l).expect("row"))
         .collect();
     let runs = rows.chunk_by(|a, b| a.run == b.run);
-    runs.map(replay).count()
+    runs.map(|run| (run[0].run.clone(), replay(run))).collect()
 }
 
 #[test]
 fn the_stances_match_the_recordings() {
     let text = include_str!("../../../tests/fixtures/shield_stance.ndjson");
-    assert_eq!(replay_all(text), 28);
+    assert_eq!(replay_all(text).len(), 28);
 }
 
 #[test]
 fn the_deflections_match_the_recordings() {
     let text = include_str!("../../../tests/fixtures/shield_deflect.ndjson");
-    assert_eq!(replay_all(text), 55);
+    let runs = replay_all(text);
+    assert_eq!(runs.len(), 55);
+    // `shield_deflect.provenance.md`: in these a shield turns the disc back
+    // once (`$11086`, `$c8d4`); in `p1_body_right` the body does.
+    for (name, parries) in runs {
+        let turned = [
+            "p1_up", "p1_left", "p1_right", "p2_up", "p2_left", "p2_right",
+        ]
+        .iter()
+        .any(|side| name == format!("{side}_high") || name == format!("{side}_low"));
+        if turned {
+            assert_eq!(parries, 1, "{name}");
+        }
+        if name == "p1_body_right" {
+            assert_eq!(parries, 0, "{name}");
+        }
+    }
 }
 
 /// A row of `tests/fixtures/match_p2*.ndjson`; `a` is the AI's byte.

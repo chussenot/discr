@@ -57,7 +57,7 @@ Evidence: measured - tests/fixtures/sound_rebounds.ndjson (oracle, $a6c2); code-
 - **THEN** the tile's sound is tried and the glass sample is not
 
 ### Requirement: Tile sounds
-A back wall tile taking a hit SHALL start the impact sample, and a tile being destroyed SHALL start the destruction sample instead.
+A back wall tile taking a hit SHALL start the impact sample, an indestructible one included, and a tile being destroyed SHALL start the destruction sample instead.
 
 Evidence: code-read - $a0a4, $a0de, $a372, $a3d8; measured - starts at $a360 and $a3c6 in an oracle run
 
@@ -66,16 +66,16 @@ Evidence: code-read - $a0a4, $a0de, $a372, $a3d8; measured - starts at $a360 and
 - **THEN** the destruction sample starts
 
 ### Requirement: Player struck and bonus sounds
-A disc striking either player, and a disc hitting a bonus mark, SHALL start the hit sample.
+A disc striking either player, and the mid-court barrier turning a disc back, SHALL start the hit sample. A disc claiming the bonus mark has no sound of its own: it sounds as a tile hit does.
 
-Evidence: code-read - $1115e, $c996, $9baa, $9c1c
+Evidence: measured - tests/fixtures/sound_events.ndjson ($1115e, $c996, $9c1c); code-read - $9b3e holds $9baa and $9c1c, $a002 and $a2f4 go on to the tile's sample
 
 #### Scenario: Opponent struck
 - **WHEN** a disc hits the opponent
 - **THEN** the hit sample starts
 
 ### Requirement: Fall sound
-A player losing their footing and falling SHALL start the fall sample.
+A player losing their footing and falling SHALL start the fall sample: the floor gone, a stumble, the edge in depth, or a knock upward from the back row.
 
 Evidence: code-read - $105c2-$10f92 (player one), $bebe-$c7e0 (opponent)
 
@@ -84,7 +84,7 @@ Evidence: code-read - $105c2-$10f92 (player one), $bebe-$c7e0 (opponent)
 - **THEN** the fall sample starts
 
 ### Requirement: End of round sounds
-The winner SHALL get the victory sample when nothing of higher priority is playing. Player one being knocked out SHALL start the death sample, which outranks the opponent's victory sample, so that victory sample is not heard. The opponent being knocked out SHALL NOT start a sample of its own.
+The winner SHALL get the victory sample when they are next idle, not on the tick the round ends, and when nothing of higher priority is playing. Player one being knocked out SHALL start the death sample, which outranks the opponent's victory sample, so that victory sample is not heard. The opponent being knocked out SHALL NOT start a sample of its own.
 
 Evidence: measured - tests/fixtures/sound_starts.ndjson (victory dropped in 25 of 26 runs with a knockout); code-read - $f12a-$f1b4, $abd0-$abfe
 
