@@ -36,9 +36,8 @@ pub struct Session {
 }
 
 impl Session {
-    /// Begin the game the menus chose and return its first match. `None` for
-    /// a two player series, which needs a second joystick the front end has
-    /// not.
+    /// Begin the game the menus chose and return its first match. `None` if
+    /// the game cannot be (two players with one character).
     pub fn start(&mut self, setup: Setup) -> Option<MatchConfig> {
         let character = setup.seats[0];
         match setup.kind {
@@ -51,7 +50,12 @@ impl Session {
                     career.start_tournament(character, rng, stride)
                 })
             }
-            GameType::TwoPlayers => None,
+            GameType::TwoPlayers => {
+                let (career, rng) = (&mut self.career, &mut self.rng);
+                draw_until_free(self.vbl as u8, |stride| {
+                    career.start_two_players(character, setup.seats[1], rng, stride)
+                })
+            }
         }
     }
 

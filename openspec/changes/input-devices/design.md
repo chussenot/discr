@@ -39,6 +39,8 @@ options screens.
 - Gamepads: `gilrs` in `disc-app` only. D-pad or left stick, any face button is fire.
 - Keyboard map by physical key position (Q W E / A D / Z X C + S; I O P / K ; / , . / +
   Enter; arrows).
+- Pause is `Tab`, the manual's pause key: the original's `P` (`$19`, `$8380`) is
+  up-right in the second map, so the app cannot have both.
 
 ## Findings (task 1.1)
 
@@ -85,6 +87,28 @@ Measured on the oracle only, with poked two-player states; see
 * Not measured: a frame with two passes in which a report arrives between them,
   `discs_out > disc_cap` (code-read: no clearing).
 
+## Findings (group 3)
+
+* miniquad 0.4.11 reports a key by position on Windows (scancode) and the web
+  (`code`), but by the layout's unshifted keysym on X11 and Wayland. "Physical
+  position" above holds on the first two only; `disc-app` cannot do better
+  without another dependency.
+* The space bar, which the app already had as fire, still fires for a lone
+  player. It is the one key outside the manual's maps.
+* A tap of any of the five signals reaches one tick, not only fire. A tap of the
+  direction opposite to a held one therefore cancels both for that tick.
+
+## Findings (group 5)
+
+* Ports keep their keys: port 1 is the player who started on the first side
+  (map one of two, or the lone player), port 0 the other (map two).
+  `controls::Controllers` exchanges the sides from `career::Game::swapped`
+  (`$6c97`). Tested against literal joystick bytes; no new measurement, the
+  routing rests on the code-read of `$10ed4`-`$10f10`.
+* Choosing TWO PLAYERS needs the second selection to be workable, so
+  `menu_view` reads map two on the second player's pages. The rest of "Menu
+  control" (one step per report, fire on result screens) is group 6.
+
 ## Risks / Trade-offs
 
 - The latch changes behaviour of existing states in the app; fixtures must still pass.
@@ -94,7 +118,4 @@ Measured on the oracle only, with poked two-player states; see
 ## Open Questions
 
 - Can the original floppy release move players by keyboard? Only this dump was read.
-- P is the pause key in this executable (scancode `$19`, `$8380`) and also a key of the
-  manual's second map, which the keyboard decision above keeps. Group 3 needs a choice:
-  pause moves to another key in the app, or the second map changes.
 - Owner: accept the sub-pass tap deviation; accept the `gilrs` dependency.

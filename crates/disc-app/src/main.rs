@@ -8,7 +8,9 @@
 //! to be filed, not something to reimplement locally.
 //!
 //! Player 2 is driven by the original opponent AI, which the simulation runs
-//! itself ([`GameState::opponent`]). The app adds no behaviour of its own.
+//! itself ([`GameState::opponent`]), except in a two player series, where the
+//! second controller drives it ([`controls`]). The app adds no behaviour of its
+//! own.
 //!
 //! # Assets
 //!
@@ -33,6 +35,7 @@
 mod audio;
 mod backdrop;
 mod compose;
+mod controls;
 mod dump;
 mod flow;
 mod frame;
@@ -48,15 +51,14 @@ mod tiles;
 
 use std::mem;
 
-#[cfg(test)]
-use disc_core::career::GameType;
-use disc_core::career::Step;
+use disc_core::career::{GameType, Step};
 use disc_core::player::STATE_WON;
-use disc_core::{DirBits, Event, FireLatch, GameState, Input, MatchConfig, PlayerId};
+use disc_core::{Event, GameState, Input, MatchConfig, PlayerId};
 use macroquad::prelude::*;
 
 use audio::{Cue, Sfx};
 use backdrop::Backdrop;
+use controls::Controllers;
 use flow::{BANNER_VBLS, Session, WIPE_VBLS};
 use frame::Fade;
 use gfx::{Art, SpriteAtlas};
@@ -97,74 +99,6 @@ impl Clock {
     }
 }
 
-/// Keyboard state for player 1, between render frames and ticks.
-///
-/// What the game reads is a [`FireLatch`], as on the ST: the keys report when
-/// they change, a walk with no disc to throw uses fire up, and any change with
-/// the key still down brings it back. A press that is over before a tick runs
-/// still reaches one tick.
-#[derive(Default)]
-struct Pad {
-    /// Direction bits as of the last poll.
-    dir: DirBits,
-    /// A key-down seen since the last tick consumed one.
-    fire_pending: bool,
-    /// Fire as of the last poll.
-    fire_held: bool,
-    /// The byte the simulation reads.
-    latch: FireLatch,
-}
-
-impl Pad {
-    /// Reads the keyboard. Called once per *render* frame.
-    fn poll(&mut self) {
-        let mut dir = DirBits::NONE;
-        if is_key_down(KeyCode::Up) {
-            dir = dir.or(DirBits::UP);
-        }
-        if is_key_down(KeyCode::Down) {
-            dir = dir.or(DirBits::DOWN);
-        }
-        if is_key_down(KeyCode::Left) {
-            dir = dir.or(DirBits::LEFT);
-        }
-        if is_key_down(KeyCode::Right) {
-            dir = dir.or(DirBits::RIGHT);
-        }
-        self.dir = dir;
-
-        // `is_key_pressed` is already the key-down edge; latch it so no press
-        // is lost between ticks. Holding the key never sets it again.
-        if is_key_pressed(KeyCode::Space) {
-            self.fire_pending = true;
-        }
-        self.fire_held = is_key_down(KeyCode::Space);
-    }
-
-    /// One tick's input.
-    ///
-    /// Reads only fields [`Pad::poll`] set, so it stays callable outside the
-    /// macroquad runtime -- which is what the tests below need.
-    fn take(&mut self) -> Input {
-        let pressed = mem::take(&mut self.fire_pending);
-        let device = Input {
-            dir: self.dir,
-            fire_held: self.fire_held || pressed,
-        };
-        // A new press is a report even if the last tick saw the key down too.
-        if pressed {
-            self.latch.report(device);
-        } else {
-            self.latch.poll(device);
-        }
-        self.latch.byte()
-    }
-}
-
-/// A two player match needs a second joystick (`input-devices`) and the series'
-/// exchange of sides (`game-modes-and-progression` group 6).
-const TWO_PLAYERS_AVAILABLE: bool = false;
-
 /// Where a game is between two ticks.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Phase {
@@ -181,7 +115,7 @@ enum Phase {
 }
 
 /// One game in progress: its current match (the opponent included), the
-/// predecessor for the sounds and wall flashes, the clock and player 1's pad.
+/// predecessor for the sounds and wall flashes, the clock and the controllers.
 struct MatchState {
     cur: GameState,
     prev: GameState,
@@ -192,7 +126,7 @@ struct MatchState {
     /// A match began since the drawing last looked, so it opens from black.
     opened: bool,
     clock: Clock,
-    pad: Pad,
+    pads: Controllers,
     /// The original `.SPL` samples, silent by default -- see [`Self::with_sfx`].
     sfx: Sfx,
     /// The original floors and walls, unloaded by default -- see
@@ -206,8 +140,7 @@ struct MatchState {
 }
 
 impl MatchState {
-    /// The game the menus chose. A two player series is not offered, so every
-    /// choice has a first match.
+    /// The game the menus chose.
     fn new(mut session: Session, setup: Setup) -> Self {
         let config = session.start(setup).expect("a game the menus offer");
         let cur = GameState::new_match(config, session.vbl);
@@ -219,7 +152,7 @@ impl MatchState {
             phase: Phase::Playing,
             opened: true,
             clock: Clock::default(),
-            pad: Pad::default(),
+            pads: Controllers::new(setup.kind == GameType::TwoPlayers),
             sfx: Sfx::default(),
             gfx: TileArt::default(),
             wall_hits: WallHits::default(),
@@ -261,13 +194,16 @@ impl MatchState {
         match self.phase {
             Phase::Playing => {
                 self.prev = self.cur.clone();
-                let p1 = self.pad.take();
-                // The simulation decides for player 2 itself.
-                let events = self.cur.tick([p1, Input::default()]);
-                if events.contains(&Event::FireUsed {
-                    player: PlayerId::One,
-                }) {
-                    self.pad.latch.used();
+                // A series exchanges the sides after every match.
+                let swapped = self.session.career.game.is_some_and(|g| g.swapped);
+                self.pads.set_swapped(swapped);
+                // Against the computer the second byte is empty and unread:
+                // the simulation decides for player 2 itself.
+                let events = self.cur.tick(self.pads.take());
+                for event in &events {
+                    if let Event::FireUsed { player } = *event {
+                        self.pads.used(player);
+                    }
                 }
                 self.wall_hits
                     .observe(&self.prev.tiles_far, &self.cur.tiles_far, 1);
@@ -379,7 +315,8 @@ impl MatchState {
         self.phase = Phase::Menu;
     }
 
-    /// The `P` key.
+    /// The Tab key, the manual's pause. The original's is `P` (`$19`), which
+    /// the second key map needs here.
     fn toggle_pause(&mut self) {
         self.cur.set_paused(!self.cur.match_record.paused);
     }
@@ -435,13 +372,7 @@ fn draw_match(ms: &MatchState, canvas: &Canvas, backdrop: &Backdrop, opening: &F
             LIGHTGRAY,
         );
     }
-    draw_text(
-        "arrows: move   space: fire   P: pause   R: restart   Esc: abandon",
-        12.0,
-        screen_height() - 10.0,
-        14.0,
-        GRAY,
-    );
+    draw_text(ms.pads.help(), 12.0, screen_height() - 10.0, 14.0, GRAY);
     let banner = match ms.phase {
         Phase::Banner { step, .. } => Some(hud::banner(record, &step)),
         _ if record.paused => Some("PAUSED".to_string()),
@@ -550,7 +481,7 @@ async fn run(assets: Assets) {
     let mut opening = Fade::from_black();
 
     let mut screen = Screen::Menu {
-        menu: Menu::new(TWO_PLAYERS_AVAILABLE),
+        menu: Menu::new(true),
         session: Session::default(),
         clock: Clock::default(),
     };
@@ -583,14 +514,15 @@ async fn run(assets: Assets) {
                 menu_view::draw(menu, &session.career);
             }
             Screen::Match(ms) => {
-                ms.pad.poll();
+                ms.pads
+                    .poll(|k| is_key_down(k.code()), |k| is_key_pressed(k.code()));
                 if is_key_pressed(KeyCode::Escape) {
                     ms.escape();
                 }
-                if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) {
+                if ms.pads.fire_pressed(|k| is_key_pressed(k.code())) {
                     ms.dismiss();
                 }
-                if is_key_pressed(KeyCode::P) && ms.phase == Phase::Playing {
+                if is_key_pressed(KeyCode::Tab) && ms.phase == Phase::Playing {
                     ms.toggle_pause();
                 }
                 if is_key_pressed(KeyCode::R) {
@@ -611,7 +543,7 @@ async fn run(assets: Assets) {
                     draw_match(ms, &canvas, backdrop, &opening);
                     if ms.phase == Phase::Menu {
                         next_screen = Some(Screen::Menu {
-                            menu: Menu::after(ms.setup, TWO_PLAYERS_AVAILABLE),
+                            menu: Menu::after(ms.setup, true),
                             session: ms.session,
                             clock: Clock::default(),
                         });
@@ -683,32 +615,6 @@ mod tests {
         assert_eq!(headless, through);
     }
 
-    /// The latch of `$6c58` (`input-devices`): a level until a walk uses it,
-    /// back on any change, and a tap is not lost between ticks.
-    #[test]
-    fn fire_is_a_latch_until_a_walk_uses_it() {
-        let mut pad = Pad {
-            fire_held: true,
-            fire_pending: true,
-            ..Default::default()
-        };
-        assert!(pad.take().fire_held);
-        assert!(pad.take().fire_held, "held stays held until used");
-        pad.latch.used();
-        assert!(!pad.take().fire_held, "no change, no report");
-        pad.dir = DirBits::LEFT;
-        assert!(pad.take().fire_held, "any change brings it back");
-        pad.latch.used();
-        pad.fire_pending = true;
-        assert!(pad.take().fire_held, "and so does a new press");
-
-        // Pressed and released before the tick: one tick sees it.
-        pad.fire_held = false;
-        pad.fire_pending = true;
-        assert!(pad.take().fire_held);
-        assert!(!pad.take().fire_held);
-    }
-
     /// `$f606`: walking with no disc to throw uses the fire up.
     #[test]
     fn walking_with_no_disc_uses_the_pads_fire() {
@@ -718,15 +624,14 @@ mod tests {
         }
         ms.cur.players[0].disc_cap = 0;
         ms.cur.players[0].discs_out = 0;
-        ms.pad.dir = DirBits::RIGHT;
+        press(&mut ms, &[Key::Right]);
         for _ in 0..8 {
             ms.step_tick();
         }
         assert_eq!(ms.cur.players[0].state_index, 2, "walking right");
-        ms.pad.fire_held = true;
-        ms.pad.fire_pending = true;
+        press(&mut ms, &[Key::Right, Key::Space]);
         ms.step_tick();
-        assert!(!ms.pad.latch.byte().fire_held);
+        assert!(!ms.pads.take()[0].fire_held);
     }
 
     #[test]
@@ -735,6 +640,14 @@ mod tests {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let cap = (MAX_FRAME_SECS / TICK_SECS) as u32;
         assert_eq!(clock.feed(30.0), cap, "a 30 s stall owes at most the cap");
+    }
+
+    use controls::Key;
+    use disc_core::DirBits;
+
+    /// The keys down from now on.
+    fn press(ms: &mut MatchState, keys: &[Key]) {
+        ms.pads.poll(|k| keys.contains(&k), |_| false);
     }
 
     use disc_core::career::{CHAMPION, RATING_CAP, Screen as AfterScreen, opponent_rating};
@@ -819,11 +732,10 @@ mod tests {
         }
         ms.cur.players[0].disc_cap = 1;
         ms.cur.players[0].discs_out = 0;
-        ms.pad.dir = DirBits::LEFT;
-        ms.pad.fire_held = true;
+        press(&mut ms, &[Key::Left, Key::Space]);
         ms.step_tick();
         assert!(matches!(ms.cur.players[0].state_index, 15 | 16));
-        ms.pad.fire_held = false;
+        press(&mut ms, &[Key::Left]);
         for _ in 0..16 {
             ms.step_tick();
         }
@@ -1037,7 +949,7 @@ mod tests {
         use menu::Button::{Fire, Right};
         let mut session = Session::default();
         session.career.ratings[1] = 300;
-        let mut menu = Menu::new(TWO_PLAYERS_AVAILABLE);
+        let mut menu = Menu::new(true);
         // YEYE, CONTINUE, CHALLENGE, and eight along from EAGLE: DOUGH.
         let mut presses = vec![Fire, Right, Fire, Fire, Right, Fire];
         presses.extend([Right; 8]);
@@ -1051,5 +963,52 @@ mod tests {
         let game = ms.session.career.game.expect("a game in progress");
         assert_eq!(game.seats[0], 1);
         assert_eq!(ms.session.career.config().map(|c| c.strength[0]), Some(300));
+    }
+
+    /// Two players, chosen as the menus would: both sides move from their own
+    /// keys, as two joysticks would move them, and after a match the keys
+    /// change sides with the players.
+    #[test]
+    fn a_two_player_series_is_played_from_both_key_maps() {
+        let joy = |dir| Input {
+            dir,
+            fire_held: false,
+        };
+        let mut ms = MatchState::new(
+            Session::default(),
+            Setup {
+                kind: GameType::TwoPlayers,
+                seats: [0, 1],
+                opponent: 0,
+            },
+        );
+        assert_eq!(ms.cur.match_record.mode, Mode::TwoPlayers);
+        assert!(ms.cur.opponent.is_none(), "player two is a human");
+
+        // With `A` and the right arrow held, the first side's byte and the
+        // second's: `A` is the player who started on the first side.
+        let unswapped = [joy(DirBits::LEFT), joy(DirBits::RIGHT)];
+        let swapped = [joy(DirBits::RIGHT), joy(DirBits::LEFT)];
+        for (number, bytes) in [unswapped, swapped, unswapped].into_iter().enumerate() {
+            let game = ms.session.career.game.expect("the series goes on");
+            assert_eq!(game.swapped, number % 2 == 1);
+            // The entrance heeds no input.
+            press(&mut ms, &[]);
+            for _ in 0..100 {
+                ms.step_tick();
+            }
+            let mut sticks = ms.cur.clone();
+            let start = ms.cur.players;
+            press(&mut ms, &[Key::A, Key::Right]);
+            for _ in 0..12 {
+                ms.step_tick();
+                sticks.tick(bytes);
+                assert_eq!(ms.cur, sticks, "match {number}");
+            }
+            let moved = [0, 1].map(|i| ms.cur.players[i].world_x - start[i].world_x);
+            assert!(moved[0] != 0 && moved[1] != 0, "{moved:?}");
+            // The first side wins every match, so the wins are shared.
+            win_and_go_on(&mut ms);
+        }
     }
 }

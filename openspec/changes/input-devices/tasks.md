@@ -21,8 +21,8 @@ Implements: input / "Keyboard play"; input / "Joystick signals"
 Depends on: 2
 Validation: `mise run app-check`
 
-- [ ] 3.1 Two key maps, opposite keys cancel, tap delivery; table-driven tests
-- [ ] 3.2 Document the controls in the README
+- [x] 3.1 Two key maps, opposite keys cancel, tap delivery; table-driven tests
+- [x] 3.2 Document the controls in the README
 
 ## 4. Gamepads
 
@@ -38,7 +38,7 @@ Implements: input / "Joystick assignment"
 Depends on: 3; live-opponent-animation
 Validation: `mise run app-check`
 
-- [ ] 5.1 Each player's device reaches its side, with a swap switch used by the series; player two human instead of AI
+- [x] 5.1 Each player's device reaches its side, with a swap switch used by the series; player two human instead of AI
 
 ## 6. Menu control
 

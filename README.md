@@ -134,12 +134,38 @@ A match is the simulation's from setup to result, and what follows it is the
 original's progression. The menus offer the original's choices as text: one
 player, one of eight characters, then training (three stages), a challenge
 against any of the fifteen opponents, a tournament of four or the championship
-of fifteen. Clock, scores and result are plain text. Arrows move, space fires,
-`P` pauses, `Esc` abandons a game (in the menus it leaves the game types only, as
-in the original), `R` starts the game again. There is no two player mode yet.
+of fifteen. Clock, scores and result are plain text.
 `disc-app --dump-frame <file.ppm> [ticks]` writes one frame to a file without
 opening a window.
 `mise run app-check` lints and tests it.
+
+### Controls
+
+The original is played with joysticks; its keyboard moves nobody. Playing from
+the keyboard is this front end's addition, with the two key maps of the manual
+(`assets/disch/INSTRUCT.TXT`). Each gives the game what a joystick would: a
+corner key is two directions, keys combine, and opposite directions cancel.
+
+| | up-left, up, up-right | left, right | down-left, down, down-right | fire |
+|---|---|---|---|---|
+| map one | `Q` `W` `E` | `A` `D` | `Z` `X` `C` | `S` |
+| map two | `I` `O` `P` | `K` `;` | `,` `.` `/` | `Enter` |
+
+The arrows and the numeric keypad's `8` `4` `6` `2` also serve map two. A lone
+player has map two, and the space bar fires too. Keys are named as on a US
+keyboard: Windows and the web take them by position, X11 and Wayland by the
+layout's symbol, so an AZERTY keyboard under Linux has them where its letters
+are. There is no gamepad support yet.
+
+`Tab` pauses (the manual's key; the original executable's `P` is a direction
+here), `Esc` abandons a game (in the menus it leaves the game types only, as in
+the original), `R` starts the game again.
+
+Two players: choose TWO PLAYERS, then a character each. Player one has map one,
+player two map two (arrows included), for the second selection too. After each
+match the two change sides and keep their keys, as the original exchanges its
+joysticks; the series goes on until one leads by two matches. The line under the
+picture says which keys play which side.
 
 ## Working here
 

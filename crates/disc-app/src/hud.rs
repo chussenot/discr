@@ -3,7 +3,7 @@
 
 use disc_core::career::{CHARACTERS, Career, character_name, opponent_name};
 use disc_core::career::{Game, GameType, Screen, Step, TOURNAMENT_MATCHES, TRAINING_STAGES};
-use disc_core::{MatchRecord, Outcome, PlayerId};
+use disc_core::{MatchRecord, Mode, Outcome, PlayerId};
 
 use crate::menu::{GAME_TYPES, Menu, Page, Ranked, ranking};
 
@@ -152,7 +152,7 @@ pub fn title_line(game: Option<&Game>, kind: GameType, opponent: u8) -> String {
             g.match_number,
             other_name(opponent)
         ),
-        _ if kind == GameType::Training => name.to_string(),
+        _ if matches!(kind, GameType::Training | GameType::TwoPlayers) => name.to_string(),
         _ => format!("{name}   vs {}", other_name(opponent)),
     }
 }
@@ -202,6 +202,10 @@ pub fn banner(record: &MatchRecord, step: &Step) -> String {
     let [p1, p2] = record.score.map(points);
     let who = match record.result {
         Some(Outcome::Winner(PlayerId::One)) => "PLAYER 1 WINS".to_string(),
+        // The drawn opponent of a series gives its arena, not a fighter.
+        Some(Outcome::Winner(PlayerId::Two)) if record.mode == Mode::TwoPlayers => {
+            "PLAYER 2 WINS".to_string()
+        }
         Some(Outcome::Winner(PlayerId::Two)) => format!("{} WINS", other_name(record.opponent)),
         Some(Outcome::Abandoned) | None => "ABANDONED".to_string(),
     };
@@ -232,6 +236,23 @@ mod tests {
         assert_eq!(chosen(&text.buttons), ["ONE PLAYER"]);
         assert!(!text.buttons[1].available);
         assert!(menu_text(&Menu::new(true), &career).buttons[1].available);
+    }
+
+    /// A series' second winner is a player, not the opponent drawn for the
+    /// arena.
+    #[test]
+    fn a_two_player_winner_is_not_named_after_the_arena() {
+        let record = MatchRecord {
+            mode: Mode::TwoPlayers,
+            opponent: 15,
+            result: Some(Outcome::Winner(PlayerId::Two)),
+            ..MatchRecord::default()
+        };
+        let step = Step {
+            next: Some(disc_core::MatchConfig::new(Mode::TwoPlayers, 15)),
+            ..Step::default()
+        };
+        assert_eq!(banner(&record, &step), "PLAYER 2 WINS  0-0");
     }
 
     #[test]
