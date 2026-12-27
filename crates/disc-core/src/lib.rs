@@ -62,9 +62,12 @@ pub struct GameState {
     /// and `$cc0a` tests for walkability. Its entry 16 is the word at `$7616`,
     /// tile 8's walk copy.
     pub tiles_far: [Tile; TILE_CELLS],
-    /// ST `$779e`/`$77ae`/`$77be`/`$77ce`: the four tile collapses the game
-    /// can have in flight at once (Part 11h retraction, `discr-pu8`).
+    /// ST `$779e`/`$77ae`/`$77be`/`$77ce`: the four collapses the near bank
+    /// ([`Self::tiles`]) can have in flight at once (Part 11h, `discr-pu8`).
     pub collapse: [Option<tile::Collapse>; COLLAPSE_SLOTS],
+    /// ST `$775e`..`$778e`: the far bank's own four slots, claimed at `$a13a`
+    /// and advanced by `$a1f0`. A slot's bank is the pool it sits in.
+    pub collapse_far: [Option<tile::Collapse>; COLLAPSE_SLOTS],
     /// **Retired in Part 11g**: the number of passes is `passes.len()`, and each
     /// pass carries its own input, because `$10ec6 bsr $d2cc` rewrites `$6da1`
     /// inside the repeat loop. Kept only as documentation of what a frame is.
@@ -122,6 +125,7 @@ impl GameState {
                 &mut self.tiles,
                 &mut self.collapse,
                 &mut self.tiles_far,
+                &mut self.collapse_far,
                 events,
             );
         }
@@ -269,6 +273,8 @@ impl GameState {
         // Once per OUTER iteration, not once per frame and not once per pass:
         // $96b6 bsr $a4bc is above the $96be repeat target.
         for _ in 0..outer {
+            // $96ae bsr $a1d4 (far) runs before $96b6 bsr $a4bc (near).
+            tile::collapse_step(&mut self.collapse_far, &mut self.tiles_far, &mut events);
             tile::collapse_step(&mut self.collapse, &mut self.tiles, &mut events);
         }
 

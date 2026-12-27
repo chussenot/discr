@@ -22,7 +22,7 @@ Evidence: measured - seed memory at $7596/$7616, 17 entries of 8 bytes: index 0 
 When a tile is destroyed, the floor that disappears SHALL be on the same side as
 the wall that was hit, and the other side's floor SHALL be untouched.
 
-Evidence: code-read - far-wall path $a5dc to $9f5e; near walk copies at $7656 claimed by $a386-$a3b0; far side claim unconfirmed
+Evidence: measured - tests/fixtures/farhit.ndjson (oracle, poked seed): $a15a claims $75d6+d5 in the far pool $775e; near claim at $a3a6 uses $7656+d5
 
 #### Scenario: Far wall destroy
 - **WHEN** the original is recorded destroying a far-wall tile and the recording is committed as a fixture

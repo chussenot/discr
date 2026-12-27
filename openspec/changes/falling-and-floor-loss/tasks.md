@@ -14,9 +14,9 @@ Implements: arena-floor / "Collapse removes floor on the struck side"
 Depends on: 1
 Validation: `mise run core-check`
 
-- [ ] 2.1 Read the far claim path and record a far-wall destroy; commit fixture and provenance
-- [ ] 2.2 Give a collapse its bank and advance it against that bank
-- [ ] 2.3 Gate the fixture
+- [x] 2.1 Read the far claim path and record a far-wall destroy; commit fixture and provenance
+- [x] 2.2 Give a collapse its bank and advance it against that bank
+- [x] 2.3 Gate the fixture
 
 ## 3. Falling
 

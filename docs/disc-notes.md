@@ -3826,3 +3826,16 @@ and a match has no rounds. The round-rules design also named a pending state
 Hatari (`scenarios/match_exit.yaml`, idle challenge match, opponent 15) reached
 `$10abe`, `$c3b6` and the `$6c4a` clear at `$97f4`, 20 VBLs after the second.
 
+## The far bank collapses in its own pool (falling-and-floor-loss 2)
+
+A far-wall destroy (`$a068` -> `$a10e`) claims one of four slots at
+`$775e`..`$778e` (`$a138`-`$a16a`; stride `$10`, `st` the busy byte, target
+`$75d6 + d5`). `$96ae bsr $a1d4` advances them through `$14980`, once per outer
+iteration, before `$96b6` advances the near pool `$779e`. Measured in
+`tests/fixtures/farhit.ndjson` (oracle, poked seed): far tile 8 is destroyed and
+`$014994` clears `$7616` 49 frames later; near cells are untouched.
+
+**Retracts** "four collapse slots" as a total: there are four per side. Also
+retracts `disc-core`'s earlier behaviour, where a far destroy cleared the near
+bank's walk copy.
+

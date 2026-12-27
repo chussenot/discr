@@ -173,6 +173,12 @@ BONUS_FULL_MIN_AGREE = "22"
 FARBANK = "tests/fixtures/farbank.ndjson"
 FARBANK_MIN_AGREE = "34"
 
+# A far-wall destroy and its collapse, from a poked seed (tests/fixtures/
+# farhit.provenance.md): far cell 16 is cleared at frame 51, near floor is not.
+# 114: players[0].world_y in state 18, unrelated to the floor.
+FARHIT = "tests/fixtures/farhit.ndjson"
+FARHIT_MIN_AGREE = "114"
+
 # The seventh fixture, minted in Part 12 (tests/fixtures/bonus_code1.
 # provenance.md): the first with the shared $6c5d PRNG stream columns
 # (rng_6c5d, latch_id/latch_prio, gate_6e3c/mint_6e3a/code_6d9e/code_6d9c --
@@ -237,7 +243,7 @@ depends = ["oracle"]
 run = "./scripts/oracle_check.sh"
 
 [tasks.core-check]
-description = "The phase gate: fmt + clippy + tests + ten tracecheck runs over six fixtures"
+description = "The phase gate: fmt + clippy + tests + eleven tracecheck runs over seven fixtures"
 run = [
   "cargo fmt --check",
   "cargo clippy --all-targets -- -D warnings",
@@ -258,6 +264,7 @@ run = [
   "cargo run -q -p disc-tools --bin tracecheck -- $BONUS --min-agree $BONUS_FULL_MIN_AGREE",
 
   "cargo run -q -p disc-tools --bin tracecheck -- $FARBANK --min-agree $FARBANK_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $FARHIT --skip-waived --min-agree $FARHIT_MIN_AGREE",
 ]
 
 [tasks.tracecheck]
@@ -271,6 +278,7 @@ run = [
   "cargo run -q -p disc-tools --bin tracecheck -- $BONUS --skip-waived",
 
   "cargo run -q -p disc-tools --bin tracecheck -- $FARBANK --skip-waived",
+  "cargo run -q -p disc-tools --bin tracecheck -- $FARHIT --skip-waived",
 ]
 
 [tasks.tracecheck-deep]

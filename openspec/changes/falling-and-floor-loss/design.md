@@ -61,7 +61,7 @@ destroying all tiles as a win condition unless it falls out of the above.
 
 ## Open Questions
 
-- Does the far-wall destroy claim a far walk copy? (`$9f5e` path, to read.)
+- ~~Does the far-wall destroy claim a far walk copy?~~ Yes, see Findings (group 2).
 - What enters states 24/25 other than the limit clamp, and what do 28 and 26 do?
 - Which hook runs during a fall (`$138e4`, `$1334a`, `$14324`, `$1455c`) and
   does any of it affect game state beyond drawing?
@@ -77,3 +77,19 @@ destroying all tiles as a win condition unless it falls out of the above.
   bank's cell 16, as far destroys of other tiles already clear near copies.
 - Traces with a 16-pair `grid` do not record near entry 16; they are seeded
   (1,1) while tile 8 stands. Group 3's fixtures need the 17-pair form.
+
+## Findings (group 2)
+
+- The far bank has its **own four slots**: `$a13a` claims `$775e`..`$778e` and
+  stores `$75d6 + d5`; `$a1f0` advances them (`$96ae`, once per outer
+  iteration, before the near advance at `$96b6`). The advance `$14980` is the
+  same state machine as `$14ba4`. So a slot's bank is its pool:
+  `GameState::collapse` (near) and `collapse_far`. Eight tiles can be
+  collapsing at once, not four.
+- `tests/fixtures/farhit.ndjson` (oracle only, poked seed) destroys far tile 8:
+  the clear lands on `$7616`, `tiles_far[16]`. The alias needs nothing explicit:
+  `tiles[0]` is still never written.
+- Read, not modelled: a slot whose `+$02` word is non-zero takes `$14aa4`
+  (far) / `$14c80` (near), which writes that word back into the walk copy. Both
+  claims store 0. Who stores non-zero is not traced.
+

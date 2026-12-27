@@ -47,12 +47,18 @@ pub const WALK_COPY_OFFSET: usize = 8;
 /// **48 entries**. A step is not a frame: see [`crate::GameState::tick_frame`].
 pub const COLLAPSE_FRAMES: u16 = 48;
 
-/// Number of collapse slots the ST has in flight at once. `$a386 moveq #3,D6`
+/// Number of collapse slots each bank has in flight at once. The far bank has
+/// its own pool at `$775e` (`$a13a` claims, `$a1f0` advances). `$a386 moveq #3,D6`
 /// -- four `dbf` iterations over `$779e`/`$77ae`/`$77be`/`$77ce`, `$10` bytes
 /// apart. Part 11h retraction, `discr-pu8`.
 pub const COLLAPSE_SLOTS: usize = 4;
 
-/// One of the four tile-collapse slots `disc-core` now models, ST `$779e`.
+/// One tile-collapse slot, ST `$779e` (near bank) or `$775e` (far bank).
+///
+/// Each bank has its own four: a destroy on the far wall claims `$775e`..`$778e`
+/// and points the slot at `$75d6 + d5`, the far walk copy (`$a15a`); the
+/// advance `$14980` is the same state machine as `$14ba4`
+/// (`tests/fixtures/farhit.ndjson`). The addresses below are the near pool's.
 ///
 /// **Part 11h retraction, closed (`discr-pu8`): the ST has FOUR of these, not
 /// one.** The claim loop -- `$a386 moveq #3,D6; $a388 lea $779e.w,A2; $a38c
@@ -117,9 +123,9 @@ pub struct Collapse {
     pub frames_left: u16,
 }
 
-/// Advance every collapse slot by one frame, clearing the walkability copy
-/// when a slot's animation is done. ST `$14ba4`-`$14bb8`, run for all four
-/// slots by the advance loop `$96b6` calls once per outer iteration (`moveq
+/// Advance one bank's collapse slots by one frame, clearing that bank's walk
+/// copy when a slot's animation is done. ST `$14ba4`-`$14bb8` (`$14980`-`$14994`
+/// for the far pool), run for all four near slots by the advance loop `$96b6` calls once per outer iteration (`moveq
 /// #3,D6; tst.b (A6); beq (skip a free slot); jsr $14ba4; lea ($10,A6),A6;
 /// dbra D6`) -- same stride and slot order as the claim loop in [`damage`].
 ///

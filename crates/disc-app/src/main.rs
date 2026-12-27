@@ -622,7 +622,7 @@ fn draw_match(ms: &MatchState, alpha: f32) {
 
     draw_bank(
         &cur.tiles_far,
-        &cur.collapse,
+        &cur.collapse_far,
         v,
         far_top,
         far_h,

@@ -453,12 +453,9 @@ pub fn disc_cell(world_x: i16, world_y: i16) -> usize {
 ///   chosen. In the ST both transfer arms are additionally gated on
 ///   `$6ca0.b != 1` (the game-mode byte: training gates the transfer off,
 ///   `reports/part12-round.md`) -- not modelled; no committed trace crosses
-///   a wall bound in training with the transfer-owner value. **Untested by
-///   any committed fixture**: the far wall's damage arm -- every trace that
-///   reaches it does so on a disc's first arrival (the transfer arm),
-///   matching discr-ovl.1's player-1 racket path as a
-///   modelled-from-the-disassembly, fixture-unexercised gap. See [`Z_FAR`]
-///   and `tests/fixtures/farbank.provenance.md`.
+///   a wall bound in training with the transfer-owner value. The far wall's
+///   damage arm and its collapse are recorded in `tests/fixtures/farhit.ndjson`
+///   (a poked seed, see its provenance).
 ///
 /// * the two hit tests at `$a652`/`$a656` are what install hooks and retire
 ///   discs. Hook installation is decoded and modelled --
@@ -470,6 +467,8 @@ pub fn disc_cell(world_x: i16, world_y: i16) -> usize {
 /// tests decided, not what the bound left. A replay therefore has to reseed it
 /// each tick, exactly as it reseeds `state_index` -- but `anticipate` is what
 /// computes the reseeded value now, not the trace.
+// One argument per ST table the disc loop touches.
+#[allow(clippy::too_many_arguments)]
 pub fn step(
     disc: &mut DiscSlot,
     _slot: usize,
@@ -477,6 +476,7 @@ pub fn step(
     tiles: &mut [Tile; TILE_CELLS],
     collapse: &mut [Option<tile::Collapse>; tile::COLLAPSE_SLOTS],
     tiles_far: &mut [Tile; TILE_CELLS],
+    collapse_far: &mut [Option<tile::Collapse>; tile::COLLAPSE_SLOTS],
     _events: &mut Vec<Event>,
 ) {
     // $a4f0 tst.b ($10,a5) beq / $a534 tst.b bpl: a slot the ST is not
@@ -553,11 +553,11 @@ pub fn step(
                 // multi-bounce reason $a618 isn't either -- and calls the far
                 // grid's damage routine $9f5e, which is $a24c
                 // instruction-for-instruction against tiles_far (bd
-                // discr-ovl.3). Untested by any committed fixture: see
-                // [`Z_FAR`]'s doc and `tests/fixtures/farbank.provenance.md`.
+                // discr-ovl.3). A destroy claims a far collapse slot
+                // ($a13a-$a164): tests/fixtures/farhit.ndjson.
                 disc.dir_kind = FAR_WALL_DIR_KIND;
                 let cell = disc_cell(disc.world_x, disc.world_y);
-                impact(disc, cell, tiles_far, collapse, _events);
+                impact(disc, cell, tiles_far, collapse_far, _events);
             } else {
                 // $a5e2-$a5fa: owner arriving at 0 (real player 2's disc)
                 // transfers possession instead: the four counters move from
@@ -828,6 +828,7 @@ mod tests {
                 &mut tiles,
                 &mut [None, None, None, None],
                 &mut [Tile::default(); TILE_CELLS],
+                &mut [None, None, None, None],
                 &mut events,
             );
             assert_eq!(disc.world_z, prev_z + 1, "z advances by dir_kind (+1)");
@@ -871,6 +872,7 @@ mod tests {
                 &mut tiles,
                 &mut [None, None, None, None],
                 &mut [Tile::default(); TILE_CELLS],
+                &mut [None, None, None, None],
                 &mut events,
             );
             assert_eq!(disc, frozen, "an inactive record is not touched at all");
@@ -908,6 +910,7 @@ mod tests {
                 &mut tiles,
                 &mut [None, None, None, None],
                 &mut [Tile::default(); TILE_CELLS],
+                &mut [None, None, None, None],
                 &mut events,
             );
             assert_eq!((disc.world_z, disc.dir_kind), (expected_z, RETURN_DIR_KIND));
@@ -923,6 +926,7 @@ mod tests {
             &mut tiles,
             &mut [None, None, None, None],
             &mut [Tile::default(); TILE_CELLS],
+            &mut [None, None, None, None],
             &mut events,
         );
         assert_eq!((disc.world_z, disc.dir_kind), (Z_NEAR, SERVE_DIR_KIND));
@@ -956,6 +960,7 @@ mod tests {
                 &mut tiles,
                 &mut [None, None, None, None],
                 &mut [Tile::default(); TILE_CELLS],
+                &mut [None, None, None, None],
                 &mut events,
             );
             assert_eq!((disc.world_x, disc.vel_x), (expected_x, -2), "{disc:?}");
@@ -969,6 +974,7 @@ mod tests {
             &mut tiles,
             &mut [None, None, None, None],
             &mut [Tile::default(); TILE_CELLS],
+            &mut [None, None, None, None],
             &mut events,
         );
         assert_eq!((disc.world_x, disc.vel_x), (0, 2));
@@ -1029,6 +1035,7 @@ mod tests {
             &mut tiles,
             &mut [None, None, None, None],
             &mut [Tile::default(); TILE_CELLS],
+            &mut [None, None, None, None],
             &mut events,
         );
         assert_eq!((disc.world_z, disc.dir_kind), (Z_NEAR, SERVE_DIR_KIND));
@@ -1046,11 +1053,8 @@ mod tests {
     /// $a5ba/$a5d6: reaching the far bound damages the cell the disc is over
     /// -- in the FAR bank, `tiles_far`, via the *same* [`disc_cell`] formula
     /// -- and forces `dir_kind` to [`FAR_WALL_DIR_KIND`]. The mirror of
-    /// [`the_near_bound_damages_the_cell_the_disc_is_over`], and, unlike it,
-    /// **not exercised by any committed fixture** (see [`Z_FAR`]'s doc):
-    /// this is the code-level proof the far-wall branch is wired correctly
-    /// from the disassembly, the same role the near-wall test played before
-    /// `tile_damage.ndjson` existed to confirm it live.
+    /// [`the_near_bound_damages_the_cell_the_disc_is_over`]; `farhit.ndjson`
+    /// is the recording of the same branch.
     #[test]
     fn the_far_bound_damages_the_far_banks_cell_the_disc_is_over() {
         let mut players = players_at(117, 63);
@@ -1069,6 +1073,8 @@ mod tests {
             tile_type: 1,
             hp: 1,
         };
+        let mut near_slots = [None, None, None, None];
+        let mut far_slots = [None, None, None, None];
         let mut events = Vec::new();
 
         step(
@@ -1076,8 +1082,9 @@ mod tests {
             0,
             &mut players,
             &mut tiles,
-            &mut [None, None, None, None],
+            &mut near_slots,
             &mut tiles_far,
+            &mut far_slots,
             &mut events,
         );
         assert_eq!((disc.world_z, disc.dir_kind), (Z_FAR, FAR_WALL_DIR_KIND));
@@ -1094,6 +1101,12 @@ mod tests {
             [Tile::default(); TILE_CELLS],
             "the near bank is a separate array and is untouched"
         );
+        assert_eq!(
+            far_slots[0].map(|c| c.cell),
+            Some(6 + tile::WALK_COPY_OFFSET),
+            "$a15a claims the far walk copy, in the far pool"
+        );
+        assert!(near_slots.iter().all(Option::is_none), "no near collapse");
         assert!(!events.is_empty(), "the impact is reported");
     }
 
@@ -1130,6 +1143,7 @@ mod tests {
                 &mut tiles,
                 &mut [None, None, None, None],
                 &mut [Tile::default(); TILE_CELLS],
+                &mut [None, None, None, None],
                 &mut events,
             );
             assert_eq!((disc.world_x, disc.vel_x), (2 * n, 2), "{disc:?}");
@@ -1146,6 +1160,7 @@ mod tests {
                 &mut tiles,
                 &mut [None, None, None, None],
                 &mut [Tile::default(); TILE_CELLS],
+                &mut [None, None, None, None],
                 &mut events,
             );
             assert_eq!(disc.world_y, expected_y, "{disc:?}");
@@ -1175,6 +1190,7 @@ mod tests {
             &mut tiles,
             &mut [None, None, None, None],
             &mut [Tile::default(); TILE_CELLS],
+            &mut [None, None, None, None],
             &mut events,
         );
         assert_eq!((disc.world_x, disc.vel_x), (45, 1));
@@ -1203,6 +1219,7 @@ mod tests {
             &mut tiles,
             &mut [None, None, None, None],
             &mut [Tile::default(); TILE_CELLS],
+            &mut [None, None, None, None],
             &mut events,
         );
         assert_eq!((disc.world_x, disc.vel_x), (0, 2), "clamped, then negated");
@@ -1216,6 +1233,7 @@ mod tests {
             &mut tiles,
             &mut [None, None, None, None],
             &mut [Tile::default(); TILE_CELLS],
+            &mut [None, None, None, None],
             &mut events,
         );
         assert_eq!((disc.world_x, disc.vel_x), (2, 2), "and away it goes");
@@ -1244,6 +1262,7 @@ mod tests {
                 &mut tiles,
                 &mut [None, None, None, None],
                 &mut [Tile::default(); TILE_CELLS],
+                &mut [None, None, None, None],
                 &mut events,
             );
         }
@@ -1269,6 +1288,7 @@ mod tests {
             &mut tiles,
             &mut [None, None, None, None],
             &mut [Tile::default(); TILE_CELLS],
+            &mut [None, None, None, None],
             &mut Vec::new(),
         );
         assert_eq!(disc, before);
@@ -1328,6 +1348,7 @@ mod tests {
                 &mut tiles,
                 &mut [None, None, None, None],
                 &mut [Tile::default(); TILE_CELLS],
+                &mut [None, None, None, None],
                 &mut events,
             );
             assert_eq!((disc.world_y, disc.vel_y), (81, 0), "{disc:?}");
