@@ -1,0 +1,90 @@
+# match-hud-and-screens 3.2: TWO PLAYERS.  Player two chooses with the second
+# joystick: `joy2` writes $6c59 as the IKBD handler would (8 right, $80 fire).
+# Matches end by the clock as in screens_results; "side 1" below is the player
+# on the near court, and the two swap sides after every match.
+name: screens_two_players
+# The arena of a two-player match is drawn by chance ($11716); it does not show
+# on any of these screens.
+random_state: [opp_6c60]
+steps:
+  - {boot: true}
+  - {menu: true}
+  - {tap: Right}
+  - {tap: Fire}          # TWO PLAYERS
+  - {wait: 100}
+  - {capture: two_select_first, at: faces}
+  - {tap: Fire}          # MACDO
+  - {wait: 100}
+  - {capture: two_select_second, at: faces}
+  - {joy2: 8}
+  - {capture: two_select_second_right, at: faces}
+  - {joy2: 4}
+  - {capture: two_select_second_left, at: faces}
+  - {joy2: 128}
+  # MACDO wins both matches
+  - {capture: two_versus_match1, at: versus}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $5", "w w $6d92 $1", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: two_versus_match2, at: versus}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $1", "w w $6d92 $5", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: two_result, at: result}
+  - {tap: Fire}
+  # after two players the credits come again; fire on joystick 2 leaves them
+  - {capture: two_credits, at: "pc = $9564 && a5 & $ffff = $5f10"}
+  - {joy2: 128}
+  - {wait: 100}
+  - {capture: two_menu_after, at: buttons}
+  # one match each, then two for MACDO
+  - {tap: Right}
+  - {tap: Fire}
+  - {wait: 100}
+  - {capture: two_select_again, at: faces}
+  - {tap: Fire}          # MACDO: no points after two players, so no question
+  - {wait: 100}
+  - {capture: two_select_second_again, at: faces}
+  - {joy2: 128}
+  - {wait: 100}
+  - {capture: two_split_match1, at: versus}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $5", "w w $6d92 $1", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: two_split_match2, at: versus}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $5", "w w $6d92 $1", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: two_split_match3, at: versus}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $5", "w w $6d92 $1", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: two_split_match4, at: versus}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $1", "w w $6d92 $5", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: two_split_result, at: result}
+  - {tap: Fire}
+  - {capture: two_credits_again, at: "pc = $9564 && a5 & $ffff = $5f10"}
+  - {tap: Fire}
+  - {wait: 100}
+  # abandoned: Escape in the second match, one match to nil
+  - {tap: Right}
+  - {tap: Fire}
+  - {wait: 100}
+  - {tap: Fire}
+  - {wait: 100}
+  - {joy2: 128}
+  - {wait: 100}
+  - {capture: two_abandon_match1, at: versus}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $5", "w w $6d92 $1", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: two_abandon_match2, at: versus}
+  - {tap: Fire}
+  - {until: "pc = $969e"}
+  - {wait: 100}
+  - {key: 1}             # Escape
+  - {capture: two_abandon_result, at: result}
+  - {tap: Fire}
+  - {capture: two_credits_after_abandon, at: "pc = $9564 && a5 & $ffff = $5f10"}

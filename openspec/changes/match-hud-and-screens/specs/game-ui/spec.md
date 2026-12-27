@@ -43,46 +43,94 @@ Evidence: code-read - $9a36, $150f0, $15158; pictures and meaning unexamined
 - **THEN** the display areas are committed as a fixture and this requirement is revised to match it
 
 ### Requirement: Opening sequence
-On start the game SHALL show the publisher logo animation and then the title animation, with the original's frames, palettes and timing, and SHALL let the player skip them as the original does.
+On start the game SHALL show the publisher logo animation (36 frames of 6 VBLs), which nothing shortens, then the title animation (50 frames of 3 to 10 VBLs), looping until Space or fire, then seven credit cards of 211 VBLs each, looping until any key or fire, then the main menu.
 
-Evidence: measured - LORI.NSQ 36 and 50.NSQ 50 frames decode; order, timing and skip unknown
+Evidence: measured - `screens_opening.ndjson`, `screens_skip.ndjson` (Hatari); LAUNCHER `$2d9e`-`$2e44`, `$9536`. Fire on the second joystick leaving the credits: `screens_two_players.ndjson`.
 
-#### Scenario: Measure the opening
-- **WHEN** the original is recorded from boot to the first menu with and without key presses
-- **THEN** the frame timings are committed as a fixture and this requirement is revised to match it
+#### Scenario: Nothing pressed
+- **WHEN** the game starts and no control is touched until the title animation
+- **THEN** the frames and their durations equal the fixture
+
+#### Scenario: Skipping
+- **WHEN** Space and fire are pressed during the logo, and other keys during the title
+- **THEN** both go on playing; Space or fire then leaves the title, and any key leaves the credits
 
 ### Requirement: Main menu and options
-The game SHALL offer the original's one-player and two-player choices and its game types and options on screens that match the original's, operated as the original is: by joystick. (In this executable the keyboard moves nothing; see the `input` capability for the keys the recreation adds.)
+The game SHALL offer ONE PLAYER and TWO PLAYERS, then to one player TRAINING, CHALLENGE, TOURNAMENT and CHAMPIONSHIP, with no options screen. The joystick's left and right move an arrow between buttons, fire chooses, and Escape on the modes leads back to the main menu. (In the original the keyboard moves nothing; see the `input` capability.)
 
-Evidence: unknown - flow seen only through navigation notes in scripts/collect.py; manual lists the modes
+Evidence: measured - `screens_menus.ndjson`, `screens_results.ndjson` (the ranked faces); `$904a`, `$916c`, `$91ea`
 
-#### Scenario: Measure the menu
-- **WHEN** every menu path is recorded in the original
-- **THEN** the screens and transitions are committed as fixtures and this requirement is revised to match them
+#### Scenario: Faces above the modes
+- **WHEN** the four modes are shown
+- **THEN** the 15 opponents and the player stand above them in rank order
+
+#### Scenario: Walk the buttons
+- **WHEN** the arrow is moved past either end, or up or down
+- **THEN** the screen does not change
+
+#### Scenario: Leave the modes
+- **WHEN** Escape is pressed on the four modes
+- **THEN** the credits are shown, and after a key the main menu
 
 ### Requirement: Player and opponent selection
-Before a match the player SHALL choose their character from eight and, where the mode allows, their opponent, on the original's selection screens.
+Before a match the player SHALL choose one of eight characters and, in CHALLENGE, one of 15 opponents, on the original's grids; a versus screen follows until fire. A character with points SHALL first be offered CONTINUE or RESET.
 
-Evidence: manual - INSTRUCT.TXT; HEADS.DAT holds 8 named records
+Evidence: measured - `screens_menus.ndjson`, `screens_opponents.ndjson`, `screens_results.ndjson`, `screens_two_players.ndjson`; `$8dd0`, `$90c6`, `$92b6`. CONTINUE / RESET for two players is code-read (`$903a`).
 
-#### Scenario: Measure selection
-- **WHEN** the original is recorded choosing each character and each opponent
-- **THEN** the screens and resulting player records are committed as fixtures and this requirement is revised to match them
+#### Scenario: Move on the grids
+- **WHEN** the joystick moves on a grid
+- **THEN** left and right step through the faces and wrap, and up and down change row and stop at the edge
+
+#### Scenario: Two players choose
+- **WHEN** two players choose characters
+- **THEN** they choose in turn, the second with the second joystick, and cannot take the first's character
+
+#### Scenario: Each character
+- **WHEN** each of the eight is chosen
+- **THEN** the screens equal the fixture's and player one takes that name
+
+#### Scenario: Each opponent
+- **WHEN** each of the 15 is chosen in CHALLENGE
+- **THEN** the grid and versus screens equal the fixture's and player two takes that name
 
 ### Requirement: End of match screens
-When a match ends the game SHALL show what the original shows for that result, including the victory picture and game over, and then continue where the original continues.
+When a match ends the game SHALL show the original's screens for that mode and result and continue where it continues; winner's and victory screens wait for fire. There is no drawn result.
 
-Evidence: unknown - VIC.DAT holds a full screen; trigger and flow not recorded
+Evidence: measured - `screens_*.ndjson`, matches ended by a poked clock; `$11782`. Ends by knockout or fall: code-read.
 
-#### Scenario: Measure each result
-- **WHEN** a won, a lost and a drawn match are recorded in the original
-- **THEN** the screens that follow are committed as fixtures and this requirement is revised to match them
+#### Scenario: Challenge
+- **WHEN** a CHALLENGE match is won or lost
+- **THEN** the winner's screen and then the modes are shown
+
+#### Scenario: Tournament
+- **WHEN** a TOURNAMENT is played
+- **THEN** each of the first three wins leads to the next versus screen, and the fourth win or any loss to the winner's screen
+
+#### Scenario: Championship
+- **WHEN** a CHAMPIONSHIP is played
+- **THEN** a win leads to the next versus screen, a loss to the winner's screen, and the fifteenth win to the victory picture
+
+#### Scenario: Training
+- **WHEN** the three training stages end
+- **THEN** the modes follow with no screen in between
+
+#### Scenario: Two players
+- **WHEN** two players play
+- **THEN** they swap sides after each match, the leader is marked ADVANTAGE on the versus screen, and once a player leads by two wins the winner's screen, the credits and the main menu follow
+
+#### Scenario: Level at time-up
+- **WHEN** the clock runs out with equal scores
+- **THEN** no screen follows and the match goes on until a score differs
 
 ### Requirement: Pause and abandon
-The game SHALL pause and resume, and SHALL return to the title on abandon, with the original's keys and picture.
+P SHALL pause and resume, leaving the last frame on screen with nothing over it; no other key or fire resumes. Escape SHALL abandon the match: with one player the modes follow at once, with two the winner's screen names the player ahead in wins.
 
-Evidence: manual - INSTRUCT.TXT keys; code-read - pause call at $9732-$9742
+Evidence: measured - `screens_pause.ndjson`, `screens_two_players.ndjson`; `$9732`-`$9742`, `$97d0`. The first player winning an abandon at level wins is code-read (`$11a10`). The manual's Tab and Break keys are not in this image.
 
-#### Scenario: Measure pause
-- **WHEN** the original is recorded pausing and abandoning a match
-- **THEN** the screens are committed as a fixture and this requirement is revised to match it
+#### Scenario: Pause
+- **WHEN** P is pressed during a match, then Tab, Space, Return and fire
+- **THEN** the same frame stays until P is pressed again
+
+#### Scenario: Abandon
+- **WHEN** Escape is pressed during a one-player match
+- **THEN** the modes are shown with no winner's screen

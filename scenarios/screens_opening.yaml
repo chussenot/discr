@@ -1,0 +1,17 @@
+# match-hud-and-screens 3.2: boot to the first menu, nothing pressed until the
+# title.  LAUNCHER plays LORI.NSQ (36 frames, $2d50 after both decodes, d0 the
+# frame) and then 50.NSQ ($2e32) until SPACE or fire; PROGRAM then shows seven
+# credit cards ($9564, a5 the card's record) until a key or fire.  `vbls` is
+# the number of VBLs since the capture before.
+#
+#   python3 scripts/screens_hatari.py scenarios/screens_opening.yaml --work DIR
+name: screens_opening
+steps:
+  - {boot: true}
+  - capture_seq:
+      - {tag: "logo%02d", pc: 0x2d50, reg: d0, first: 0, last: 35, src: launcher, timed: true}
+      - {tag: "title%02d", pc: 0x2e32, reg: d0, first: 0, last: 49, src: launcher, timed: true}
+  - {tap: Fire}
+  - capture_seq:
+      - {tag: "credit%d", pc: 0x9564, reg: a5, values: [0x5f10, 0x5f1a, 0x5f24, 0x5f2e, 0x5f38, 0x5f42, 0x5f4c], timed: true}
+  - {capture: credit_again, at: "pc = $9564 && a5 & $ffff = $5f10"}

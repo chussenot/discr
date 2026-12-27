@@ -1,0 +1,22 @@
+# match-hud-and-screens 3.2: what skips the opening.
+#   - the logo: nothing (SPACE and fire pressed, it still plays to frame 35);
+#   - the title animation: SPACE or fire; another key does nothing;
+#   - the credits: any key, or fire on either joystick.
+# Each capture is reached only if the sequence did (or did not) go on.
+name: screens_skip
+steps:
+  - {boot: true}
+  - {until: "pc = $2d50 && d0 & $ffff = 5"}
+  - {key: 57}
+  - {tap: Fire}
+  - {capture: logo_after_space_and_fire, at: "pc = $2d50 && d0 & $ffff = 35", src: launcher}
+  - {until: "pc = $2e32 && d0 & $ffff = 5"}
+  - {key: 30}     # A
+  - {key: 28}     # Return
+  - {capture: title_after_other_keys, at: "pc = $2e32 && d0 & $ffff = 30", src: launcher}
+  - {key: 57}     # SPACE: the title is left
+  - {capture: first_credit, at: "pc = $9564 && a5 & $ffff = $5f10"}
+  - {key: 30}     # any key leaves the credits
+  - {wait: 100}
+  - {capture: menu_after_a_key, at: buttons}
+  # Fire on the second joystick is tried in screens_two_players.

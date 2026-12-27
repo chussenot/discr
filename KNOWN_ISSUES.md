@@ -353,3 +353,22 @@ invented: after 256 failed draws `ai.rs` `throw_blind` adds 1 to its own copy
 of the stride, for that call only. A replay with a computed opponent can
 diverge at such a call, and the frame the original loses there is not
 reproduced (discr-1e1.1.2.5).
+
+---
+
+# Front-end captures (match-hud-and-screens 3)
+
+**`hatari-event keydown 1` presses the 1 key, not Escape.** Hatari reads a
+one-character argument as that character. Send `0x01`.
+`scripts/screens_hatari.py` does; `collect.py`'s `stkey("Escape")` still sends
+`1` (no caller uses it).
+
+**Breakpoint conditions take no parentheses.** `(d3 & $ffff) = 5` is refused
+with "Unrecognized number prefix"; write `d3 & $ffff = 5`. The refusal is only
+text in the log: check for "added", or the breakpoint is silently absent.
+
+**A joystick press in fast forward can vanish.** Press and release can reach
+Hatari between two polls. Turn `--fast-forward` off around the press.
+
+**Credits and menus listen only when they are drawn.** A key sent while a file
+loads is lost; tap until the next screen's breakpoint hits.

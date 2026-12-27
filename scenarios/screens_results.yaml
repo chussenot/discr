@@ -1,0 +1,97 @@
+# match-hud-and-screens 3.2: CHALLENGE won, lost and drawn, then the screen that
+# asks whether to keep a character's points.
+#
+# Every match is ended by the clock: at the first loop iteration ($969e) the two
+# score words ($6d12, $6d92) are written and the clock ($6c7c, $6c81) is set to
+# its last frame, so that the program itself raises the time-up flag $6c82,
+# compares the scores and runs the end sequences.  These are pokes: no input
+# wins a match here.
+name: screens_results
+steps:
+  - {boot: true}
+  - {menu: true}
+  - {tap: Fire}          # ONE PLAYER
+  - {wait: 100}
+  - {tap: Fire}          # MACDO
+  - {wait: 100}
+  # won
+  - {tap: Right}         # CHALLENGE
+  - {tap: Fire}
+  - {wait: 100}
+  - {tap: Right, times: 8}   # DOUGH
+  - {capture: opponent_dough, at: faces}
+  - {tap: Fire}
+  - {capture: versus_dough, at: versus}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $5", "w w $6d92 $1", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: result_won, at: result}
+  - {tap: Fire}
+  - {wait: 100}
+  - {capture: modes_after_won, at: buttons}
+  # lost
+  - {tap: Right}
+  - {tap: Fire}
+  - {wait: 100}
+  - {capture: opponents_after_won, at: faces}   # MACDO now ranked in the grid
+  - {tap: Right, times: 8}
+  - {tap: Fire}
+  - {capture: versus_after_won, at: versus}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $1", "w w $6d92 $5", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: result_lost, at: result}
+  - {tap: Fire}
+  - {wait: 100}
+  - {capture: modes_after_lost, at: buttons}
+  # drawn: equal scores, the match goes on with the clock at 00:00
+  - {tap: Right}
+  - {tap: Fire}
+  - {wait: 100}
+  - {tap: Right, times: 8}
+  - {tap: Fire}
+  - {capture: versus_before_draw, at: versus}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $3", "w w $6d92 $3", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {until: "pc = $969e"}
+  # short: the opponent plays on, and its first hit would break the tie
+  - {wait: 100}
+  - {state: drawn_still_playing}
+  - {until: "pc = $969e"}           # the loop still runs
+  - when: "pc = $969e"
+    do: ["w w $6d12 $63"]           # player one ahead, whatever was hit
+  - {capture: result_after_draw, at: result}
+  - {tap: Fire}
+  - {wait: 100}
+  - {capture: modes_after_draw, at: buttons}
+  # choosing a character that has points asks whether to keep them
+  - {key: 1}
+  - {capture: credits_after_escape, at: "pc = $9564 && a5 & $ffff = $5f10"}
+  - {key: 30}
+  - {wait: 100}
+  - {tap: Fire}          # ONE PLAYER
+  - {wait: 100}
+  - {capture: select_with_points, at: faces}
+  - {tap: Fire}
+  - {wait: 100}
+  - {capture: keep_points, at: buttons}
+  - {tap: Right}
+  - {capture: erase_points, at: buttons}
+  - {tap: Left}
+  - {tap: Fire}          # the left button
+  - {wait: 100}
+  - {capture: modes_points_kept, at: buttons}
+  - {key: 1}
+  - {until: "pc = $9564"}
+  - {wait: 20}
+  - {key: 30}
+  - {wait: 100}
+  - {tap: Fire}
+  - {wait: 100}
+  - {tap: Fire}          # MACDO again
+  - {wait: 100}
+  - {tap: Right}         # the right button
+  - {tap: Fire}
+  - {wait: 100}
+  - {capture: modes_points_erased, at: buttons}

@@ -23,9 +23,9 @@ Implements: game-ui / "Opening sequence"; game-ui / "Main menu and options"; gam
 Depends on: none
 Validation: each scenario runs twice with the same screen hashes
 
-- [ ] 3.1 Establish which program draws the menus and where OPTIONS.DAT, HEADS.DAT and DECOR00 are used
-- [ ] 3.2 Add Hatari scenarios for boot to menu, every menu path, selection, pause, and won, lost and drawn matches; commit hashes and provenance
-- [ ] 3.3 Write the measured flow into `docs/disc-notes.md` and revise the requirements
+- [x] 3.1 Establish which program draws the menus and where OPTIONS.DAT, HEADS.DAT and DECOR00 are used
+- [x] 3.2 Add Hatari scenarios for boot to menu, every menu path, selection, pause, and won, lost and drawn matches; commit hashes and provenance
+- [x] 3.3 Write the measured flow into `docs/disc-notes.md` and revise the requirements
 
 ## 4. Opening sequence
 

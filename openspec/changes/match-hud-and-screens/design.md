@@ -54,11 +54,33 @@ Non-goals: new menus, settings or localisation; mode rules and progression; soun
 - Hatari sessions depend on timing; earlier captures missed their window. Record scripts
   and savestates.
 
+## Findings (group 3, measured on Hatari)
+
+Full account: `docs/disc-notes.md`, "The screens outside a match". Records:
+`tests/fixtures/screens_*.ndjson`.
+
+- `LAUNCHER.HA` plays the two NSQ files; `PROGRAM.HA` draws every other screen.
+  `OPTIONS.DAT` holds the menu graphics, `HEADS.DAT` the eight player records
+  (name, points, two picture pointers), `DECOR00.DAT` is the backdrop of all
+  front screens.
+- There are 15 opponents and the grid has 16 faces: the sixteenth is the
+  player's, placed by rank.
+- There is no options screen, no game-over picture besides the winner's screen,
+  and no drawn result.
+- The selection screens are lit and blink: a capture fixes the animation phase
+  (`AT` in `scripts/screens_hatari.py`). The pointer has 8 animation frames of
+  5 VBLs, the lit face alternates every 4.
+- For `game-modes-and-progression`: the tournament is four matches (manual:
+  eight), points and ranks as in the notes, `HEADS.DAT` is written back with
+  them (code-read), abandoned and two-player matches give no points.
+- For `disc-assets`: the original's `DECOR00` picture is what
+  `backdrops.ndjson` hashes for opponent 0.
+
+Not recorded: the dissolve transitions and fades between screens (group 5 and 6
+will need them measured or ruled out of pixel equality), the knockout and fall
+endings' own path to these screens, the disk-error screen (`$1558a`).
+
 ## Open Questions
 
-- Where the menu code is, and the layout of OPTIONS.DAT (37260 bytes) and HEADS.DAT
-  records beyond the 8-character name.
-- Whether the 15 opponent names in `PROGRAM.HA` and the selection screen's face count agree.
-- DECOR00's layout and whether it is a menu picture.
 - Owner: include `DISC.PCH` (not original)? Offer any non-original keys (for example Esc
   from game over)?

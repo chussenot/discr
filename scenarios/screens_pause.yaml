@@ -1,0 +1,41 @@
+# match-hud-and-screens 3.2: pause and abandon, CHALLENGE against DOUGH.
+#
+# First pause by writing $6c57 at the first loop iteration, so that the frozen
+# frame is the same in every run; then P (ST scancode 25) as a player would.
+# `paused` is the loop at $1208a, reached only while the game is paused: each
+# capture after other input shows that the input did not resume it.
+name: screens_pause
+steps:
+  - {boot: true}
+  - {menu: true}
+  - {tap: Fire}
+  - {wait: 100}
+  - {tap: Fire}
+  - {wait: 100}
+  - {tap: Right}         # CHALLENGE
+  - {tap: Fire}
+  - {wait: 100}
+  - {tap: Right, times: 8}
+  - {tap: Fire}
+  - {capture: versus, at: versus}
+  - when: "pc = $969e"
+    do: ["w b $6c57 $ff"]
+  - {tap: Fire}
+  - {capture: paused, at: paused}
+  - {wait: 200}
+  - {capture: paused_later, at: paused}
+  - {key: 15}            # Tab
+  - {key: 57}            # Space
+  - {key: 28}            # Return
+  - {tap: Fire}
+  - {capture: paused_after_tab_space_return_fire, at: paused}
+  - {key: 25}            # P: resumes
+  - {until: "pc = $969e"}
+  - {wait: 100}
+  - {key: 25}            # P: pauses
+  - {until: "pc = $1208a"}
+  - {key: 25}
+  - {until: "pc = $969e"}
+  - {key: 1}             # Escape: abandon, back to the mode row
+  - {wait: 100}
+  - {capture: modes_after_abandon, at: buttons}

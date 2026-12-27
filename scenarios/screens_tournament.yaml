@@ -1,0 +1,56 @@
+# match-hud-and-screens 3.2: TOURNAMENT won (four matches) and lost.  The
+# opponents are drawn at random ($11744), so each is written at $9628 before the
+# versus screen ($6c60 and the record pointer $6d96); matches end by the clock
+# as in screens_results.  After the fourth win the program draws a fifth
+# opponent it never shows ($118a2 -> $11744): left out of those two records.
+name: screens_tournament
+steps:
+  - {boot: true}
+  - {menu: true}
+  - {tap: Fire}          # ONE PLAYER
+  - {wait: 100}
+  - {tap: Fire}          # MACDO
+  - {wait: 100}
+  - {tap: Right, times: 2}
+  - when: "pc = $9628"
+    do: ["w w $6c60 1", "w l $6d96 $799e"]
+  - {tap: Fire}          # TOURNAMENT
+  - {capture: versus_round1, at: versus}
+  - when: "pc = $9628"
+    do: ["w w $6c60 2", "w l $6d96 $797e"]
+  - when: "pc = $969e"
+    do: ["w w $6d12 $5", "w w $6d92 $1", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: versus_round2, at: versus}
+  - when: "pc = $9628"
+    do: ["w w $6c60 3", "w l $6d96 $795e"]
+  - when: "pc = $969e"
+    do: ["w w $6d12 $5", "w w $6d92 $1", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: versus_round3, at: versus}
+  - when: "pc = $9628"
+    do: ["w w $6c60 4", "w l $6d96 $793e"]
+  - when: "pc = $969e"
+    do: ["w w $6d12 $5", "w w $6d92 $1", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: versus_round4, at: versus}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $5", "w w $6d92 $1", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: result_tournament_won, at: result, random_opponent: true}
+  - {tap: Fire}
+  - {wait: 100}
+  - {capture: modes_after_tournament, at: buttons, random_opponent: true}
+  # lost in the first round
+  - {tap: Right, times: 2}
+  - when: "pc = $9628"
+    do: ["w w $6c60 1", "w l $6d96 $799e"]
+  - {tap: Fire}
+  - {capture: versus_round1_again, at: versus}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $1", "w w $6d92 $5", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: result_tournament_lost, at: result}
+  - {tap: Fire}
+  - {wait: 100}
+  - {capture: modes_after_tournament_lost, at: buttons}

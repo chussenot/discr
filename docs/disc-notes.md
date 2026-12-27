@@ -4038,6 +4038,141 @@ shared tail's end (`$ac78`).
 Not seen in any recording: states 24, 25, 28, 29, 30. Seen only by the random
 search and not implemented for player 2: 13, 14, 21, 22.
 
+## The screens outside a match (match-hud-and-screens 3)
+
+Recorded on Hatari only (every one of these screens touches the floppy):
+`scenarios/screens_*.yaml`, `tests/fixtures/screens_*.ndjson`,
+`tests/fixtures/screens.provenance.md`. Pictures were looked at, not committed.
+"Code-read" marks what the recordings do not show.
+
+### Which program draws what
+
+* `LAUNCHER.HA` (load `$1000`) plays `LORI.NSQ` and `50.NSQ`, then loads
+  `PROGRAM.HA`. (The boot sector's EXO-7 text screen belongs to the crack.)
+* `PROGRAM.HA`, resident, draws everything else. Top level: `$8000` init,
+  `$8c10` front screens, `$116ac` opponent setup, `$9628` versus screen and
+  match, `$11782` what follows (D0 = 0: another match, else `$8c10`).
+
+| screen | routine | files |
+|---|---|---|
+| credit cards | `$9536`, records `$5f10` (10 bytes) | `DISC.DAT` `$6ae80`, `GENERIC.DAT` `$6bf40` (list `$67fa`) |
+| main menu, character grid | `$8f8c`, `$904a`, `$8dd0`, `$91ea` | `DECOR00.DAT`, `OPTIONS.DAT` |
+| CONTINUE / RESET | `$90c6` | same |
+| mode row, opponent grid | `$916c`, `$8cdc`, `$8d32` | same |
+| versus | `$92b6` | same |
+| result | `$942c` | same |
+| victory | `$95ac` | `VIC.DAT` at `$156fc` (`$154ac`) |
+
+* `DECOR00.DAT` is the backdrop of every front screen: `$154dc` with
+  `$6c60 = 0`. At the main menu `$156fc` holds the 32032 bytes hashed for
+  opponent 0 in `backdrops.ndjson`, and rows 0-179 of the shown screen equal
+  its picture (buttons cover the rest), so that record is the reference for
+  the decoder too.
+* `OPTIONS.DAT` is loaded at `$6ae80` on each entry (`$680e`): portraits, name
+  and rank plates, buttons, pointer, labels. Resident tables `$5f56`-`$628e`
+  point into it; each entry is a long address and two words.
+* `HEADS.DAT` (256 bytes, loaded once at `$79be`) is the eight player
+  characters, 32 bytes each: name (8), points word (`+8`), portrait pointer
+  (`+$a`), name-plate pointer (`+$e`). `$15556` writes it back (name at
+  `$6a38`) on each entry to the front screens, so points persist on the floppy
+  (code-read; the recordings protect the floppy). The 15 opponents are the
+  records at `$77de` in the program, same layout; `$6c60 = n` is record
+  `15 - n`.
+
+### The flow
+
+```
+LORI.NSQ -> 50.NSQ (loops) --Space or fire--> load -> credits (loop)
+  --any key or fire--> ONE PLAYER / TWO PLAYERS
+ONE:  SELECT YOUR PLAYER -> [CONTINUE / RESET] -> mode row
+      mode row --Escape--> credits
+      TRAINING      match, match, match ----------------------> mode row
+      CHALLENGE     SELECT YOUR OPPONENT -> versus -> match -> result -> mode row
+      TOURNAMENT    (versus -> match) x4, stops at a loss ---> result -> mode row
+      CHAMPIONSHIP  (versus -> match) x15; loss: result; after the 15th: victory
+                    -> mode row
+TWO:  SELECT THE FIRST PLAYER -> [C/R] -> SELECT THE SECOND PLAYER -> [C/R]
+      -> (versus -> match) until one leads by two -> result -> credits -> menu
+```
+
+Versus, result and victory wait for fire (either joystick), with no time limit.
+
+### Opening
+
+* `LORI.NSQ`: 36 frames, 6 VBLs each; frames 29-35 are one still picture.
+  Space and fire do not shorten it.
+* `50.NSQ`: 50 frames, 3 to 10 VBLs each (about 360 a loop:
+  the decoder's own time, so one can differ by a VBL between runs), looping until Space or fire on joystick 1. A letter or
+  Return does nothing.
+* Credits (`PROGRAM.HA`): seven cards, 211 VBLs each including the dissolve,
+  looping. Any key, or fire on either joystick, goes to the menu.
+
+### Controls, screen by screen
+
+* **Two buttons / four buttons** (`$91ea`): left and right move an arrow one
+  button and stop at the ends; up and down do nothing; fire chooses. The arrow
+  starts on the leftmost button. Escape works on the mode row only.
+* **Character grid** (`$8dd0`, two rows of four, rank plate above each face):
+  left and right step through the eight and wrap; up and down change row and
+  stop at the edge; fire chooses; the chosen face blinks. Escape does nothing.
+  Player two uses joystick 2 (`$6c59`) and cannot take player one's face.
+* **CONTINUE / RESET** appears when the chosen character has points: CONTINUE
+  keeps them, RESET writes 0.
+* **Mode row** (`$916c`): above TRAINING / CHALLENGE / TOURNAMENT /
+  CHAMPIONSHIP stand 16 faces in rank order, the 15 opponents with the player's
+  own face inserted where their points put them. It is the same grid as
+  SELECT YOUR OPPONENT (two rows of eight, own face skipped, wrapping).
+* The keyboard moves nothing in any menu.
+
+### Versus and result screens
+
+* Versus: both faces with rank plates, "VERSUS", and at the bottom the mode.
+  Tournament adds 1/8 FINAL, 1/4 FINAL, 1/2 FINAL, FINAL at the top. Two
+  players see the label CHALLENGE, and ADVANTAGE under the player who is ahead
+  in wins. The two players swap sides (and so places on this screen) after
+  every match.
+* Result: one face, its rank plate, name, "WINNER", and the mode.
+* Victory: `VIC.DAT`, "CONGRATULATIONS! YOU BECOME GREAT GUIDE!".
+
+### What follows a match (`$11782`)
+
+* Time-up with equal scores ends nothing: the match goes on with the clock at
+  00:00 and `$6c82` set until the scores differ (or somebody is out). There is
+  no drawn result.
+* CHALLENGE: result screen, win or lose. TOURNAMENT: the next versus screen
+  after each of the first three wins; a result screen after the fourth or after
+  a loss. **Four matches**, not the manual's eight; the opponents are drawn at
+  random without repeat (`$11744`). CHAMPIONSHIP: opponents 1 to 15 in order,
+  no result screen between wins.
+* TRAINING: three stages (`$6c60` 16, 17, 18; clock 01:00), each ending in the
+  next; no screen of its own.
+* Two players: the result screen comes once a player leads by two wins: 2-0,
+  or after 1-1 at 3-1.
+
+**Points** (the record's `+8`; ranks below). Measured, all by time-up: a win in
+CHALLENGE over a stronger opponent added 1/8 of the opponent's points
+(1024 -> +128, twice); tournament wins added 8, 16, 32, 45 and then a bonus of
+1000 (total 1101); winning the championship set 16400 (`$4010`). Code-read: a
+knockout adds 1/4, not 1/8; a win over a weaker opponent adds nothing; a
+CHALLENGE loss to a weaker opponent takes 1/4 (time-up) or 1/8 of the player's
+own points; a tournament or championship loss takes nothing; the cap is 16383;
+two-player matches and abandoned matches give nothing.
+
+**Ranks** (`$11e9a`), with plates seen on the versus screens: 0 NOVICE, 256
+APPRENTICE, 512 DISCIPLE, 1024 INITIATED, 2048 VETERAN, 4096 CHAMPION, 8192
+MASTER, 16384 GREAT GUIDE.
+
+### Pause and abandon
+
+* P (scancode `$19`) toggles `$6c57`; the loop at `$1208a` holds the last frame
+  with nothing drawn over it. Tab, Space, Return and fire do not resume it.
+  Only `$19` does in the code, so the manual's Tab and Break are not in this
+  image.
+* Escape (`$6c56 = 1`, checked once per loop iteration at `$97d0`). One player:
+  straight to the mode row, no result screen. Two players: the result screen,
+  naming the player ahead in wins (the first player when level: code-read, only
+  "first player ahead" was recorded), then the credits.
+
 
 ## Player 2's animation is computed, not fed (live-opponent-animation 3)
 

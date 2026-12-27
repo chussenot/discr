@@ -1,0 +1,29 @@
+# match-hud-and-screens 3.2: TRAINING, three stages (opponent 16, 17, 18) each
+# ended by the clock.  No versus and no result screen.
+name: screens_training
+steps:
+  - {boot: true}
+  - {menu: true}
+  - {tap: Fire}          # ONE PLAYER
+  - {wait: 100}
+  - {tap: Fire}          # MACDO
+  - {wait: 100}
+  - {tap: Fire}          # TRAINING
+  - {until: "pc = $969e"}
+  - {wait: 100}
+  - {state: training_stage1}
+  - when: "pc = $969e"
+    do: ["w l $6c7c 0", "w b $6c81 0"]
+  - {until: "pc = $9628"}
+  - {until: "pc = $969e"}
+  - {wait: 100}
+  - {state: training_stage2}
+  - when: "pc = $969e"
+    do: ["w l $6c7c 0", "w b $6c81 0"]
+  - {until: "pc = $9628"}
+  - {until: "pc = $969e"}
+  - {wait: 100}
+  - {state: training_stage3}
+  - when: "pc = $969e"
+    do: ["w l $6c7c 0", "w b $6c81 0"]
+  - {capture: modes_after_training, at: buttons}

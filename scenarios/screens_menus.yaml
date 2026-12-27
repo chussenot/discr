@@ -1,0 +1,62 @@
+# match-hud-and-screens 3.2: the main menu, the character grid and the mode row.
+# One press moves one place; the buttons stop at the ends, the face grid wraps.
+# Joystick 1 throughout; `key: 1` is Escape.
+name: screens_menus
+steps:
+  - {boot: true}
+  - {menu: true}
+  - {capture: main_one, at: buttons}
+  - {tap: Left}
+  - {capture: main_left_at_end, at: buttons}
+  - {tap: Up}
+  - {tap: Down}
+  - {capture: main_after_up_down, at: buttons}
+  - {tap: Right}
+  - {capture: main_two, at: buttons}
+  - {tap: Right}
+  - {capture: main_right_at_end, at: buttons}
+  - {tap: Left}
+  - {tap: Fire}
+  - {wait: 100}
+  # The eight characters, one player.
+  - {capture: select_first, at: faces}
+  - {tap: Left}
+  - {capture: select_left_of_first, at: faces}
+  - {tap: Right}
+  - {tap: Up}
+  - {capture: select_up_from_top_row, at: faces}
+  - {tap: Down}
+  - {capture: select_down, at: faces}
+  - {tap: Down}
+  - {capture: select_down_from_bottom_row, at: faces}
+  - {tap: Up}
+  - {key: 1}
+  - {capture: select_after_escape, at: faces}
+  - each: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - {tap: Right, times: "{i}"}
+      - {capture: "select_face{i}", at: faces}
+      - {tap: Fire}
+      - {wait: 100}
+      - {capture: "modes_as_face{i}", at: buttons}
+      - {key: 1}      # Escape: the credits, then the main menu again
+      - {capture: "credits_from_modes{i}", at: "pc = $9564 && a5 & $ffff = $5f10"}
+      - {key: 30}
+      - {wait: 100}
+      - {capture: "main_from_modes{i}", at: buttons}
+      - {tap: Fire}
+      - {wait: 100}
+  # The mode row, as the first character.
+  - {tap: Fire}
+  - {wait: 100}
+  - {capture: modes_training, at: buttons}
+  - {tap: Left}
+  - {capture: modes_left_at_end, at: buttons}
+  - {tap: Right}
+  - {capture: modes_challenge, at: buttons}
+  - {tap: Right}
+  - {capture: modes_tournament, at: buttons}
+  - {tap: Right}
+  - {capture: modes_championship, at: buttons}
+  - {tap: Right}
+  - {capture: modes_right_at_end, at: buttons}

@@ -1,0 +1,37 @@
+# match-hud-and-screens 3.2: CHAMPIONSHIP.  Opponents come in order, 1 to 15;
+# to reach the end, the second versus screen is made to show opponent 15 ($6c60
+# written at $9628).  Matches end by the clock as in screens_results.
+name: screens_championship
+steps:
+  - {boot: true}
+  - {menu: true}
+  - {tap: Fire}          # ONE PLAYER
+  - {wait: 100}
+  - {tap: Fire}          # MACDO
+  - {wait: 100}
+  - {tap: Right, times: 3}
+  - {tap: Fire}          # CHAMPIONSHIP
+  - {capture: versus_first, at: versus}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $5", "w w $6d92 $1", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: versus_second, at: versus}     # no result screen in between
+  - when: "pc = $969e"
+    do: ["w w $6d12 $1", "w w $6d92 $5", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: result_championship_lost, at: result}
+  - {tap: Fire}
+  - {wait: 100}
+  - {capture: modes_after_lost, at: buttons}
+  - {tap: Right, times: 3}
+  - when: "pc = $9628"
+    do: ["w w $6c60 15", "w l $6d96 $77de"]
+  - {tap: Fire}
+  - {capture: versus_last, at: versus}
+  - when: "pc = $969e"
+    do: ["w w $6d12 $5", "w w $6d92 $1", "w l $6c7c 0", "w b $6c81 0"]
+  - {tap: Fire}
+  - {capture: victory, at: victory}
+  - {tap: Fire}
+  - {wait: 100}
+  - {capture: modes_after_victory, at: buttons}
