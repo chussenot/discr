@@ -74,10 +74,11 @@ passes it; do not remove it.
 
 ## Game behaviour that constrains the scenarios
 
-**TRAINING never serves the disc.** The default mode is a timed warm-up: the
-disc stays parked in a wall slot, the opponent strolls in near the end, and
-the round expires with nothing thrown. `disc_flight` and `tile_hit` therefore
-run with `mode: challenge`, which is a real bout.
+**TRAINING is a poor capture target.** Its first stage has no opponent and no
+throw of theirs, so `disc_flight` and `tile_hit` run with `mode: challenge`.
+(This used to read "TRAINING never serves the disc": retracted. In the third
+stage the opponent serves every few seconds,
+`tests/fixtures/training_hatari.ndjson`.)
 
 **A CHALLENGE round is short.** Standing still loses quickly -- roughly 300 to
 500 frames from the cached savestate. Scenario windows have to fit inside

@@ -39,8 +39,8 @@ Implements: game-modes / "Training stages"; game-modes / "Training targets"; gam
 Depends on: 3; 1; bonus-system
 Validation: `mise run core-check`; `mise run app-check`
 
-- [ ] 5.1 Record one Hatari run of the three stages (no opponent, disc holders, targets) as the reference
-- [ ] 5.2 Stages 16-18 with AI tables 17/18 and target marks; compare with 5.1
+- [x] 5.1 Record one Hatari run of the three stages (no opponent, disc holders, targets) as the reference
+- [x] 5.2 Stages 16-18 with AI tables 17/18 and target marks; compare with 5.1
 
 ## 6. Two-player series
 

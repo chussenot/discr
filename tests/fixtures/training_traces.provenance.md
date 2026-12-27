@@ -1,0 +1,42 @@
+# training_stage1..3.ndjson -- provenance
+
+game-modes-and-progression 5.2. One whole training stage each, from the first
+row of its match loop to three rows past the exit.
+
+    python3 scripts/training_traces.py --seed seeds/match_training.seed \
+        --oracle oracle/disc-oracle --out tests/fixtures
+
+| file | sha256 |
+|---|---|
+| `training_stage1.ndjson` | `4df19029eda390225b56d22b9d8b7949e090ae620dd5f6379cf3e74c9f46faf8` |
+| `training_stage2.ndjson` | `c693582a83e6026acc286ee9109f4899fccd36dad359560217a8bc38b308255b` |
+| `training_stage3.ndjson` | `50fa573bf6034eaf47a90b9eafcd51c7c4387e3e92340ab57597a526ae32ac09` |
+| `training_stage3.ai.json` | `1c0905a50f36f44891be32004ea719861738a2f434162ae982ded01b6c0e0da5` |
+
+* **Seed**: `seeds/match_training.seed` (gitignored), sha256
+  `2a920ae7618601cba0c83da2d845bbde2a52186e50af0a3c130dd79f6ae34308`.
+* **Oracle only.** Not compared with Hatari frame by frame; the Hatari run of
+  the three stages is `training_hatari.ndjson`.
+* Joystick input is random, one script per session (`random.Random(2680)` for
+  stages 1 and 3, `random.Random(64)` for stage 2), picked among a few
+  thousand for short stages that show the rules. Every stage here ends with a
+  fall.
+* `state_sha256` and the discs' `sx`/`sy`, which no replay reads, are removed.
+* `training_stage3.ai.json`: the stage begins with a manoeuvre latched; its
+  plan is read from `$6dac` at the trace's first row.
+
+What they show:
+
+| stage | rows | content |
+| --- | --- | --- |
+| 1, target practice | 205 | a mark goes out, is claimed for a point, player 1 falls |
+| 2, moving target | 354 | the dodging opponent, no mark, player 1 falls |
+| 3, dodging | 560 | a racket return scores for player 1; the opponent's disc hits them, scores and takes no energy |
+
+Replayed by `disc-tools` (`computed::training_stages`): every compared value,
+the opponent's bytes and `$6c5d`. Stages 2 and 3 are also replayed from
+`GameState::new_match`.
+
+A session with other input (`random.Random(2602)`, its third stage) diverged
+while the simulation lacked the fall from the far edge (`$105a4`); it replays in
+full since that was added.

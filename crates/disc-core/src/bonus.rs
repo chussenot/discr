@@ -6,6 +6,7 @@
 //! ```text
 //! $9c52  the gate, once per pass after the players: barrier, else tile,
 //!        else the 20-pass countdown and the roll ($9d24)
+//! $9d8a  training's gate: a target mark in stage 1, nothing in stages 2 and 3
 //! $9aea  mark the chosen position (bit 7 of the hit points) on both walls
 //! $9ca8  an unclaimed tile: marks off, then retract
 //! $1490c the removal draw, once per outer iteration: 2 -> 1 -> 0
@@ -37,6 +38,9 @@ pub const TILE_BREAKER: u16 = 3;
 pub const SHIELD: u16 = 4;
 /// Reacts to a disc from 50 deep.
 pub const LONG_REACH: u16 = 5;
+/// Training's target mark (`$9d8a`). It gives no power: player 1 takes only the
+/// point from a claim (`$9fba`).
+pub const TARGET: u16 = 10;
 
 /// `$9aa2`: (uses, video frames) of codes 1..=5.
 const TABLE: [(u16, u16); 5] = [(5, 0), (0, 500), (3, 0), (0, 1000), (0, 1000)];
@@ -45,6 +49,11 @@ const TABLE: [(u16, u16); 5] = [(5, 0), (0, 500), (3, 0), (0, 1000), (0, 1000)];
 /// `move.w #$1388,$6d1e; rts`. **ST bug**: a second claim of one object gets
 /// code 0 and these; nothing reads them but the countdown.
 const TABLE_CODE_0: (u16, u16) = (0x6d1e, 0x4e75);
+
+/// What it reads for [`TARGET`], 36 bytes past the table: `move.b $6c5d.w,d0`.
+/// **ST bug**, reachable only by a disc of player 2 on a mark, which no
+/// training stage has.
+const TABLE_TARGET: (u16, u16) = (0x1038, 0x6c5d);
 
 /// `$9b1c`, `$9ada`: the life of a tile or a barrier, in gate calls.
 const LIFE: u16 = 250;
@@ -55,11 +64,11 @@ const COUNTDOWN: u16 = 20;
 const GROWN: u8 = 7;
 /// The `$6e16`/`$6e17` byte of an object that is out.
 const OUT: u8 = 0xff;
-/// Both fighters' shield in training, `$9a88`.
 /// `$9b52`: the depth of the barrier.
 const BARRIER_DEPTH: i16 = 40;
 /// `$9b78`: a lower disc passes under it.
 const BARRIER_HEIGHT: i16 = 70;
+/// Both fighters' shield in training, `$9a88`.
 const TRAINING_SHIELD: u16 = 5000;
 
 /// One fighter's power: `$6d1c`/`$6d20`/`$6d1e` or `$6d9a`/`$6d9e`/`$6d9c`.
@@ -174,14 +183,14 @@ impl Bonus {
     }
 
     /// `$9c52`, once per pass. `rng` is `$6c5d` and `stride` `$6ab5`.
-    ///
-    /// Training takes another branch here (`$9d0c`), its target tiles, which are
-    /// not modelled.
+    /// `training` is [`MatchRecord::training_stage`]: training has no
+    /// countdown and no roll (`$9d0c`), and in its first stage a target mark
+    /// goes out as soon as nothing else is showing (`$9d8a`).
     pub fn gate(
         &mut self,
         rng: &mut u8,
         stride: u8,
-        mode: Mode,
+        training: Option<u8>,
         tiles: &mut [Tile; TILE_CELLS],
         tiles_far: &mut [Tile; TILE_CELLS],
     ) {
@@ -209,7 +218,14 @@ impl Bonus {
             }
         } else if self.life != 0 {
             self.life -= 1;
-        } else if mode != Mode::Training {
+        } else if let Some(stage) = training {
+            // $9d8a: the code is written in every stage, the mark only in the
+            // first ($9d90 tst $6c9e).
+            self.code = TARGET;
+            if stage == 0 && !self.no_placement {
+                self.place(rng, stride, tiles, tiles_far);
+            }
+        } else {
             self.countdown = self.countdown.wrapping_sub(1);
             if self.countdown == 0 {
                 self.countdown = COUNTDOWN;
@@ -248,15 +264,29 @@ impl Bonus {
         if self.no_placement {
             return;
         }
-        *rng = rng.wrapping_add(stride);
-        self.life = LIFE;
-        self.grown = 0;
         let Some(code) = code else {
+            *rng = rng.wrapping_add(stride);
+            self.life = LIFE;
+            self.grown = 0;
             self.barrier = OUT;
             self.pos = u16::from(*rng & 0x70);
             return;
         };
         self.code = code;
+        self.place(rng, stride, tiles, tiles_far);
+    }
+
+    /// `$9aea`: draw a position and put the tile there.
+    fn place(
+        &mut self,
+        rng: &mut u8,
+        stride: u8,
+        tiles: &mut [Tile; TILE_CELLS],
+        tiles_far: &mut [Tile; TILE_CELLS],
+    ) {
+        *rng = rng.wrapping_add(stride);
+        self.life = LIFE;
+        self.grown = 0;
         self.tile = OUT;
         self.pos = u16::from(*rng & 7);
         let cell = usize::from(self.pos) + 1;
@@ -297,11 +327,13 @@ impl Bonus {
         record.award_point(who);
         // $9fba: training gives player 1 the point only.
         if !(record.mode == Mode::Training && who == PlayerId::One) {
-            let (uses, frames) = self
-                .code
-                .checked_sub(1)
-                .and_then(|i| TABLE.get(usize::from(i)).copied())
-                .unwrap_or(TABLE_CODE_0);
+            let (uses, frames) = match self.code {
+                TARGET => TABLE_TARGET,
+                code => code
+                    .checked_sub(1)
+                    .and_then(|i| TABLE.get(usize::from(i)).copied())
+                    .unwrap_or(TABLE_CODE_0),
+            };
             self.held[who.index()] = Held {
                 code: self.code,
                 uses,

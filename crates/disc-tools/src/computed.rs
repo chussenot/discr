@@ -267,3 +267,100 @@ mod tests {
         assert_eq!(replay(&text, 100), replay(&spoiled.join("\n"), 100));
     }
 }
+
+#[cfg(test)]
+mod training_stages {
+    use super::Computed;
+    use crate::{Frame, checks, drive, feed_disc_inputs, seed_from};
+    use disc_core::{GameState, MatchConfig, Mode};
+
+    /// game-modes / "Training stages": stages 2 and 3 as `new_match` sets them
+    /// up, driven with the recording's joystick from the first pass, against
+    /// every compared value and the generator of every row of the original.
+    /// Nothing of the state comes from the recording but what a replay always
+    /// feeds (the disc owner byte) and the two inputs of the set-up: the frame
+    /// counter and player 1's rating. Stage 1's trace starts mid-match, where
+    /// only `tracecheck` can follow it.
+    #[test]
+    fn a_stage_set_up_here_plays_as_the_originals() {
+        for stage in [2u8, 3] {
+            let path = format!(
+                "{}/../../tests/fixtures/training_stage{stage}.ndjson",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let text = std::fs::read_to_string(path).expect("fixture");
+            let rows: Vec<serde_json::Value> = text
+                .lines()
+                .map(|l| serde_json::from_str(l).expect("json"))
+                .collect();
+            let frames: Vec<Frame> = text
+                .lines()
+                .map(|l| serde_json::from_str(l).expect("fixture line"))
+                .collect();
+            let vbl = u32::from(frames[0].vbl_6ab4);
+            let mut state = GameState::new_match(MatchConfig::new(Mode::Training, 15 + stage), vbl);
+            // The original runs its first pass in set-up's own frame, before
+            // any VBL; `tick` counts one first. Take that frame back off the
+            // counters.
+            state.frame = vbl - 1;
+            state.match_record.clock_sub += 1;
+            for held in &mut state.bonus.held {
+                held.frames += 1;
+            }
+            // What set-up does not write stays from the stage before: the
+            // disc records ($aa50 only idles them, none in flight) and the
+            // last mark's position, `$6e36`.
+            state.bonus.pos = frames[0].seed().bonus.pos;
+            state.discs = frames[0].seed().discs;
+            assert!(state.discs.iter().all(|d| d.active == 0));
+            for (n, (row, frame)) in rows.iter().zip(&frames).enumerate() {
+                if n > 0 {
+                    feed_disc_inputs(&mut state, &frames[n - 1].seed());
+                }
+                drive(&mut state, frame, false).expect("pacing");
+                for c in checks(frame, &state) {
+                    assert_eq!(c.got, c.expected, "stage {stage} row {n}: {}", c.field);
+                }
+                assert_eq!(
+                    u64::from(state.rng),
+                    row["rng_6c5d"].as_u64().expect("rng"),
+                    "stage {stage} row {n}: rng"
+                );
+            }
+            // Training's one end sequence has ended the match.
+            assert_eq!(state.finished, 1, "stage {stage}");
+            assert!(state.result().is_some(), "stage {stage}");
+        }
+    }
+
+    /// The target practice stage, which the recording enters mid-match: seeded
+    /// from its first row, every compared value and the generator to the end.
+    /// A mark goes out, is claimed for a point and the player falls.
+    #[test]
+    fn the_target_practice_stage_replays() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/training_stage1.ndjson"
+        );
+        let text = std::fs::read_to_string(path).expect("fixture");
+        let frames: Vec<Frame> = text
+            .lines()
+            .map(|l| serde_json::from_str(l).expect("fixture line"))
+            .collect();
+        let computed = Computed::load(std::path::Path::new(path), &text).expect("mode loads");
+        let mut state = seed_from(&frames);
+        computed.seed(&mut state);
+        for (n, w) in frames.windows(2).enumerate() {
+            feed_disc_inputs(&mut state, &w[0].seed());
+            let before = state.clone();
+            let (passes, _) = drive(&mut state, &w[1], false).expect("pacing");
+            let mut all = checks(&w[1], &state);
+            all.extend(computed.checks(n + 1, &before, &passes, &state));
+            for c in all {
+                assert_eq!(c.got, c.expected, "row {}: {}", n + 1, c.field);
+            }
+        }
+        assert_eq!(state.match_record.score, [1, 0]);
+        assert!(state.result().is_some());
+    }
+}

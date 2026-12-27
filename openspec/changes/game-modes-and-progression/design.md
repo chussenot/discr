@@ -154,6 +154,27 @@ the menus" and the order of the ranked list.
 - The credits screen the original shows between these menus is left to
   `match-hud-and-screens`.
 
+## Findings (task group 5)
+
+Fixtures `training_stage{1,2,3}.ndjson` (oracle, whole stages) and
+`training_hatari.ndjson` (Hatari, the three stages, no input and random input).
+
+- **The three stages reproduce.** Stages 2 and 3 set up by
+  `GameState::new_match` play every row of the original, opponent and `$6c5d`
+  included; stage 1 does from its trace's first row. Against Hatari the set-up
+  agrees, and an idle stage 1 or 2 lasts the same number of frames.
+- **The stage is the opponent number** less 16 (`$6c9e` and `$6c60` move
+  together), so the match record needs no stage field.
+- **A mark has no countdown** (`$9d0c`): training goes to `$9d8a` whenever
+  nothing is showing, and only stage 1 draws a position. With no input a new
+  mark follows every 260 frames. `$6e3a` reads 10 in every stage.
+- **Player 2 claiming a mark** (no stage lets them) would read a "power" from
+  the code after the table: uses `$1038`, frames `$6c5d` (**ST bug**, kept).
+- **Not training's, found on the way**: a session in which player 1 was hit at
+  the far edge (state 24) diverged, the original pushing them over it (`$105a4`
+  to state 31). The back-edge fall added by `original-audio` closes it; that
+  session then replays in full.
+
 ## Risks / Trade-offs
 
 - Menu branches not reached by a recording are code-read and could be misread.
@@ -163,8 +184,6 @@ the menus" and the order of the ranked list.
 
 ## Open Questions
 
-- Do the two back walls of a training stage behave as the arena table says on
-  hardware (marks on ∞ tiles)? Stage 1 seen on Hatari; stages 2 and 3 are task 5.1.
 - Where the eight player characters' initial data differ besides the name (portraits
   only, per the manual and records).
 - Owner: keep ratings across app restarts (not original)?

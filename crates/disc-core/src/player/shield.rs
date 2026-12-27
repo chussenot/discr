@@ -27,7 +27,9 @@ use super::{
     STATE_STUB, STATE_TURN, STRUCK_Y_CEILING_P2, STRUCK_Y_FLOOR, anim_tail, anim_tick, can_stand,
     enter_anim, run_out, seq,
 };
-use crate::{Cue, DirBits, Event, Input, Mode, Player, PlayerId, SteerHook, TILE_CELLS, Tile};
+use crate::{
+    Cue, DirBits, Event, Input, MatchRecord, Player, PlayerId, SteerHook, TILE_CELLS, Tile,
+};
 
 /// ST state 7: the shield swing.
 pub const STATE_SHIELD_SWING: u8 = 7;
@@ -285,7 +287,8 @@ pub fn shield_swing(player: &mut Player, anim: Anim) {
 /// round, picks up the stance's sideways push, and the defender is pushed one
 /// step back. An opponent's disc becomes the defender's, except for player 1
 /// in training (`$110b0`; player 2's copy has no such test). The caller moves
-/// the four possession counters when the owner changes.
+/// the four possession counters when the owner changes. In training's third
+/// stage player 1's return of the opponent's disc scores a point (`$110d6`).
 ///
 /// A disc outside the box is left for the body box. Height is not tested.
 pub(super) fn deflect(
@@ -294,7 +297,7 @@ pub(super) fn deflect(
     disc: &mut DiscSlot,
     x_cand: i16,
     z_cand: i16,
-    mode: Mode,
+    record: &mut MatchRecord,
     events: &mut Vec<Event>,
 ) -> Option<i16> {
     if !(STATE_SHIELD_SWING..=STATE_SHIELD_RIGHT).contains(&player.state_index) {
@@ -313,11 +316,14 @@ pub(super) fn deflect(
     disc.hook = SteerHook::None;
     disc.dir_kind = disc.dir_kind.wrapping_neg();
     disc.vel_x += push;
-    if !(who == PlayerId::One && mode == Mode::Training) {
+    // $110aa: only the other side's disc changes hands or scores.
+    let training = record.training_stage().filter(|_| who == PlayerId::One);
+    if training.is_none() {
         disc.aim = who;
+    } else if training == Some(2) && disc.aim == PlayerId::Two {
+        // $110ce-$110d6.
+        record.award_point(PlayerId::One);
     }
-    // $110d6: in training with $6c9e = 2 the return also scores a point.
-    // Not modelled: the simulation has no stage.
     player.world_y = match who {
         PlayerId::One => (player.world_y - PUSH_BACK).max(STRUCK_Y_FLOOR),
         PlayerId::Two => (player.world_y + PUSH_BACK).min(STRUCK_Y_CEILING_P2),

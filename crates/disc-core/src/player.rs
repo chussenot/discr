@@ -2653,15 +2653,7 @@ pub fn hit_test(
 
     // $11030: in states 7..10 the shield is tried first; a disc it does not
     // cover goes to the body box.
-    if let Some(z) = shield::deflect(
-        player,
-        PlayerId::One,
-        disc,
-        x_cand,
-        z_cand,
-        record.mode,
-        events,
-    ) {
+    if let Some(z) = shield::deflect(player, PlayerId::One, disc, x_cand, z_cand, record, events) {
         return z;
     }
 
@@ -2913,15 +2905,7 @@ pub fn p2_hit_test(
 
     // $c87e: in states 7..10 the shield is tried first; a disc it does not
     // cover, and every other state, goes to the body box.
-    if let Some(z) = shield::deflect(
-        player,
-        PlayerId::Two,
-        disc,
-        x_cand,
-        z_cand,
-        record.mode,
-        events,
-    ) {
+    if let Some(z) = shield::deflect(player, PlayerId::Two, disc, x_cand, z_cand, record, events) {
         return z;
     }
     strike(player, disc, x_cand, z_cand, own_bank, record, events)

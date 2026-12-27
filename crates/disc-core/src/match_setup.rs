@@ -132,6 +132,18 @@ pub struct MatchRecord {
     pub result: Option<Outcome>,
 }
 
+impl MatchRecord {
+    /// ST `$6c9e`, the training stage from 0, `None` outside training. `$116be`
+    /// starts it at 0 with opponent 16 and `$11782` raises both together.
+    #[must_use]
+    pub const fn training_stage(&self) -> Option<u8> {
+        match self.mode {
+            Mode::Training => Some(self.opponent.saturating_sub(TRAINING_OPPONENT)),
+            _ => None,
+        }
+    }
+}
+
 /// `$11530` / `$cd9e`: `(energy, reach, speed, damage)` of the first row of
 /// `$11542` whose threshold the value reaches. The comparison is signed
 /// (`$11528 cmp.w d1,d0; bge`).

@@ -63,9 +63,14 @@ impl Probe {
         }
     }
 
-    fn gate(&mut self, stride: u8, mode: Mode) {
-        self.bonus
-            .gate(&mut self.rng, stride, mode, &mut self.near, &mut self.far);
+    fn gate(&mut self, stride: u8, training: Option<u8>) {
+        self.bonus.gate(
+            &mut self.rng,
+            stride,
+            training,
+            &mut self.near,
+            &mut self.far,
+        );
     }
 
     /// `marked`: `[bank, cell]`, bank 0 the far one and cells from 0.
@@ -112,7 +117,7 @@ fn every_roll_value_has_the_originals_outcome() {
     for r in records {
         let (c, stride) = (num(&r["in"]["c"]) as u8, num(&r["in"]["stride"]) as u8);
         let mut p = Probe::idle(c);
-        p.gate(stride, Mode::Challenge);
+        p.gate(stride, None);
         p.check(&r["out"], &format!("roll {c} stride {stride}"));
     }
 }
@@ -129,7 +134,7 @@ fn an_object_lives_as_long_as_the_originals() {
         };
         let mut p = Probe::idle(c);
         for _ in 0..num(&r["in"]["calls"]) {
-            p.gate(stride, Mode::Challenge);
+            p.gate(stride, None);
         }
         p.check(&r["out"], &format!("{} {}", r["object"], r["in"]));
     }
@@ -141,10 +146,8 @@ fn the_gate_takes_the_originals_branch() {
     let mut seen = 0;
     for r in probes("gate") {
         let k = &r["in"];
-        // Training places its target tiles here (code 10): not modelled.
-        if opt(&k["mode"], 2) == 1 {
-            continue;
-        }
+        // `target` is the training stage, `$6c9e`.
+        let training = (opt(&k["mode"], 2) == 1).then(|| opt(&k["target"], 0) as u8);
         let mut p = Probe::idle(8);
         p.bonus.countdown = opt(&k["countdown"], 1) as u16;
         p.bonus.life = opt(&k["life"], 0) as u16;
@@ -164,11 +167,11 @@ fn the_gate_takes_the_originals_branch() {
             p.far[4].hp = 0x84;
             p.near[4].hp = 0x87;
         }
-        p.gate(0, Mode::Challenge);
+        p.gate(0, training);
         p.check(&r["out"], &format!("gate {k}"));
         seen += 1;
     }
-    assert_eq!(seen, 27);
+    assert_eq!(seen, 29);
 }
 
 #[test]

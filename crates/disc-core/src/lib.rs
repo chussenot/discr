@@ -339,7 +339,7 @@ impl GameState {
         self.bonus.gate(
             &mut self.rng,
             self.frame as u8,
-            self.match_record.mode,
+            self.match_record.training_stage(),
             &mut self.tiles,
             &mut self.tiles_far,
         );

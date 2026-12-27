@@ -404,6 +404,8 @@ struct Frame {
     /// likewise, and then the replay is a challenge match.
     #[serde(default)]
     mode_6ca0: Option<u8>,
+    #[serde(default)]
+    opp_6c60: Option<u8>,
 }
 
 /// Deserialize [`Frame::grid`]: 16 or 17 pairs. Any other width is a malformed
@@ -650,6 +652,9 @@ impl Frame {
             Some(1) => Mode::Training,
             _ => Mode::Challenge,
         };
+        // Training's stage follows from the opponent; only the match traces
+        // carry `$6c60`.
+        st.match_record.opponent = self.opp_6c60.unwrap_or(0);
         for (d, t) in st.discs.iter_mut().zip(&self.disc) {
             *d = DiscSlot {
                 // Part 10: `disc+$10` bit 7 is the ST's own liveness bit
@@ -754,8 +759,21 @@ impl Frame {
             ..Bonus::new_match(st.match_record.mode)
         };
         st.bonus.countdown = self.gate_6e3c.unwrap_or(st.bonus.countdown);
+        // A trace has no column for player 1's power. In training it is the
+        // shield, set up with player 2's and counted down with it (`$9a88`).
+        let p1_held = if st.match_record.mode == Mode::Training {
+            st.bonus.held[0]
+        } else {
+            Held::default()
+        };
         st.bonus.held = [
-            Held::default(),
+            Held {
+                frames: match p1_held.frames {
+                    0 => 0,
+                    _ => self.code_6d9c.unwrap_or(p1_held.frames),
+                },
+                ..p1_held
+            },
             Held {
                 code: self.bonus_6d9a.unwrap_or(0),
                 uses: self.code_6d9e.unwrap_or(0),
