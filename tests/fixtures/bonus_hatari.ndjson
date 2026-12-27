@@ -1,0 +1,10 @@
+{"run":"barrier","event":"forced_roll","counter":7235,"x":0,"code":0}
+{"run":"barrier","event":"turned_back_near","counter":7462,"x":64,"code":0}
+{"run":"barrier","event":"turned_back_far","counter":7463,"x":64,"code":0}
+{"run":"barrier","event":"withdrawn","counter":7469,"x":64,"code":0}
+{"run":"unclaimed","event":"forced_roll","counter":7235,"x":0,"code":0}
+{"run":"unclaimed","event":"tile_rolled","counter":7235,"x":0,"code":1}
+{"run":"unclaimed","event":"tile_withdrawn","counter":7494,"x":3,"code":1}
+{"run":"unclaimed","event":"tile_draw","counter":7494,"x":3,"code":1}
+{"run":"unclaimed","event":"tile_draw","counter":7496,"x":3,"code":1}
+{"run":"unclaimed","event":"tile_rolled","counter":7756,"x":3,"code":1}

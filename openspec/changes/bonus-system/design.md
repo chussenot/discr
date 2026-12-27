@@ -45,11 +45,52 @@ fighter's own code word to skip the loss, and the other word for doubling.
   `bonus_code1` is not Hatari-validated; rolls after that are oracle-only.
 - Fixtures replay with fed pass counts, so roll timing is right only in that mode.
 
+## Findings (tasks 1.1-1.3)
+
+Fixtures: `tests/fixtures/bonus_probes`, `barrier_window`, `barrier_state`
+(oracle) and `bonus_hatari` (Hatari), each with a `.provenance.md`.
+
+**Roll.** As read. Per 128 values: barrier 4, fast throw 4, double damage, long
+reach, shield 2 each, breaker 1, nothing 113. The roll is
+`$6c5d += $6ab5; & $7f`; a tile or barrier adds `$6ab5` again, and that byte
+`& 7` is the cell, or `& $70` the barrier's x. The countdown is reloaded to 20
+by the roll and only runs while neither object is out nor being removed.
+
+**Lifetime**, in gate calls with the rolling one as call 1: life reaches 0 at
+call 251, the marks clear at 252, and `$6e16` becomes 2 at 259 (the barrier's
+`$6e17` likewise). Two removal draws then take it to 0.
+
+**Early re-mint (1.3): none.** With `--watch` on `$6e16`/`$6e17` over 24 runs of
+6000 frames with `$6c5d` varied (`releases` records) there are 44 tile rolls.
+Every roll that follows another comes after that one was withdrawn (`$9cdc`):
+at least 109 frames later when it had been claimed, at least 279 when not. The
+only other writers of 0 are the removal draw (`$14912`) and match setup
+(`$9a56`, which zeroes `$6e3a` too). On Hatari an unclaimed code 1 tile stayed
+259 counts and the next object came 521 counts after it. `$6e3a` keeps the code
+after an expiry, so watching it alone does not show one. The 107-frame gap in
+`reports/part12-z8m.md` remains unexplained: its trace was not kept, and the
+report's "unclaimed" could not be checked.
+
+**Claim.** Only the struck wall's mark is removed at once; the other goes on the
+next gate call. A destroyed position is claimed like any other (the disc still
+turns; only `D4` differs, which draws a wall-impact flash). Two claims of one
+object in one pass would give the second code 0 (**ST bug**, probed as `code` 0:
+a point, no power).
+
+**Uses.** Spent by a damaged destructible tile and by every body strike,
+shielded ones included. A shield also stops the doubled damage.
+
+**Barrier.** See the two requirements. The test at `$9b3e` asks only that `$6e17` be
+`$ff`, so it keeps turning discs while retracting; Hatari showed two discs
+turned one count apart. Seen on Hatari: a green figure holding a white ball on a
+pink disc, mid-court. For 6.1: `barrier_window.ndjson` turns one disc at frame
+577; `bonus_probes.ndjson` `barrier_test` covers the edges.
+
+**For 2-5.** The frame countdown skips the one VBL in which the clock finds
+itself at 0000 (`$81ee`). Depth speed under fast throw replaces the fighter's
+speed before the input's own adjustment, at all eight sites.
+
 ## Open Questions
 
-- The capture in `reports/part12-z8m.md` shows a second mint about 107 frames
-  after an unclaimed one, which the gate as read should forbid. Which clears the
-  "tile out" flag early?
-- The barrier: what it looks like and whether its height test (`y >= 70`) means
-  only high throws. Needs a recording.
-- Position is drawn over destroyed tiles too; confirm a claim there with a probe.
+- Whether two claims of one object in one pass can happen in play (both discs on
+  the same position, both walls, same pass) was not observed.

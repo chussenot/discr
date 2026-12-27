@@ -1,12 +1,12 @@
 ## 1. Measure what no trace shows
 
-Implements: bonuses / "Mid-court barrier"; "Bonus roll"
+Implements: bonuses / "Mid-court barrier"; "Barrier deflection"; "Bonus roll"
 Depends on: none
 Validation: `mise run core-check`
 
-- [ ] 1.1 Probe the roll (`$9d24`) and each effect site with `--call`; commit inputs, outputs and provenance.
-- [ ] 1.2 Capture one match window with a barrier and a disc crossing it; revise its requirement.
-- [ ] 1.3 Resolve the early re-mint with `--watch` on `$6e16` and record the answer in design.md.
+- [x] 1.1 Probe the roll (`$9d24`) and each effect site with `--call`; commit inputs, outputs and provenance.
+- [x] 1.2 Capture one match window with a barrier and a disc crossing it; revise its requirement.
+- [x] 1.3 Resolve the early re-mint with `--watch` on `$6e16` and record the answer in design.md.
 
 ## 2. Place and expire bonus tiles
 
@@ -47,7 +47,7 @@ Validation: `mise run core-check`, `mise run app-check`
 
 ## 6. Mid-court barrier
 
-Implements: bonuses / "Mid-court barrier"
+Implements: bonuses / "Mid-court barrier"; "Barrier deflection"
 Depends on: 1, 2
 Validation: `mise run core-check`, `mise run app-check`
 
