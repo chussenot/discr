@@ -5,20 +5,8 @@
 //! taken from the recording: player 1's shield, which moves them, is not
 //! modelled.
 
-use std::cell::Cell;
-
 use super::{NO_CELL, anim_cell_for_cursor};
 use crate::{DirBits, DiscSlot, GameState, Input, Player, PlayerId, SteerHook, Tile};
-
-thread_local! {
-    static UNFED: Cell<bool> = const { Cell::new(false) };
-}
-
-/// Whether [`super::step`] keeps player 2's computed animation fields on this
-/// thread. The feed it otherwise protects is retired by group 3 of the change.
-pub(super) fn unfed() -> bool {
-    UNFED.get()
-}
 
 #[derive(serde::Deserialize)]
 struct Row {
@@ -115,7 +103,6 @@ fn seen(p: &Player) -> [(&'static str, i64); 8] {
 /// Runs a whole recording; returns the states player 2 was seen in, or the
 /// first frame and field that differ.
 fn replay(text: &str) -> Result<Vec<u8>, String> {
-    UNFED.set(true);
     let rows: Vec<Row> = text
         .lines()
         .map(|l| serde_json::from_str(l).expect("row"))

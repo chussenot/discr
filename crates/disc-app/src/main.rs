@@ -15,12 +15,9 @@
 //!   is not there.
 //! * Player 2 is driven by the original opponent AI, which the simulation runs
 //!   itself ([`GameState::opponent`]). The app adds no behaviour of its own.
-//! * [`MatchState::serve_workaround`] -- `disc-core`'s own auto-serve is
-//!   gated on player 2's `anim_cursor`, a field nothing in the crate advances
-//!   outside a replayed ST trace (`discr-b6x`), so it can never fire in a
-//!   live match. The workaround calls the same public `disc::serve` with the
-//!   same decoded constants; see its own doc for exactly what it does and
-//!   does not take over from core.
+//! * [`MatchState::serve_workaround`] -- a stand-in serve from when nothing
+//!   advanced player 2's `anim_cursor` live. `disc-core` does now, and group 4
+//!   of `live-opponent-animation` deletes the stand-in; see its own doc.
 //!
 //! # Assets
 //!
@@ -232,17 +229,13 @@ impl MatchState {
         self
     }
 
-    /// Work around a `disc-core` gap that would otherwise leave a freshly
-    /// simulated match with no way to ever put a disc in play.
+    /// Stand in for the opponent's throw release.
     ///
-    /// `GameState::update` already calls `disc::serve` for player 2 -- but
-    /// only when `player[1].anim_cursor` exactly matches one of
-    /// `disc::THROW_STATES`' four gates. `Player::anim_cursor`'s own doc
-    /// (`disc-core/src/types.rs`) says plainly that player 2's copy "stays
-    /// fed": nothing in `disc-core` advances it outside a replayed ST trace
-    /// (`discr-b6x`). A live match has no trace to feed it from, so that gate
-    /// can never open and player 2 -- the only player this game mode ever
-    /// lets serve -- would never throw a single disc.
+    /// Written when nothing advanced player 2's `anim_cursor` outside a trace
+    /// replay, so `GameState::update`'s gate on `disc::THROW_STATES` could not
+    /// open. `disc-core` now computes the cursor; this still fires first, on
+    /// the throw's first tick, and is to be deleted (`live-opponent-animation`
+    /// group 4).
     ///
     /// This calls the exact same public `disc::serve` `GameState::update`
     /// calls, with the same standing-throw constants from
@@ -308,8 +301,7 @@ impl MatchState {
 
     /// The opponent is holding fire in one of its standing-throw states: the
     /// point at which the ST releases a disc once the wind-up animation reaches
-    /// its release frame. `disc-core` cannot run that animation live yet, so
-    /// [`Self::serve_workaround`] stands in for the release.
+    /// its release frame. [`Self::serve_workaround`] stands in for the release.
     fn p2_wants_to_throw(&self, input: Input) -> bool {
         input.fire_held && matches!(self.cur.players[1].state_index, 15 | 16)
     }

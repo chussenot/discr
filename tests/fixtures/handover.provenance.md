@@ -89,3 +89,10 @@ not in how far `disc-core` gets before diverging on an unrelated field.
 those two measured numbers (21, 222) so a future regression is still caught,
 without implying the fixture is meant to grow into a fifth "whole fixture
 reproduces" record.
+
+## Later state (`live-opponent-animation` group 3)
+
+Player 2's animation is no longer fed. Both gates, bare and `--skip-waived`,
+now match 222 ticks and stop on `discs[0].active`; the figures 21 above are
+historical. The seed sha256 quoted above is older than the seed now on disk;
+the recording is used as it is and was not regenerated.

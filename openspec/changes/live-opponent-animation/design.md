@@ -114,3 +114,18 @@ delta and hit box on all 4,431 frames (`crates/disc-core/src/player/replay.rs`).
   15 (state 17 expected, 15 got), 14 ticks against a gate of 21. The same
   happens at the commit before this group, so it is not a sequence this group
   added.
+
+## Findings (group 3, discr-1e1.1.1.3)
+
+* The feed and the restore are gone, and every gate holds or rose: `handover`
+  bare 21 -> 222, `bonus` bare 22 -> 150, `bonus_code1` bare 17 -> 46.
+* Two player 2 gaps remain that are not animation (resyncing its animation
+  fields gives the same stops): `match_score` bare, `world_x` at frame 105
+  (92 expected, 100 got, on the entry to state 16); `input_latch_*`, the turn
+  (state 20) starts at frame 30, one before the original's.
+* The frame 15 stop on `handover` (discr-1e1.1.1.7) was the replay's seed, not
+  `disc-core`: frame 0 is mid-throw and player 2 was seeded with cell 0 and no
+  hold. `seed_from` now takes both players' cell and hold from the recording.
+* For group 4: the core's release can now fire live, but the front end's
+  `serve_workaround` still fires first, on the throw's first tick.
+

@@ -3467,50 +3467,13 @@ pub fn step(
     who: PlayerId,
     input: Input,
     own_bank: &[Tile; TILE_CELLS],
-    events: &mut Vec<Event>,
+    _events: &mut Vec<Event>,
 ) {
-    // Part 12 (discr-rxx.1 / discr-rxx.2): `anim_cursor`/`x_delta`/`hit_box`
-    // are genuinely WRITTEN by `enter_anim`/`anim_tick` for BOTH players now
-    // -- player 2's own idle/walk/turn/up/down tables (`$449e`, `$434a`,
-    // `$4992`, `$4988`, `$4522`, `$459a`) are catalogued (see
-    // `reports/part12-p2anim.md`), and real bugs this bead found while
-    // measuring against them (`intercept`'s missing per-tick advance,
-    // `turn`'s ending, `p2_throw_choice`'s missing tick, `walk`'s missing
-    // self-wrap, `THROW_STATES`' release-gate ordering in `lib.rs`) are
-    // fixed for both players.
-    //
-    // The walk's cell hold (`walk`, `anim_tail`) closed the last measured
-    // drift, at `p1_walk.ndjson` frame 135 and `bonus.ndjson` frame 144. The
-    // snapshot/restore below and `disc-tools`' feed of these three fields for
-    // player 2 are still in place: OpenSpec change `live-opponent-animation`
-    // removes both together once every reachable opponent state animates.
     // $10eb2 / $10ec0: `tst.b $6cab; bpl` -- a player whose end sequence has
     // finished is not dispatched again.
     if player.end_done {
         return;
     }
-    let snapshot = (player.anim_cursor, player.x_delta, player.hit_box);
-    // The entrance walks on its own x_delta, so it has to keep these.
-    let entering = player.state_index == crate::match_setup::STATE_ENTRANCE;
-    step_inner(player, who, input, own_bank, events);
-    #[cfg(test)]
-    if replay::unfed() {
-        return;
-    }
-    if who == PlayerId::Two && !entering {
-        player.anim_cursor = snapshot.0;
-        player.x_delta = snapshot.1;
-        player.hit_box = snapshot.2;
-    }
-}
-
-fn step_inner(
-    player: &mut Player,
-    who: PlayerId,
-    input: Input,
-    own_bank: &[Tile; TILE_CELLS],
-    _events: &mut Vec<Event>,
-) {
     // See stamps_facing: 28 of the 31 handlers in either table open by stamping
     // their own index into player+$09, and the three that do not are 3, 4 and
     // 17. Historical note kept because it was got wrong twice:

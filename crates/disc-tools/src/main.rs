@@ -62,7 +62,9 @@ use serde::Deserialize;
 /// `tiles_far[n].tile_type`/`.hp`), +2 in Part 12 (discr-st8,
 /// `players[0].discs_out`/`.disc_cap`), +3 in Part 12 (discr-rxx.1,
 /// `players[0].anim_cursor`/`.x_delta`/`.hit_box`), +4 (falling group 3, the
-/// end flags and `finished`), +1 (round-rules 3, `match_record.score`).
+/// end flags and `finished`), +1 (round-rules 3, `match_record.score`). The
+/// three animation rows cover both players since `live-opponent-animation`
+/// group 3, which adds no row.
 const SCHEMA_COMPARED: usize = 30;
 /// `docs/state-schema.md`, "Waived and excluded": 11 rows marked `waived:`.
 ///
@@ -630,7 +632,7 @@ impl Frame {
 }
 
 /// The state a replay actually starts from: `frames[0].seed()`, corrected for
-/// player 1's `anim_cell`/`anim_hold` -- two fields with no trace column of
+/// each player's `anim_cell`/`anim_hold` -- two fields with no trace column of
 /// their own, which `seed()` otherwise assumes are `0` (freshly entered at
 /// cell 0). That is wrong whenever the trace's own frame 0 does not happen to
 /// catch the sequence at its very start: `golden.ndjson`'s frame 0 reads
@@ -643,31 +645,27 @@ impl Frame {
 /// left to run before it advances -- the whole trace is on disk already, so
 /// this is available at seed time, not a guess about the future.
 ///
-/// Needed only now that player 1's `anim_cursor`/`x_delta`/`hit_box` are
-/// reconstructed rather than fed (discr-rxx.1, Part 12): player 2 stays fed
-/// every tick regardless of its own `anim_cell`/`anim_hold`, so an imprecise
-/// seed there never surfaces. Falls back to the plain `seed()` (cell 0, an
-/// unknown hold left at the caller's default) when frame 0's cursor is not on
-/// player 1's idle table at all -- a trace seeded mid-sequence elsewhere,
-/// which neither committed fixture is.
+/// Both players' `anim_cursor`/`x_delta`/`hit_box` are computed after the
+/// seed, never fed, so both need the cell and the hold: player 2 often starts
+/// a trace mid-walk or mid-throw, and a cursor on no transcribed table keeps
+/// the plain `seed()`.
 fn seed_from(frames: &[Frame]) -> GameState {
     let [first, ..] = frames else {
         panic!("seed_from: empty trace");
     };
     let mut st = first.seed();
-    let idle = disc_core::player::idle_anim(disc_core::PlayerId::One);
-    let cursor = first.player[0].anim;
-    if cursor >= idle.start
-        && (cursor - idle.start).is_multiple_of(6)
-        && let cell = ((cursor - idle.start) / 6) as usize
-        && idle.holds.get(cell).is_some()
-    {
-        let run = frames
-            .iter()
-            .take_while(|f| f.player[0].anim == cursor)
-            .count();
-        st.players[0].anim_cell = cell as u8;
-        st.players[0].anim_hold = run.max(1) as u16;
+    for (i, p) in st.players.iter_mut().enumerate() {
+        let cursor = first.player[i].anim;
+        if let Some((anim, cell)) = disc_core::player::anim_cell_for_cursor(cursor) {
+            let run = frames
+                .iter()
+                .take_while(|f| f.player[i].anim == cursor)
+                .count();
+            p.anim_base = anim.start;
+            p.anim_cell = cell;
+            p.anim_shown = disc_core::player::NO_CELL;
+            p.anim_hold = run as u16;
+        }
     }
     // ST `$6ab8`/`$6ab6` at the seed have no column: the capture may sit in a
     // loop that is already behind. The first iteration's recorded pass count
@@ -804,33 +802,24 @@ fn checks(expected: &Frame, got: &GameState) -> Vec<Check> {
             e.disc_cap.into(),
             g.disc_cap.into(),
         );
-        // discr-rxx.1 (Part 12): player+$3a/+$1a/+$1c..+$22, reconstructed
-        // from the animation tables (docs/disc-notes.md, reports/
-        // part12-anim.md) rather than fed -- for PLAYER 1 ONLY. Player 2's
-        // copies stay fed (see `feed_disc_inputs`), and a fed field can never
-        // be pushed into this same list: `got` would just be the ECHO of
-        // last tick's own trace value `feed_disc_inputs` set moments ago,
-        // never this tick's, so it would mismatch on every tick the ST value
-        // actually moves -- exactly how `throw_dir_kind`/`throw_damage`/
-        // `reach` (still fed for both players) have no row here either.
-        if n == 0 {
+        // player+$3a/+$1a/+$1c..+$22, computed from the animation tables for
+        // both players and compared, never fed.
+        push(
+            format!("players[{n}].anim_cursor"),
+            i64::from(e.anim),
+            i64::from(g.anim_cursor),
+        );
+        push(
+            format!("players[{n}].x_delta"),
+            e.x_delta.into(),
+            g.x_delta.into(),
+        );
+        for k in 0..4 {
             push(
-                format!("players[{n}].anim_cursor"),
-                i64::from(e.anim),
-                i64::from(g.anim_cursor),
+                format!("players[{n}].hit_box[{k}]"),
+                e.hit_box[k].into(),
+                g.hit_box[k].into(),
             );
-            push(
-                format!("players[{n}].x_delta"),
-                e.x_delta.into(),
-                g.x_delta.into(),
-            );
-            for k in 0..4 {
-                push(
-                    format!("players[{n}].hit_box[{k}]"),
-                    e.hit_box[k].into(),
-                    g.hit_box[k].into(),
-                );
-            }
         }
     }
 
@@ -959,14 +948,9 @@ fn is_player_two(field: &str) -> bool {
 /// every tick for the same reason the joystick byte is, and the run says so in
 /// its header. `// UNKNOWN: see bd discr-ovl.1` and `bd discr-0fm`.
 fn feed_disc_inputs(state: &mut GameState, want: &GameState) {
-    // `player+$3a` is driven by the animation engine ($f1c4), which this crate
-    // does not model, and the serve gates on its exact value ($c06e). Feeding
-    // it means the SERVE ITSELF is not fed: the trigger is the ST's own, and
-    // what disc-core has to get right is the eight fields of the disc record it
-    // then builds. `player+$6e` and `+$70` have no writer in the analysed image
-    // at all (discr-qqt), so they come from the trace too.
-
-    for (n, (s, w)) in state.players.iter_mut().zip(&want.players).enumerate() {
+    // `player+$6e` and `+$70` have no writer in the analysed image at all
+    // (discr-qqt), so they come from the trace.
+    for (s, w) in state.players.iter_mut().zip(&want.players) {
         s.throw_dir_kind = w.throw_dir_kind;
         s.throw_damage = w.throw_damage;
         // `player+$12` has no writer anywhere in the analysed image and never
@@ -979,25 +963,6 @@ fn feed_disc_inputs(state: &mut GameState, want: &GameState) {
         // (`crate::round::transfer_at_far_wall`/`transfer_at_near_wall`,
         // called from `disc::step`) are all disc-core writes, so both fields
         // are compared rather than fed -- see `reports/part12-round.md`.
-
-        // `player+$3a`/`+$1a`/`+$1c`..`+$22` (`anim_cursor`/`x_delta`/`hit_box`)
-        // came OFF this list for PLAYER 1 in discr-rxx.1 (Part 12):
-        // `disc-core` reconstructs them from the animation tables now
-        // (`crate::player::Anim`/`Frame`, `docs/disc-notes.md`) rather than
-        // reading them off the trace -- see `reports/part12-anim.md`.
-        // Player 2's copies stay fed: its own idle/walk sequences are not
-        // fully catalogued (a sixth table surfaces within the first few
-        // ticks of `golden.ndjson` alone, at ST `$449e`), and
-        // `disc::THROW_STATES`' release gate reads player 2's `anim_cursor`
-        // directly, so a wrong reconstructed value there would desync the
-        // serve and corrupt the disc simulation for BOTH players --
-        // `crate::player::step`'s own snapshot/restore wrapper keeps player
-        // 2 untouched by the new mechanism regardless of what this feeds.
-        if n == 1 {
-            s.anim_cursor = w.anim_cursor;
-            s.hit_box = w.hit_box;
-            s.x_delta = w.x_delta;
-        }
     }
 
     // `disc+$11`, the owner byte -- the FIRST disc-side field this replay has
@@ -1157,9 +1122,8 @@ fn report(prev: &Frame, expected: &Frame, input: Input, cs: &[Check]) -> Option<
         let _ = writeln!(
             s,
             "  note      player 2 is waived (discr-b6x). Its INPUT is fed from the AI's own\n\
-             \x20           byte at $6da1, so its rows do match for a while; what is not\n\
-             \x20           modelled is the 28 states of its own table at $c6ec that this\n\
-             \x20           crate has no handler for."
+             \x20           byte at $6da1; what is not modelled is the states of its own\n\
+             \x20           table at $c6ec that this crate has no handler for."
         );
         match cs
             .iter()
@@ -1250,7 +1214,7 @@ fn run(cli: &Cli) -> Result<bool, String> {
         );
     }
     println!(
-        "  ST inputs fed each tick, never modelled: player 2's own player+$3a/$1a/$1c..$22\n         \x20              (animation cursor, X delta, hit box) -- player 1's copies are\n         \x20              reconstructed from the animation tables now (discr-rxx.1, Part 12;\n         \x20              reports/part12-anim.md), but player 2's own idle/walk sequences are\n         \x20              not fully catalogued and the serve gate reads its cursor directly,\n         \x20              so it stays fed (discr-b6x); player+$12/$6e/$70, three per-player\n         \x20              constants nothing in the image writes (discr-b6x, discr-qqt);\n         \x20              and disc+$11, the owner byte\n         \x20              -- polarity settled Part 12 (0 = player 2's disc, 0xFF = player 1's;\n         \x20              reports/part12-owner.md). The four possession counters it steers\n         \x20              have their own writer now (discr-st8, Part 12/round) and are\n         \x20              compared, not fed; the owner byte itself still has none, so it\n         \x20              stays fed (discr-ovl.2)."
+        "  ST inputs fed each tick, never modelled: player+$12/$6e/$70, three per-player\n         \x20              constants nothing in the image writes (discr-b6x, discr-qqt);\n         \x20              and disc+$11, the owner byte\n         \x20              -- polarity settled Part 12 (0 = player 2's disc, 0xFF = player 1's;\n         \x20              reports/part12-owner.md). The four possession counters it steers\n         \x20              have their own writer now (discr-st8, Part 12/round) and are\n         \x20              compared, not fed; the owner byte itself still has none, so it\n         \x20              stays fed (discr-ovl.2). Both players' animation cursor, X delta\n         \x20              and hit box are computed and compared."
     );
     if cli.own_pacing {
         println!("  timing: OWN -- one pass and one loop iteration per frame, no counts read");
@@ -1464,12 +1428,9 @@ mod tests {
             // carries `banks` (Part 10e emitted it long before this bead used
             // it), so the far bank's 17 entries are compared too. discr-st8
             // (Part 12/round) added discs_out/disc_cap for BOTH players (8
-            // each). discr-rxx.1 (Part 12) added anim_cursor, x_delta and the
-            // four hit_box words for PLAYER 1 ONLY -- 14 for player 0, still
-            // 8 for player 1, since player 2's copies stay fed rather than
-            // compared (a fed field can never appear in `checks()`, the same
-            // reason `throw_dir_kind`/`throw_damage`/`reach` do not either).
-            1 + 14 + 8 + DISC_SLOTS * 9 + (TILE_CELLS - 1) * 2 + TILE_CELLS * 2,
+            // each). anim_cursor, x_delta and the four hit_box words make
+            // 14 per player, both players.
+            1 + 14 * 2 + DISC_SLOTS * 9 + (TILE_CELLS - 1) * 2 + TILE_CELLS * 2,
             "one check per compared field instance"
         );
     }
@@ -1685,6 +1646,17 @@ mod tests {
         assert!(gated(Some(10), 11), "past it");
         assert!(!gated(Some(10), 9), "a shorter prefix is a regression");
         assert!(!gated(None, 99), "without the flag any divergence fails");
+    }
+
+    /// Player 2's animation is compared, not fed: a wrong cursor is reported
+    /// on that field.
+    #[test]
+    fn a_wrong_opponent_cursor_is_a_divergence() {
+        let f = golden();
+        let mut st = f[0].seed();
+        st.players[1].anim_cursor += 6;
+        let d = first_divergence(&f[0], &st).expect("caught");
+        assert_eq!(d.field, "players[1].anim_cursor");
     }
 
     #[test]

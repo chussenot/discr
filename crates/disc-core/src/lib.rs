@@ -243,14 +243,9 @@ impl GameState {
         // there -- and only afterward runs `$c068`'s own copy of that same
         // tail, which moves the cursor for the NEXT frame's read. The
         // `THROW_STATES` check below runs after `player::step` (which is
-        // where that tail copy now genuinely happens, discr-rxx.2), so it
-        // needs THIS snapshot -- the cursor as of before this tick's own
-        // advance -- to land on the same frame the ST does. Discovered
-        // measuring `golden.ndjson`'s serve one frame early once player 2's
-        // `anim_cursor` stopped being fed (feeding it, the old arrangement,
-        // masked this: `feed_disc_inputs` sets it from the PREVIOUS frame's
-        // own trace value before every tick, which happened to reproduce the
-        // same one-frame lag by a different route).
+        // where that tail copy happens), so it needs THIS snapshot -- the
+        // cursor as of before this tick's own advance -- to land on the same
+        // frame the ST does.
         let throw_gate_cursor = self.players[1].anim_cursor;
 
         // ST $10eac: player 1's dispatch, then the opponent's decision, then
@@ -275,9 +270,8 @@ impl GameState {
 
         // ST $c068 / $c0fe, player 2's throw states 15 and 16. The release is
         // gated on the animation cursor reaching one exact value, which is why
-        // Player::anim_cursor is carried as a raw ST pointer: it is a fed input
-        // (the animation engine is not modelled), and it is the ST's own gate
-        // rather than a synthesised trigger.
+        // Player::anim_cursor is carried as a raw ST pointer: it is the ST's
+        // own gate rather than a synthesised trigger.
         //
         // Only PLAYER 2 throws here. Player 1's control routine $f104 has its
         // own $a972 call sites and its own parameter builds, none decoded.

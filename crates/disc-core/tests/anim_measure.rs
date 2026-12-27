@@ -1,37 +1,13 @@
-//! Standalone measurement for bead `discr-rxx.1` (player 1, CLOSED) and
-//! `discr-rxx.2` (player 2, this file's current state).
+//! Player 2's animation is compared, not fed: `player+$3a` (`anim_cursor`),
+//! `+$1a` (`x_delta`) and `+$1c`..`+$22` (`hit_box`) of BOTH players come from
+//! `disc-core` alone after the seeding frame, and must equal the recording's
+//! (OpenSpec change `live-opponent-animation`; beads `discr-rxx.1`,
+//! `discr-rxx.2`).
 //!
-//! Answers one question: if `player+$3a` (`anim_cursor`), `player+$1a`
-//! (`x_delta`) and `player+$1c`..`+$22` (`hit_box`) were *not* fed every tick
-//! for EITHER player -- if `disc-core` reconstructed them purely from the
-//! animation-table decode in `player.rs` and the state transitions it already
-//! computes -- would the six committed fixtures still hold?
-//!
-//! This is a **copy** of `disc-tools/src/main.rs`'s trace-replay machinery
-//! (`Frame`/`TracePlayer`/`TraceDisc`/`seed`/`passes`/`feed_disc_inputs`), not
-//! a call into it: `main.rs` is owned by another agent for the duration of
-//! this measurement, and copying its (already-proven) replay logic verbatim
-//! is safer than reimplementing it from scratch. The only two changes from
-//! the original are (1) `feed_disc_inputs` here does **not** feed the three
-//! target fields for EITHER player, and (2) the comparison additionally
-//! tracks them, unwaived, for both. Everything else -- seeding, per-pass
-//! input, the frame order, what stays fed -- is unchanged, so a divergence
-//! here is a fact about the reconstruction, not an artefact of a shortcut in
-//! this harness.
-//!
-//! **Current result (discr-rxx.2):** player 1 and `golden.ndjson`/
-//! `tile_damage.ndjson` (both players, whole fixture) and `handover.ndjson`/
-//! `farbank.ndjson` (to their own established, unrelated boundaries) all
-//! measure 100%. `p1_walk.ndjson` and `bonus.ndjson` do not: both diverge on
-//! player 2's `anim_cursor` partway through a long `ANIM_P2_WALK_RIGHT` run
-//! (frame 135 and 144 respectively), one tick later than this crate's `walk`
-//! currently predicts. Direct disassembly of player 2's own walk handlers
-//! (`$b1d8` onward) shows why: a probe against the column tables that can
-//! substitute a "step over a hole" sequence or hand off into a wall-approach
-//! parabola, neither of which this bead decoded. Per house rules that is not
-//! 100%, so `crate::player::step`'s snapshot/restore for player 2 stays, and
-//! `disc-tools/src/main.rs` still feeds these three fields for player 2 --
-//! see `reports/part12-p2anim.md` and `// UNKNOWN: see bd discr-75o`.
+//! The trace-replay machinery (`Frame`/`seed`/`passes`/`feed_disc_inputs`) is
+//! a copy of `disc-tools/src/main.rs`'s. Each fixture runs until the first
+//! field that differs; the test asserts that this is no earlier than it has
+//! been measured to be, for reasons unrelated to the animation.
 //!
 //! Run with `ANIM_DIAG=1` for a per-mismatch dump.
 
@@ -277,65 +253,35 @@ impl Frame {
     }
 }
 
-/// `disc-tools`' `feed_disc_inputs`, minus all six of the three-fields-per-
-/// player lines this bead (`discr-rxx.2`) and its predecessor (`discr-rxx.1`,
-/// player 1) between them retire. Player 2's own idle/walk/turn tables
-/// (`$449e`, `$434a`, `$4992`, `$4988`) are catalogued now and its dispatch
-/// sites load them, so `anim_cursor`/`x_delta`/`hit_box` are reconstructed
-/// for both players -- including the cursor `disc::THROW_STATES`' release
-/// gate reads directly, which is why the serve firing on the right ticks
-/// (measured in `reports/part12-p2anim.md`) is the proof this holds, not an
-/// assumption.
-fn feed_disc_inputs_minus_anim(state: &mut GameState, want: &GameState) {
+/// `disc-tools`' `feed_disc_inputs`: what has no writer in this crate. No
+/// animation field of either player is in it.
+fn feed_disc_inputs(state: &mut GameState, want: &GameState) {
     for (s, w) in state.players.iter_mut().zip(&want.players) {
         s.throw_dir_kind = w.throw_dir_kind;
         s.throw_damage = w.throw_damage;
         s.reach = w.reach;
-        s.disc_cap = w.disc_cap;
     }
-    // Player 2 (index 1): `crate::player::step`'s own snapshot/restore
-    // guard blocks its reconstruction unconditionally now (discr-rxx.2 found
-    // a real gap -- see this file's module doc -- so the guard stays, same
-    // as `disc-tools`'s real `feed_disc_inputs`), which means this harness
-    // cannot observe player 2's computed values through the public
-    // `GameState` API regardless of what it feeds here: `step_inner` is
-    // private, and `tick_frame` is the only entry point available to an
-    // integration test. Feeding player 2 here keeps this file measuring
-    // what it safely can (player 1, unaffected by the guard) rather than
-    // reporting a false "3 ticks then stuck" that is really the guard, not
-    // the reconstruction. The real player-2 numbers (measured with the guard
-    // temporarily removed) are in `reports/part12-p2anim.md`.
-    let (s2, w2) = (&mut state.players[1], &want.players[1]);
-    s2.anim_cursor = w2.anim_cursor;
-    s2.hit_box = w2.hit_box;
-    s2.x_delta = w2.x_delta;
-
     for (s, w) in state.discs.iter_mut().zip(&want.discs) {
         s.aim = w.aim;
     }
 }
 
-/// One compared value, `main.rs`'s `Check` plus a `waived` marker so the
-/// report can say whether a mismatch is one of the schema's existing waivers
-/// (player 2's whole row set, `discr-b6x`) or a real regression.
+/// One compared value, `main.rs`'s `Check`.
 struct Check {
     field: String,
     expected: i64,
     got: i64,
-    waived: bool,
 }
 
-/// `main.rs`'s `checks()`, unmodified, PLUS the three fields this bead adds:
-/// `anim_cursor`, `x_delta`, and the four `hit_box` words. Same field order
-/// convention (frame, then players, then discs, then tiles).
+/// The rows of `main.rs`'s `checks()` this harness needs: frame, players
+/// (with all three animation fields of both), discs, near tiles.
 fn checks(expected: &Frame, got: &GameState) -> Vec<Check> {
     let mut v = Vec::new();
-    let mut push = |field: String, e: i64, g: i64, waived: bool| {
+    let mut push = |field: String, e: i64, g: i64| {
         v.push(Check {
             field,
             expected: e,
             got: g,
-            waived,
         });
     };
 
@@ -343,129 +289,74 @@ fn checks(expected: &Frame, got: &GameState) -> Vec<Check> {
         "frame".into(),
         i64::from(expected.vbl_6ab4),
         i64::from(got.frame as u16),
-        false,
     );
 
     for (n, (e, g)) in expected.player.iter().zip(&got.players).enumerate() {
-        let p2 = n == 1;
         push(
             format!("players[{n}].world_x"),
             e.x.into(),
             g.world_x.into(),
-            p2,
         );
         push(
             format!("players[{n}].world_y"),
             e.y.into(),
             g.world_y.into(),
-            p2,
         );
         push(
             format!("players[{n}].facing"),
             e.facing.into(),
             g.facing.into(),
-            p2,
         );
         push(
             format!("players[{n}].state_index"),
             e.state.into(),
             g.state_index.into(),
-            p2,
         );
         push(
             format!("players[{n}].grid_cell"),
             e.cell.into(),
             g.grid_cell.into(),
-            p2,
         );
         push(
             format!("players[{n}].energy"),
             e.energy.into(),
             g.energy.into(),
-            p2,
         );
-        // discr-rxx.1: the three fields this measurement is about, for
-        // PLAYER 1 -- never waived, since reconstructing them is the whole
-        // point. Player 2's copies stay fed (see `feed_disc_inputs_minus_anim`'s
-        // doc -- `step`'s own guard blocks measuring them here regardless),
-        // so they are waived exactly like the rest of player 2's row: a fed
-        // field trivially matches modulo the one-tick lag `feed_disc_inputs`
-        // itself introduces (it feeds from `prev`, not `expected`), which is
-        // harmless and was always waived, not a discr-rxx.2 result.
         push(
             format!("players[{n}].anim_cursor"),
             i64::from(e.anim),
             i64::from(g.anim_cursor),
-            p2,
         );
         push(
             format!("players[{n}].x_delta"),
             e.x_delta.into(),
             g.x_delta.into(),
-            p2,
         );
         for k in 0..4 {
             push(
                 format!("players[{n}].hit_box[{k}]"),
                 e.hit_box[k].into(),
                 g.hit_box[k].into(),
-                p2,
             );
         }
     }
 
     for (n, (e, g)) in expected.disc.iter().zip(&got.discs).enumerate() {
-        push(
-            format!("discs[{n}].world_x"),
-            e.wx.into(),
-            g.world_x.into(),
-            false,
-        );
-        push(
-            format!("discs[{n}].world_y"),
-            e.wy.into(),
-            g.world_y.into(),
-            false,
-        );
-        push(
-            format!("discs[{n}].world_z"),
-            e.wz.into(),
-            g.world_z.into(),
-            false,
-        );
-        push(
-            format!("discs[{n}].vel_x"),
-            e.vx.into(),
-            g.vel_x.into(),
-            false,
-        );
+        push(format!("discs[{n}].world_x"), e.wx.into(), g.world_x.into());
+        push(format!("discs[{n}].world_y"), e.wy.into(), g.world_y.into());
+        push(format!("discs[{n}].world_z"), e.wz.into(), g.world_z.into());
+        push(format!("discs[{n}].vel_x"), e.vx.into(), g.vel_x.into());
         push(
             format!("discs[{n}].dir_kind"),
             i64::from(e.flag as i16),
             g.dir_kind.into(),
-            false,
         );
-        push(
-            format!("discs[{n}].vel_y"),
-            e.vy.into(),
-            g.vel_y.into(),
-            false,
-        );
+        push(format!("discs[{n}].vel_y"), e.vy.into(), g.vel_y.into());
         if let Some(act) = e.act {
-            push(
-                format!("discs[{n}].active"),
-                act.into(),
-                g.active.into(),
-                false,
-            );
+            push(format!("discs[{n}].active"), act.into(), g.active.into());
         }
         if let Some(dmg) = e.dmg {
-            push(
-                format!("discs[{n}].damage"),
-                dmg.into(),
-                g.damage.into(),
-                false,
-            );
+            push(format!("discs[{n}].damage"), dmg.into(), g.damage.into());
         }
     }
 
@@ -475,24 +366,17 @@ fn checks(expected: &Frame, got: &GameState) -> Vec<Check> {
             format!("tiles[{n}].tile_type"),
             tile_type.into(),
             g.tile_type.into(),
-            false,
         );
-        push(format!("tiles[{n}].hp"), hp.into(), g.hp.into(), false);
+        push(format!("tiles[{n}].hp"), hp.into(), g.hp.into());
     }
 
     v
 }
 
-/// Per-fixture result: the first non-waived divergence (if any, as `(tick,
-/// field, expected, got)`), and per-field `(agree, total)` for the three
-/// target fields specifically -- counted only up to that first divergence,
-/// since a diverged simulation's later ticks are noise (same principle as
-/// `tracecheck`'s own "first mismatch, not a tally").
+/// Per-fixture result: the first divergence, as `(frame, field, expected,
+/// got)`, and the number of ticks run (that one included).
 struct Result_ {
     first_divergence: Option<(u32, String, i64, i64)>,
-    anim_cursor: (usize, usize),
-    x_delta: (usize, usize),
-    hit_box: (usize, usize),
     ticks_run: usize,
 }
 
@@ -533,61 +417,28 @@ fn measure(path: &str) -> Result_ {
     let mut prev_ai = first.ai_6da1;
     let mut prev = first;
 
-    let (mut cursor_agree, mut cursor_total) = (0, 0);
-    let (mut xd_agree, mut xd_total) = (0, 0);
-    let (mut hb_agree, mut hb_total) = (0, 0);
     let mut first_divergence = None;
     let mut ticks_run = 0;
 
-    let diag = std::env::var("ANIM_DIAG").is_ok();
-
     for expected in rest {
-        feed_disc_inputs_minus_anim(&mut state, &prev.seed());
+        feed_disc_inputs(&mut state, &prev.seed());
         let passes = expected.passes(prev_joy, prev_ai);
         state.tick_frame(&passes, usize::from(expected.outer));
         ticks_run += 1;
 
         let cs = checks(expected, &state);
 
-        // Tally the three target fields for every player, waived or not --
-        // this measurement's whole point is whether they hold with NOTHING
-        // waived, same bar Part 10j set for the rest of the schema.
-        for c in &cs {
-            if c.field.contains("anim_cursor") {
-                cursor_total += 1;
-                if c.expected == c.got {
-                    cursor_agree += 1;
-                } else if diag {
-                    eprintln!(
-                        "{path} tick {}: {} expected={} got={}",
-                        expected.frame, c.field, c.expected, c.got
-                    );
-                }
-            } else if c.field.contains("x_delta") {
-                xd_total += 1;
-                if c.expected == c.got {
-                    xd_agree += 1;
-                } else if diag {
-                    eprintln!(
-                        "{path} tick {}: {} expected={} got={}",
-                        expected.frame, c.field, c.expected, c.got
-                    );
-                }
-            } else if c.field.contains("hit_box") {
-                hb_total += 1;
-                if c.expected == c.got {
-                    hb_agree += 1;
-                } else if diag {
-                    eprintln!(
-                        "{path} tick {}: {} expected={} got={}",
-                        expected.frame, c.field, c.expected, c.got
-                    );
-                }
+        if std::env::var("ANIM_DIAG").is_ok() {
+            for c in cs.iter().filter(|c| c.expected != c.got) {
+                eprintln!(
+                    "{path} frame {}: {} expected={} got={}",
+                    expected.frame, c.field, c.expected, c.got
+                );
             }
         }
 
         if first_divergence.is_none()
-            && let Some(d) = cs.iter().find(|c| !c.waived && c.expected != c.got)
+            && let Some(d) = cs.iter().find(|c| c.expected != c.got)
         {
             first_divergence = Some((expected.frame, d.field.clone(), d.expected, d.got));
             break;
@@ -599,9 +450,6 @@ fn measure(path: &str) -> Result_ {
 
     Result_ {
         first_divergence,
-        anim_cursor: (cursor_agree, cursor_total),
-        x_delta: (xd_agree, xd_total),
-        hit_box: (hb_agree, hb_total),
         ticks_run,
     }
 }
@@ -610,37 +458,40 @@ fn fixture(name: &str) -> String {
     format!("{}/../../tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))
 }
 
-fn report(name: &str) {
+/// Ticks matched before the first divergence, with the three animation fields
+/// of both players matching on every one of them.
+fn assert_fixture(name: &str, at_least: usize) {
     let r = measure(&fixture(name));
-    println!(
-        "{name}: {} tick(s) run; anim_cursor {}/{}, x_delta {}/{}, hit_box {}/{}",
-        r.ticks_run,
-        r.anim_cursor.0,
-        r.anim_cursor.1,
-        r.x_delta.0,
-        r.x_delta.1,
-        r.hit_box.0,
-        r.hit_box.1
-    );
-    match &r.first_divergence {
-        Some((frame, field, e, g)) => {
-            println!("  first non-waived divergence: frame {frame} {field} expected={e} got={g}");
+    let matched = match &r.first_divergence {
+        Some((frame, field, expected, got)) => {
+            println!("{name}: frame {frame} {field} expected={expected} got={got}");
+            assert!(
+                !["anim_cursor", "x_delta", "hit_box"]
+                    .iter()
+                    .any(|f| field.contains(f)),
+                "{name}: frame {frame} {field}: expected {expected}, got {got}"
+            );
+            r.ticks_run - 1
         }
-        None => println!("  no non-waived divergence -- ran the whole fixture"),
-    }
+        None => r.ticks_run,
+    };
+    assert!(
+        matched >= at_least,
+        "{name}: {matched} tick(s) matched, {at_least} required"
+    );
 }
 
 #[test]
-fn measure_all_fixtures() {
-    for f in [
-        "golden.ndjson",
-        "tile_damage.ndjson",
-        "p1_walk.ndjson",
-        "handover.ndjson",
-        "bonus.ndjson",
-        "farbank.ndjson",
+fn both_players_animate_as_recorded() {
+    for (name, at_least) in [
+        ("golden.ndjson", 99),
+        ("tile_damage.ndjson", 214),
+        ("p1_walk.ndjson", 274),
+        ("handover.ndjson", 222),
+        ("bonus.ndjson", 150),
+        ("farbank.ndjson", 34),
     ] {
-        report(f);
+        assert_fixture(name, at_least);
     }
 }
 

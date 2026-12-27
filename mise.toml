@@ -124,9 +124,10 @@ TILE_MIN_AGREE = "214"
 # reproduction-length record: disc-core's own active-byte retirement countdown
 # (a pre-existing gap, not this bead's) diverges early, so these numbers are
 # small on purpose and gate the trace's OWN recorded columns, not a long clean
-# replay. 21 bare, 222 with --skip-waived.
+# replay. 222 both bare and with --skip-waived (bare was 21 until player 2's
+# animation stopped being fed).
 HANDOVER = "tests/fixtures/handover.ndjson"
-HANDOVER_MIN_AGREE = "21"
+HANDOVER_MIN_AGREE = "222"
 HANDOVER_SKIP_MIN_AGREE = "222"
 
 # The fifth fixture, minted in Part 12 (tests/fixtures/bonus.provenance.md):
@@ -142,12 +143,11 @@ HANDOVER_SKIP_MIN_AGREE = "222"
 # subtraction gives 132 -> 129, oblivious to the flag). This is the gap
 # discr-ovl.4/z8m exist to close, not a bug to fix by raising the number.
 #
-# Full (nothing waived): 22 -- player 2's AI enters one of its 28 unhandled
-# $c6ec states, the same pre-existing discr-b6x limitation golden.ndjson and
-# tile_damage.ndjson already waive around. Not new.
+# Full (nothing waived, player 2 computed): 150, the same boundary. 22 while
+# player 2's animation was fed and not every state it reaches was modelled.
 BONUS = "tests/fixtures/bonus.ndjson"
 BONUS_MIN_AGREE = "150"
-BONUS_FULL_MIN_AGREE = "22"
+BONUS_FULL_MIN_AGREE = "150"
 
 # The sixth fixture, minted in Part 12 (tests/fixtures/farbank.provenance.md):
 # discr-ovl.3's own capture, confirming the far bank ($7596, tiles_far) is
@@ -206,13 +206,13 @@ MATCH_SCORE_MIN_AGREE = "232"
 # fixture's job is crates/disc-core/src/ai.rs's rng_verify test and
 # tile.rs's tile_bonus_code1 test, both of which DO gate `cargo test`.
 #
-# --skip-waived: 41 (27 until player 1's right walk and right turn were
-# transcribed, live-opponent-animation group 1).
-# Full: 17 -- player 2's own unhandled $c6ec states, the same discr-b6x
-# limitation every other fixture already waives around.
+# --skip-waived: 46. 27 until player 1's right walk and right turn were
+# transcribed (41, live-opponent-animation group 1), 46 since gap jumps.
+# Full (player 2 computed): 46, the same boundary. 17 while player 2's
+# animation was fed.
 BONUS_CODE1 = "tests/fixtures/bonus_code1.ndjson"
-BONUS_CODE1_MIN_AGREE = "41"
-BONUS_CODE1_FULL_MIN_AGREE = "17"
+BONUS_CODE1_MIN_AGREE = "46"
+BONUS_CODE1_FULL_MIN_AGREE = "46"
 
 # The repository's first three commits predate conventional commits (`bd init`
 # is not one of them), so cog is pointed at the range after them rather than

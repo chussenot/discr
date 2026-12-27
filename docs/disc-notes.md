@@ -4030,3 +4030,23 @@ shared tail's end (`$ac78`).
 
 Not seen in any recording: states 24, 25, 28, 29, 30. Seen only by the random
 search and not implemented for player 2: 13, 14, 21, 22.
+
+
+## Player 2's animation is computed, not fed (live-opponent-animation 3)
+
+Player 2's `anim_cursor`, `x_delta` and hit box are no longer restored after a
+step or fed by `tracecheck`; they are compared like player 1's. No committed
+trace stops earlier for it. Bare replay still stops before `--skip-waived` on
+`match_score` (104 against 232, `players[1].world_x` at frame 105) and the
+`input_latch_*` traces (29, `players[1].state_index` at frame 30); resyncing
+the animation fields gives the same stops, so these are player 2 movement gaps.
+Gates that rose: `handover` 21 -> 222, `bonus` 22 -> 150,
+`bonus_code1` (not in `core-check`) 17 -> 46 after the merge. None fell.
+
+**Retraction.** "Player 2 stays fed" (Part 12) no longer holds. So does the
+report that `handover` unfed stops at frame 15 (state 15 where the original
+enters 17): that was the replay's seed, not the simulation. `handover` frame 0
+is mid-throw (cursor `$45ea`), and the harness gave player 2 cell 0 with no
+hold. A replay must take both players' cell from the recorded cursor and the
+hold from the leading frames that share it.
+

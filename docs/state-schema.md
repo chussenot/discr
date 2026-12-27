@@ -58,9 +58,9 @@ tag or index.
 | `tiles_far[n].hp` | `i16` | `far_tile+$02` | compared |
 | `players[0].discs_out` | `i16` | `player+$6a` (`$6d0a`) | compared |
 | `players[0].disc_cap` | `i16` | `player+$6c` (`$6d0c`) | compared |
-| `players[0].anim_cursor` | `u32` | `player+$3a` (`$6cda`) | compared |
-| `players[0].x_delta` | `i16` | `player+$1a` (`$6cba`) | compared |
-| `players[0].hit_box` | `[i16; 4]` | `player+$1c`..`+$22` (`$6cbc`..`$6cc2`) | compared |
+| `players[n].anim_cursor` | `u32` | `player+$3a` (`$6cda`) | compared |
+| `players[n].x_delta` | `i16` | `player+$1a` (`$6cba`) | compared |
+| `players[n].hit_box` | `[i16; 4]` | `player+$1c`..`+$22` (`$6cbc`..`$6cc2`) | compared |
 | `players[n].end_done` | `bool` | `player+$0b` (`$6cab` / `$6d2b`), bit 7 clear | compared |
 | `players[n].down` | `bool` | `player+$0c` (`$6cac` / `$6d2c`) | compared |
 | `players[n].round_over` | `bool` | `player+$0d` (`$6cad` / `$6d2d`) | compared |
@@ -76,9 +76,10 @@ Notes on individual rows:
 * `frame` -- `$6ab4` is a **word** and wraps; `$8198`'s first instruction is
   `addq.w #1,$6ab4`. `disc-core` widens it to `u32` so the simulation has an
   unambiguous frame number. Compare as `frame as u16`.
-* **Only player 1 is compared.** The same five fields exist on player 2 at
-  `$6d20` (stride `$80`) and `disc-core` models them identically, but they are
-  waived: see `players[1].*` below.
+* **The rows above name player 1; player 2's copies are compared too.** The
+  same fields exist on player 2 at `$6d20` (stride `$80`). A bare
+  `tracecheck` run compares them; `--skip-waived` resyncs them instead: see
+  `players[1].*` below.
 * `players[0].world_x` -- walkable 8..152, `+/-3` per frame (`$f658`,
   `$f86c`, range-checked against 8 and `$98`).
 * `players[0].world_y` -- `$f838` tests `> 14` to select the far row.
@@ -166,26 +167,19 @@ Notes on individual rows:
   wall). `tests/fixtures/p1_walk.ndjson` reaches the far-wall transfer live
   (frame 220) within its own `--min-agree 274` gate. Full chain:
   `reports/part12-round.md`.
-* `players[0].anim_cursor` / `x_delta` / `hit_box` -- **added in discr-rxx.1
-  (Part 12).** `player+$3a`/`$1a`/`$1c`..`$22`, reconstructed from the
-  animation sequence tables (`crate::player::Anim`/`Frame`, extracted from
+* `players[n].anim_cursor` / `x_delta` / `hit_box` -- player 1's since
+  discr-rxx.1, player 2's since OpenSpec change `live-opponent-animation`
+  group 3. `player+$3a`/`$1a`/`$1c`..`$22`, computed from the animation
+  sequence tables (`crate::player::Anim`/`Frame`, extracted from
   `discram.bin` with their ST address ranges cited in `player.rs`) rather
   than read off the trace. `anim_cursor` is `anim_base + 6*anim_cell`, kept
   live by `enter_anim`/`anim_tick`; `x_delta`/`hit_box` are the two fields of
   each cell's frame block this crate carries, copied in every `anim_tick`
-  call the same tick the ST's `$f1ca` would. **Player 1 only** -- `golden`,
-  `tile_damage` and `p1_walk` all reproduce these three fields for player 1
-  across their WHOLE established `--min-agree` window (99/214/274 ticks)
-  with nothing waived or resynced. Player 2's copies stay fed (folded into
-  `players[1].*` below): its own sequences are not fully catalogued (a sixth
-  table surfaces within the first few ticks of `golden.ndjson` alone, ST
-  `$449e`), and the serve gate (`crate::disc::THROW_STATES`) reads player 2's
-  `anim_cursor` directly, so a wrong reconstructed value there would desync
-  the serve and corrupt the disc simulation for both players --
-  `crate::player::step` snapshots and restores player 2's three fields around
-  the call that would otherwise touch them, so retiring the feed for player 1
-  cannot regress player 2. Full format spec and the per-fixture agreement
-  table: `reports/part12-anim.md`.
+  call the same tick the ST's `$f1ca` would. Nothing is fed after the seeding
+  frame, which takes the cell from the recorded cursor and the hold left on it
+  from the number of leading frames that share it (`seed_from`).
+  `disc::THROW_STATES` reads player 2's computed cursor, so a wrong value
+  moves the serve. Format spec: `reports/part12-anim.md`.
 
 ## Match record
 
@@ -225,10 +219,9 @@ the compared table above (`MatchRecord::award_point`).
 16 waived or excluded rows: 11 waived against a filed unknown, 5 excluded by
 scope. **Three waived rows came off in discr-rxx.1 (Part 12)**:
 `players[n].anim_cursor`/`hit_box`/`x_delta`, the generic `discr-75o` rows
-that used to cover both players uniformly. Player 1's copies are compared now
-(above); player 2's are folded into `players[1].*`, which grows from 5 fields
-to 8 rather than gaining a row of its own -- the same shape `disc_cap` used
-when it lost its standalone waiver in discr-st8. Before that: the far wall's
+that used to cover both players uniformly. Both players' copies are compared now
+(above); player 2's sit in the `players[1].*` waiver that only
+`--skip-waived` applies. Before that: the far wall's
 tile grid and the far bank's cells, both `waived:discr-ovl.3`, moved up to
 the Compared table above as `tiles_far[n].tile_type`/`tiles_far[n].hp`; and
 `players[n].disc_cap`'s standalone waiver row is gone (discr-st8, Part
@@ -337,11 +330,9 @@ Why each waiver or exclusion:
   advances the six-byte sequence cursor `$6cda`, and **running off the end of a
   sequence is what changes state**. `discr-rxx.1` (Part 12) decoded the cell
   format and this crate now carries the frame-block data (`x_delta`/`hit_box`)
-  for the 20 sequences player 1's own seven states and player 2's already-
-  modelled throw/smash/intercept/reach/struck states reach -- see the
-  `players[0].anim_cursor`/`x_delta`/`hit_box` note above. What stays waived
-  is the other 28 handlers' behaviour, and player 2's own idle/walk sequences
-  specifically (not fully catalogued -- discr-b6x, not this bead). State 17
+  for the sequences both players' modelled states load -- see the
+  `players[n].anim_cursor`/`x_delta`/`hit_box` note above. What stays waived
+  is the behaviour of the handlers not yet modelled. State 17
   is partly explained -- `$c0c4 move.b #$11,$6d2e` is the serve setting it.
 * The tile unknowns are **narrower than they were**. Bit 7 of `tile+$02` is now
   known to mark a cell as carrying a bonus, and `$a29c andi.w #$0f` is the

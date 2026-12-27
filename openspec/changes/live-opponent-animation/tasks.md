@@ -24,9 +24,9 @@ Implements: reference-validation / "Opponent animation is compared, not fed"
 Depends on: 2
 Validation: `mise run core-check`; `mise run app-check`
 
-- [ ] 3.1 Remove the restore in `step` and player 2's fields in `feed_disc_inputs` together
-- [ ] 3.2 Every gate holds or rises; raise the numbers that improved
-- [ ] 3.3 Make `anim_measure.rs` assert both players; update `docs/state-schema.md`; note closure of discr-rxx.2 and discr-tun for the coordinator
+- [x] 3.1 Remove the restore in `step` and player 2's fields in `feed_disc_inputs` together
+- [x] 3.2 Every gate holds or rises; raise the numbers that improved
+- [x] 3.3 Make `anim_measure.rs` assert both players; update `docs/state-schema.md`; note closure of discr-rxx.2 and discr-tun for the coordinator
 
 ## 4. Throw release in live play
 
