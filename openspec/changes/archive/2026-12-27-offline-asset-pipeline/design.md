@@ -148,3 +148,22 @@ silent where the original has music (`original-audio` task 5.2, now decided:
 the original music is wanted). This is the first run on a machine with a
 display and audio. It is a confirmation at play, not a cue-by-cue comparison
 with the original; rate and triggers stay with `original-audio`.
+
+## Findings (misc8, bd discr-zg4): how PROGRAM.HA is loaded
+
+Settled. It is stored raw on the floppy (a plain `HABS` segment list, no `Ice!`
+container). `LAUNCHER.HA` has the disk's loader execute it at `$40000`
+(`$2e68`-`$2e7e`, `ExFl`), and the loader's copy loop (`$2f8`-`$314`) moves the
+two data segments to `$8000` and `$800` (nothing is written for the zero
+fill, `$308`). `$42506`, where
+reports part13 saw the bytes, is that staging buffer: the file's `$2506`. So
+there is no depacker to find. `tests/fixtures/program_load_hatari.ndjson`
+(Hatari) and `disc-assets` `the_floppy_loads_this_program_raw`.
+
+**Retraction**: `tests/resident.rs` said the running game had written the eight
+code bytes that differ from a match's RAM. The floppy's file already has them;
+it is the hard disk copy in `assets/disch/DSC` that differs (`$8164` `bra`
+instead of setting 50 Hz, `$83aa` `jmp $6b0.w` instead of clearing `$6c56`,
+`$1556e` `rts`). The 68000 code is not run by the Rust game, so nothing it does
+depends on them; a reading of the code must take these three places from a seed.
+

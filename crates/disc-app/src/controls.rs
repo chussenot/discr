@@ -292,6 +292,15 @@ impl Controllers {
         }
     }
 
+    /// Each joystick's keys by themselves, as two real joysticks would be
+    /// held: port 1's, then port 0's.
+    #[cfg(test)]
+    pub fn poll_ports(&mut self, one: &[Key], other: &[Key]) {
+        let [port1, port0] = &mut self.pads;
+        port1.poll(&[MAP_ONE], |k| one.contains(&k), |_| false);
+        port0.poll(&[MAP_TWO], |k| other.contains(&k), |_| false);
+    }
+
     /// Whether either joystick's fire went down, connected to a player or
     /// not: what leaves a result screen (`$9514`, `$951c`).
     #[must_use]

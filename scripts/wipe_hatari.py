@@ -23,7 +23,12 @@ import results_hatari as results
 import screens_hatari as screens
 
 EXIT, VBL, SAMPLE, STEP, CLEAR, NEXT = 0x97EA, 0x8198, 0x83D2, 0x12100, 0x9802, 0x11782
-TRACED = (VBL, SAMPLE, STEP, CLEAR, NEXT)
+# The keyboard processor's interrupt (bd discr-1e1.4.1.26): every byte it
+# sends, so every key that goes down or up.
+KEYBOARD = 0x8370
+# The second byte of a joystick's report, which has a handler of its own.
+JOYBYTE = 0x83B2
+TRACED = (VBL, SAMPLE, STEP, CLEAR, NEXT, KEYBOARD, JOYBYTE)
 TAG, START, END = 710000, 720000, 730000
 
 # tag, how the match ends.  `time`, `fall` and `knockout` are results_hatari's
@@ -34,6 +39,14 @@ CASES = [("time_up", "time", 1), ("knock_out_win", "knockout", 2),
          ("fall_win", "fall", 2), ("fall_loss", "fall", 1),
          ("escape", "escape", 1), ("escape_in_a_sound", "sound", 1)]
 SOUND_START = 0xA6E4
+# `--keys`: what lengthens a wipe when no sample plays.  `escape` again, many
+# times, and `keys`, a match ended by the clock with another key (A, which
+# nothing reads) going down and up all through the wipe; `joystick`, the same
+# with joystick 1 pushed right and let go.
+KEY_CASES = [("escape", "escape", 1), ("keys", "time", 1),
+             ("joystick", "time", 1)]
+# A bound on a boot, over twenty minutes of emulated time.
+RUN_VBLS = 65000
 # A runaway trace would fill the disk.
 LOG_LIMIT = 50 << 20
 
@@ -88,15 +101,25 @@ class Wipe:
             else:
                 i += 1
         frame, samples, marks, work = 0, 0, [], []
+        keys, joy, slack, swapped = [], [], [], None
         last = start
         for pc, cyc in events:
             if pc == VBL:
                 frame += 1
+                if swapped is not None:
+                    slack.append(cyc - swapped)
+                    swapped = None
+            elif pc == KEYBOARD:
+                keys.append([len(marks), frame])
+            elif pc == JOYBYTE:
+                joy.append([len(marks), frame])
             elif pc == SAMPLE:
                 samples += 1
             else:
                 # The VBL the swap is made in, as screens_transitions counts:
                 # the step is on screen from the next one.
+                if pc == STEP:
+                    swapped = cyc
                 marks.append([frame, samples])
                 work.append(cyc - last)
                 last, samples = cyc, 0
@@ -104,11 +127,13 @@ class Wipe:
             raise ValueError("case %d: %d marks, not 10" % (n, len(marks)))
         return {"steps": [m[0] for m in marks[:8]], "clear": marks[8][0],
                 "next": marks[9][0], "samples": [m[1] for m in marks[:9]],
-                "cycles": work[:8]}
+                "cycles": work[:8], "keys": keys, "joy": joy,
+                # Cycles from each step's swap to the VBL it then waits for.
+                "slack": slack[:8]}
 
 
-def run(work, disk, tos, repeats, only, out, number):
-    s = screens.Session(work, disk, tos)
+def run(work, disk, tos, repeats, only, out, number, cases=CASES):
+    s = screens.Session(work, disk, tos, run_vbls=RUN_VBLS)
     w = Wipe(s)
     records = []
     with s.h.start():
@@ -118,7 +143,7 @@ def run(work, disk, tos, repeats, only, out, number):
                      {"tap": "Fire"}, {"wait": 100}):
             s.step(step)
         for repeat in range(repeats):
-            for tag, how, side in CASES:
+            for tag, how, side in cases:
                 if only and tag not in only:
                     continue
                 print("wipe_hatari: %s #%d" % (tag, repeat), file=sys.stderr)
@@ -132,7 +157,26 @@ def run(work, disk, tos, repeats, only, out, number):
                     s.arm("pc = $969e", results.pokes(side, how, 0))
                 n = w.arm()
                 playing = s.arm("pc = $969e", [])
+                if tag in ("keys", "joystick"):
+                    left = s.arm("pc = $%x" % EXIT, [])
                 s.step({"tap": "Fire"})
+                if tag in ("keys", "joystick"):
+                    # At real speed from the loop on, so that the keys land in
+                    # the wipe.
+                    s.h.fast_forward(False)
+                    s.wait_file(left, 0x100, "the exit")
+                    for _ in range(60 if tag == "keys" else 12):
+                        if tag == "keys":
+                            s.h.cmd("hatari-event keydown 0x1e")
+                            time.sleep(0.004)
+                            s.h.cmd("hatari-event keyup 0x1e")
+                            time.sleep(0.004)
+                        else:
+                            s.h.pad.keydown("Right")
+                            time.sleep(0.03)
+                            s.h.pad.keyup("Right")
+                            time.sleep(0.03)
+                    s.h.fast_forward(True)
                 if how == "escape":
                     s.wait_file(playing, 0x100, "the loop")
                     # A different number of frames each time.
@@ -164,13 +208,16 @@ def main():
     ap.add_argument("--runs", type=int, default=2)
     ap.add_argument("--repeats", type=int, default=3)
     ap.add_argument("--only", nargs="+")
+    ap.add_argument("--keys", action="store_true",
+                    help="KEY_CASES: the keyboard's interrupt in the wipe")
     ap.add_argument("--disk", default=screens.asset(collect.DEF_DISK))
     ap.add_argument("--tos", default=screens.asset(collect.DEF_TOS))
     a = ap.parse_args()
     with open(a.out, "w") as out:
         for i in range(a.runs):
             run(os.path.join(os.path.abspath(a.work), "run%d" % i),
-                a.disk, a.tos, a.repeats, a.only, out, i)
+                a.disk, a.tos, a.repeats, a.only, out, i,
+                KEY_CASES if a.keys else CASES)
 
 
 if __name__ == "__main__":

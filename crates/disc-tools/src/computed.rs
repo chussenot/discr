@@ -89,6 +89,10 @@ struct Vbl {
     pass: usize,
     /// Draws of the opponent's decision before the VBL.
     draws: u32,
+    /// The VBL falls inside the draw after those: after the `$da0e` spin's
+    /// add, before its store.
+    #[serde(default)]
+    mid: bool,
 }
 
 /// The declared timing of a trace's VBLs inside passes: the only thing about
@@ -112,7 +116,7 @@ impl Vbls {
     /// Before the frame that row `n` records is run.
     pub fn declare(&self, n: usize, state: &mut GameState) {
         if let Some(v) = self.0.iter().find(|v| v.row == n) {
-            state.declare_vbl(v.pass, v.draws);
+            state.declare_vbl(v.pass, v.draws, v.mid);
         }
     }
 }
@@ -743,6 +747,7 @@ mod training_stages {
             row: 796,
             pass: 0,
             draws: 1,
+            mid: false,
         }]);
         assert!(std::panic::catch_unwind(|| replay_against(18, &wrong, &rows, false)).is_err());
     }
@@ -759,6 +764,29 @@ mod training_stages {
         let text = std::fs::read_to_string(path).expect("fixture");
         let vbls = Vbls::load(std::path::Path::new(path)).expect("vbl sidecar");
         replay_against(18, &vbls, &text.lines().collect::<Vec<_>>(), false);
+    }
+
+    /// Opponent 18, input seed 205, row 876: the VBL falls between the blind
+    /// spin's `add.b` and its store, so that draw keeps the old stride and the
+    /// row's sample holds the generator from before it. Between two draws, the
+    /// same count does not follow the original.
+    #[test]
+    fn a_vbl_inside_a_spin_s_draw_keeps_the_old_stride() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/match_whole_st_18_205.ndjson"
+        );
+        let text = std::fs::read_to_string(path).expect("fixture");
+        let rows: Vec<&str> = text.lines().collect();
+        let vbls = Vbls::load(std::path::Path::new(path)).expect("vbl sidecar");
+        replay_against(18, &vbls, &rows, false);
+        let mut between = Vbls::load(std::path::Path::new(path)).expect("vbl sidecar");
+        let inside: Vec<usize> = between.0.iter().filter(|v| v.mid).map(|v| v.row).collect();
+        assert_eq!(inside, [876]);
+        for v in &mut between.0 {
+            v.mid = false;
+        }
+        assert!(std::panic::catch_unwind(|| replay_against(18, &between, &rows, false)).is_err());
     }
 
     /// Opponent 14, input seed 204: at row 356 player one is struck down again

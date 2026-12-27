@@ -134,6 +134,9 @@ struct MatchState {
     /// between its matches.
     seats: [u8; 2],
     phase: Phase,
+    /// A key went down or up since the last tick: a report of the original's
+    /// keyboard processor, which the wipe after the match feels.
+    report: bool,
     /// The match's opening dissolve, while it runs.
     opening: Option<Dissolve>,
     clock: Clock,
@@ -195,6 +198,7 @@ impl MatchState {
             session,
             setup,
             phase: Phase::Playing,
+            report: false,
             opening: None,
             clock: Clock::default(),
             pads: Controllers::new(setup.kind == GameType::TwoPlayers),
@@ -266,7 +270,7 @@ impl MatchState {
             }
             Phase::Wipe(mut wipe) => {
                 self.idle_vbl();
-                if wipe.vbl(self.sfx.busy()) {
+                if wipe.vbl(self.sfx.busy(), mem::take(&mut self.report)) {
                     self.apply_result();
                 } else {
                     self.phase = Phase::Wipe(wipe);
@@ -505,6 +509,17 @@ impl Menus {
             escape: false,
             key_down: false,
             typed: false,
+        }
+    }
+
+    /// These menus come on screen with the keys of `down` held. The credits
+    /// read a joystick's fire that is still down, from the title or from the
+    /// result screen, which tests it and leaves it (`credits_held.ndjson`,
+    /// `joy2_held.ndjson`). To the menus after a one player match it is not a
+    /// new report.
+    fn open_with(&mut self, down: impl Fn(controls::Key) -> bool) {
+        if self.menu.page() != Page::Credits {
+            self.pads.settle(down);
         }
     }
 
@@ -768,6 +783,9 @@ async fn run(assets: Assets) {
             Screen::Match(ms) => {
                 ms.pads
                     .poll(|k| is_key_down(k.code()), |k| is_key_pressed(k.code()));
+                // What happened before the wipe began is not its business.
+                let report = get_last_key_pressed().is_some() || !get_keys_released().is_empty();
+                ms.report = matches!(ms.phase, Phase::Wipe(_)) && (ms.report || report);
                 if is_key_pressed(KeyCode::Escape) {
                     ms.escape();
                 }
@@ -798,7 +816,7 @@ async fn run(assets: Assets) {
             // A key still held is not a new report to what opens.
             let down = |k: controls::Key| is_key_down(k.code());
             match &mut s {
-                Screen::Menu(menus) => menus.pads.settle(down),
+                Screen::Menu(menus) => menus.open_with(down),
                 Screen::Match(ms) => ms.pads.settle(down),
                 Screen::Opening { .. } => {}
             }
@@ -1885,6 +1903,7 @@ mod tests {
                 // A press at the title is over, or not, when the card comes.
                 if length.is_none() {
                     menus.leave_title(|k| keys.contains(&k));
+                    menus.open_with(|k| keys.contains(&k));
                     hold(&mut menus, keys, keys);
                 } else {
                     menus.leave_title(|_| false);
@@ -1915,6 +1934,81 @@ mod tests {
             checked += 1;
         }
         assert_eq!(checked, 6);
+    }
+
+    /// `tests/fixtures/joy2_held.ndjson` (Hatari, a joystick in each port):
+    /// a fire held past the title, the credits or a two player result. The
+    /// credits read either joystick; the player count reads joystick 1 alone,
+    /// and joystick 2's fire waits for the second player's grid, which takes
+    /// it. Joystick 2 alone is given by [`Controllers::poll_ports`]: from the
+    /// keyboard, port 1 takes both maps.
+    #[test]
+    fn a_held_fire_passes_the_credits_as_the_original_s_does() {
+        const CASES: &str = include_str!("../../../tests/fixtures/joy2_held.ndjson");
+        let colours = [0x777; 16];
+        let mut checked = Vec::new();
+        for line in CASES.lines() {
+            let record: serde_json::Value = serde_json::from_str(line).expect("json");
+            let case = record["case"].as_str().expect("a case").to_string();
+            let two = Setup {
+                kind: GameType::TwoPlayers,
+                seats: [0, 1],
+                opponent: 1,
+            };
+            // Joystick 1 is player one's keys, which only port 1 has.
+            let (one, mut other): (&[Key], &[Key]) = match case.as_str() {
+                "result_joy1" => (&[Key::S], &[]),
+                "hold" => (&[], &[]),
+                _ => (&[], &[Key::Enter]),
+            };
+            let menu = if case.starts_with("result") {
+                Menu::after(two, true)
+            } else {
+                Menu::credits(true)
+            };
+            let mut menus = Menus::new(menu, Session::default());
+            menus.open_with(|k| one.contains(&k) || other.contains(&k));
+            menus.pads.poll_ports(one, other);
+            while !menus.show.card_held() {
+                menus.shown_tick(&colours);
+            }
+            if case == "hold" {
+                other = &[Key::Enter];
+                menus.pads.poll_ports(&[], other);
+            }
+            for _ in 0..600 {
+                menus.shown_tick(&colours);
+            }
+            assert_eq!(record["card0_left"], true);
+            let then = match menus.menu.page() {
+                Page::PlayerCount => "player_count",
+                Page::Character { seat: 0 } => "characters",
+                page => panic!("{line}: {page:?}"),
+            };
+            assert_eq!(record["then"].as_str(), Some(then), "{line}");
+
+            if record["second_grid_takes_the_held_fire"] == true {
+                let to_the_grid = |one: &[Key], menus: &mut Menus| {
+                    menus.pads.poll_ports(one, other);
+                    menus.step_tick();
+                    menus.pads.poll_ports(&[], other);
+                    menus.step_tick();
+                };
+                // TWO PLAYERS, then the first character.
+                to_the_grid(&[Key::D], &mut menus);
+                to_the_grid(&[Key::S], &mut menus);
+                assert_eq!(menus.menu.page(), Page::Character { seat: 0 });
+                menus.pads.poll_ports(&[Key::S], other);
+                menus.step_tick();
+                assert_eq!(menus.menu.page(), Page::Character { seat: 1 });
+                // No new report: the fire held since the credits takes it,
+                // and both characters are chosen.
+                let chosen = menus.step_tick().map(|s| s.kind);
+                assert_eq!(chosen, Some(GameType::TwoPlayers), "{line}");
+            }
+            checked.push(case);
+        }
+        assert_eq!(checked, ["title", "hold", "result_joy1", "result_joy2"]);
     }
 
     /// The fire that dismissed a result, still held, chooses nothing.

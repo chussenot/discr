@@ -8,6 +8,11 @@ next stride.  Where it falls is CPU time, which a replay does not have, so this
 records it: for each such pass, the draws of `$d2cc` before the VBL.  The
 counts come from probing the oracle's run, not from the generator's values.
 
+A draw of the blind throw's spin is three instructions (`$da0e` load, `$da12
+add.b $6ab5`, `$da16` store).  A VBL between the add and the store leaves that
+draw its old stride while the sample holds the value from before it: the probes
+at `$da12` and `$da16` then read different counters, and the entry says `mid`.
+
     python3 scripts/vbl_draws.py --seed seeds/match_training.seed \\
         --out tests/fixtures training training_chain
     python3 scripts/vbl_draws.py --seed seeds/match_challenge.seed \\
@@ -18,7 +23,8 @@ NAME is a recipe of scripts/st_record.py, or `FILE:OPPONENT:INPUT_SEED:ROWS`
 whose trace is written too.  A trace
 with such a pass gets `<trace>.vbl.json`: `[{"row": the trace row the pass is
 counted in, from 0, "pass": its number in that iteration, "draws": before the
-VBL}]`.  The recipe's rows must equal the committed trace's.
+VBL}]`, with `"mid": true` when the VBL falls inside the next draw, after its
+add.  The recipe's rows must equal the committed trace's.
 """
 import argparse, json, os, pathlib, subprocess, sys, tempfile
 
@@ -26,6 +32,7 @@ SCRIPTS = pathlib.Path(__file__).resolve().parent
 ENTRY = 0xD2CC
 AI_DRAWS = 0xD07E, 0xD2FE, 0xDA12, 0xDF90      # the AI's `add.b $6ab5`
 GATE_DRAWS = 0x9D28,                           # the bonus gate's first
+STORE = 0xDA16                                 # the blind spin's `move.b D1,$6c5d`
 # The columns of a row that say which oracle run it came from.
 KEY = "frame", "vbl_6ab4", "rng_6c5d"
 
@@ -43,7 +50,7 @@ def wrapper(args):
                 continue
             own.append(args[i])
             i += 1
-        for pc in (ENTRY, *AI_DRAWS, *GATE_DRAWS):
+        for pc in (ENTRY, *AI_DRAWS, STORE, *GATE_DRAWS):
             own += ["--probe", hex(pc), "0x6ab4", "0x6ab6"]
         n = len(list(into.glob("*.trace")))
         subprocess.run([real, *own, "--trace", into / f"{n}.trace",
@@ -63,14 +70,18 @@ def read(path):
 
 def calls(path):
     """The `$d2cc` calls in order: (`$6ab4` at entry, the words its draws read,
-    then those of the bonus gate that follows)."""
+    then those of the bonus gate that follows, and the numbers of the draws the
+    counter moved inside, between the add and the store)."""
     out = []
     for r in read(path):
         mem = r["mem"]
         mem = bytes.fromhex(mem) if isinstance(mem, str) else bytes(mem)
         word = int.from_bytes(mem[:2], "big")
         if r["pc"] == ENTRY:
-            out.append((word, [], []))
+            out.append((word, [], [], set()))
+        elif out and r["pc"] == STORE:
+            if word != out[-1][1][-1]:
+                out[-1][3].add(len(out[-1][1]) - 1)
         elif out:
             out[-1][1 if r["pc"] in AI_DRAWS else 2].append(word)
     return out
@@ -84,11 +95,14 @@ def straddled(rows, run):
         # A run's last iteration has no next one to bound it.
         mine = [c for c in run
                 if vbl <= c[0] < (until if until is not None else vbl + 2)]
-        for k, (entry, draws, gate) in enumerate(mine):
-            if any(w != vbl for w in [entry, *draws, *gate]):
-                if any(w != vbl for c in mine[k:] for w in c[1] + c[2]):
-                    found.append({"row": n, "pass": k,
-                                  "draws": sum(w == vbl for w in draws)})
+        for k, (entry, draws, gate, mids) in enumerate(mine):
+            if mids or any(w != vbl for w in [entry, *draws, *gate]):
+                if mids or any(w != vbl for c in mine[k:] for w in c[1] + c[2]):
+                    before = sum(w == vbl for w in draws)
+                    # The draw the VBL is inside read the old counter too.
+                    mid = before - 1 in mids
+                    found.append({"row": n, "pass": k, "draws": before - mid,
+                                  **({"mid": True} if mid else {})})
                 break
     return found
 

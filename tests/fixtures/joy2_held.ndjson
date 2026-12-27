@@ -1,0 +1,4 @@
+{"case":"title","title_left_by_joy2":false,"card0_left":true,"then":"player_count","6c58":0,"6c59":128}
+{"case":"hold","card0_left":true,"then":"player_count","6c59_at_row":128,"second_grid":true,"second_grid_takes_the_held_fire":true}
+{"case":"result_joy1","card0_left":true,"then":"characters"}
+{"case":"result_joy2","card0_left":true,"then":"player_count"}

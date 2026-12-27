@@ -377,3 +377,16 @@ stored (`Carried::cells`), as the original's exits do (`$000d`, `$000f`).
 
 `window_holds37_st` and `window_p1_wins_st` were never wrong: their recipe had
 gone stale (`window_st.provenance.md`).
+
+## Findings (misc8, bd discr-1e1.1.1.19): a VBL inside a draw
+
+The last case rules7 left (opponent 18, input seed 205, row 876) is declared
+now. The probes read `$da12` with the old counter (D1 = `$6c5d` loaded, 110)
+and `$da16` with the new one (D1 = 30 = 110 + `$b0`, the old stride), so the
+add ran before the handler and the store after it. A sidecar entry says
+`"mid": true` (`scripts/vbl_draws.py`, from a probe at `$da16`); the draw
+keeps the old stride and the sample is the value before it
+(`Surroundings::vbl_inside`). `match_whole_st_18_205`, test
+`a_vbl_inside_a_spin_s_draw_keeps_the_old_stride`; with `mid` off it fails.
+Only the spin is probed for this: no recording has shown another draw site cut.
+

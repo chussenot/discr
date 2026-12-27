@@ -47,9 +47,9 @@ Evidence: measured - `hud_frames.ndjson`: codes 1 and 2 picked up in play, each 
 - **THEN** its caption appears beside their name and goes again, as in the fixture
 
 ### Requirement: Opening sequence
-On start the game SHALL show the publisher logo animation (36 frames of 6 VBLs), which nothing shortens, then the title animation (50 frames of 3 to 51 VBLs at 50 Hz), looping until Space or fire, then seven credit cards of 211 VBLs each, looping until any key or fire, then the main menu.
+On start the game SHALL show the publisher logo (36 frames of 6 VBLs), which nothing shortens, then the title (50 frames of 3 to 51 VBLs), looping until Space or joystick 1's fire, then seven credit cards of 211 VBLs, looping until a key or either joystick's fire, new or still down, then the main menu.
 
-Evidence: measured - `screens_opening*.ndjson`, `screens_skip.ndjson` (Hatari); LAUNCHER `$2d9e`-`$2e44`, `$9536`. Second joystick: `screens_two_players`.
+Evidence: measured - `screens_opening*.ndjson`, `screens_skip.ndjson`, `joy2_held.ndjson` (Hatari); `$2d9e`-`$2e44`, `$9536`
 
 #### Scenario: Nothing pressed
 - **WHEN** the game starts and no control is touched until the title animation
@@ -58,6 +58,10 @@ Evidence: measured - `screens_opening*.ndjson`, `screens_skip.ndjson` (Hatari); 
 #### Scenario: Skipping
 - **WHEN** Space and fire are pressed during the logo, and other keys during the title
 - **THEN** both go on playing; Space or fire then leaves the title, and any key leaves the credits
+
+#### Scenario: A fire held past the credits
+- **WHEN** a joystick's fire is still down as the credits come, from the title or from a two player result
+- **THEN** the first card is left; joystick 1's fire also chooses on the next menu, joystick 2's waits for the second player's grid
 
 ### Requirement: Main menu and options
 The game SHALL offer ONE PLAYER and TWO PLAYERS, then to one player TRAINING, CHALLENGE, TOURNAMENT and CHAMPIONSHIP, with no options screen. The joystick's left and right move an arrow between buttons, fire chooses, and Escape on the modes leads back to the main menu. (In the original the keyboard moves nothing; see the `input` capability.)
@@ -127,9 +131,9 @@ Evidence: measured - `screens_*.ndjson`, matches ended by a poked clock; `$942c`
 - **THEN** no screen follows and the match goes on until a score differs
 
 ### Requirement: Match opening and closing dissolves
-A match SHALL come in from black as dots of its court, in eight steps of 4 video frames while the colours fade in, before anything moves; and once the match is left the court alone SHALL be taken away dot by dot, in eight steps of 2 video frames ending black, before what follows.
+A match SHALL come in from black as dots of its court, in eight steps of 4 VBLs while the colours fade in, before anything moves; once it is left the court alone SHALL go dot by dot, in eight steps of 2 VBLs ending black, a step one VBL longer if a sample plays or a key or joystick moves during it.
 
-Evidence: measured - `screens_transitions.ndjson` (Hatari); `$12126`, `$12092`, masks at `$ee6`
+Evidence: measured - `screens_transitions`, `wipe_hatari`, `wipe_keys_st.ndjson` (Hatari); `$12126`, `$12092`, masks `$ee6`
 
 #### Scenario: Recorded steps
 - **WHEN** a challenge match opens and ends

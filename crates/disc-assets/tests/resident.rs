@@ -10,6 +10,7 @@ use std::io::Write;
 use std::ops::Range;
 
 use disc_assets::{ASSET_ADDRESSES, DiskImage, RESIDENT_SIZE, asset_address, parse_program};
+use sha2::{Digest, Sha256};
 
 const IMAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/disch/DSC");
 const SEED: &str = concat!(
@@ -135,6 +136,49 @@ fn animation_cells_lead_to_frame_blocks_and_pixels() {
     }
 }
 
+/// bd discr-zg4. The floppy's loader reads `PROGRAM.HA` raw to `$40000` and
+/// moves its segments home from there (`program_load_hatari.ndjson`, Hatari).
+/// What lay there is the file read here, but for the eight bytes the recording
+/// names, where the hard disk copy is patched.
+#[test]
+fn the_floppy_loads_this_program_raw() {
+    const LOADED: &str = include_str!("../../../tests/fixtures/program_load_hatari.ndjson");
+    let field = |name: &str| {
+        let key = format!("\"{name}\":");
+        &LOADED[LOADED.find(&key).expect("the field") + key.len()..]
+    };
+    let image = image();
+    // Not an Ice! container: the stored bytes are the file.
+    let mut program = image.stored("PROGRAM.HA").unwrap().to_vec();
+    assert_eq!(program, image.file("PROGRAM.HA").unwrap());
+    assert!(field("size").starts_with(&format!("{},", program.len())));
+
+    let patches = field("differs_from_dsc").trim_end().trim_end_matches('}');
+    let numbers: Vec<usize> = patches
+        .split(['[', ']', ','])
+        .filter(|n| !n.is_empty())
+        .map(|n| n.parse().unwrap())
+        .collect();
+    let mut addresses = Vec::new();
+    for &[offset, byte] in numbers.as_chunks::<2>().0 {
+        assert_ne!(usize::from(program[offset]), byte);
+        program[offset] = u8::try_from(byte).unwrap();
+        // The code segment's data follows 0x1C bytes of header.
+        addresses.push(offset - 0x1C + CODE.0 as usize);
+    }
+    assert_eq!(
+        addresses,
+        [
+            0x8164, 0x8165, 0x83AA, 0x83AB, 0x83AC, 0x83AD, 0x1556E, 0x1556F
+        ]
+    );
+    let hash: String = Sha256::digest(&program)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    assert!(field("sha256").starts_with(&format!("\"{hash}\"")));
+}
+
 #[test]
 fn every_asset_is_where_a_running_match_holds_it() {
     let Some(ram) = seed() else { return };
@@ -149,7 +193,9 @@ fn every_asset_is_where_a_running_match_holds_it() {
     }
 }
 
-/// The running game has written to eight bytes of the code segment.
+/// Eight bytes of the code segment differ. They are not the game's writes: the
+/// seed comes from the floppy, whose `PROGRAM.HA` differs there from the hard
+/// disk copy read here (`the_floppy_loads_this_program_raw`).
 #[test]
 fn the_code_segment_matches_a_running_match() {
     let Some(ram) = seed() else { return };

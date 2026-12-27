@@ -247,3 +247,36 @@ title for the first half second is not counted" for what differed.
   lost. Not measured: joystick 2; fire held from a result screen into the
   credits of a two player game (the app settles it, the code suggests the
   original would count it).
+
+## Findings (misc8, bd discr-0pr): the opening's two screens
+
+Disassembly of `LAUNCHER.HA` (its segment at `$1000` laid over a seed,
+`disc-oracle --disasm 0x2c3e 160`): a turn of the logo loop calls `$1048` at
+`$2cb4` into the hidden screen, swaps and flips (`$2cc8`-`$2cfa`), restores
+the frame number (`$2d12`) and calls it again at `$2d32` into the other. The
+title loop does the same (`$2dc0`, `$2e2e`). Both screens receive every frame
+in order, so one screen decoded in order is what is shown; no frame k-2 deltas.
+The buffer read at `$2d50`/`$2e32` is the one flipped to. All 36 logo and 50
+title frames are compared with those Hatari hashes by
+`disc-assets` `tests/nsq.rs::every_frame_matches_both_references` and, for what
+the player draws, `disc-app`
+`opening::tests::the_logo_and_the_title_play_with_the_original_s_timing`.
+
+## Findings (misc8, bd discr-1e1.4.1.26): held controls
+
+Hatari, a joystick in each port (`joy2_held.ndjson`): joystick 2's fire does
+not leave the title (LAUNCHER keeps joystick 1's byte alone); held into the
+credits it leaves card 0, the player count does not read it, and the second
+player's grid takes it with no new report. A fire held from a two player result
+screen leaves card 0 too, and joystick 1's then chooses ONE PLAYER. The app
+took every held key as read when a menu screen opened, so neither a fire held
+from the title nor from a result was seen: it now keeps the byte for the
+credits (`Menus::open_with`). Open: the original's result screen leaves the fire
+bit set for the menus after a one player match too (`$9514`); not measured, the
+app still does not take it. The keyboard's port 1 takes either player's keys on
+the menus, so player two's keys act there as joystick 1 as well.
+
+A wipe with no sample: steps 1 to 7 end their drawing some 120 cycles before
+the frame does, so one byte from the keyboard processor (any key or joystick,
+down or up) makes the step three VBLs (`wipe_keys_st.ndjson`). The "off the
+rule" Escape exit of 21 VBLs was Escape going up. `Wipe::vbl` takes the report.

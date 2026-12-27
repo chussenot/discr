@@ -174,6 +174,10 @@ pub struct Surroundings {
     /// Draws left before a VBL lands, `None` when none is due. A replay
     /// declares it from the recording (`GameState::declare_vbl`).
     pub vbl_after: Option<u32>,
+    /// That VBL lands inside the draw after those, between its `add.b` and the
+    /// store (`$da12`-`$da16`): the draw keeps the old stride, and the VBL
+    /// finds `$6c5d` as it was before it.
+    pub vbl_inside: bool,
     /// `$6c5d` as that VBL found it, once it has landed: what a trace row
     /// sampled by it shows.
     pub vbl_sample: Option<u8>,
@@ -189,6 +193,12 @@ impl Surroundings {
     /// `$6c5d += $6ab5`, the one PRNG step every roll in the game makes.
     fn roll(&mut self) -> u8 {
         if self.vbl_after == Some(0) {
+            if self.vbl_inside {
+                let next = self.rng.wrapping_add(self.stride);
+                self.vbl_lands();
+                self.rng = next;
+                return next;
+            }
             self.vbl_lands();
         }
         if let Some(draws) = &mut self.vbl_after {

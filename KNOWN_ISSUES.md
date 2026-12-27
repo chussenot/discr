@@ -59,9 +59,8 @@ What the game does differently from the original.
   draw) and sets the generator's high nibble. A game with no recording takes
   1,759 (`SPIN_DRAWS`), the median of twelve spins in play, 1,689 to 1,799
   (`spins_in_play_st.ndjson`); the original's count differs from call to call.
-  A replay is given the count (`<trace>.vbl.json`). It cannot be given a VBL
-  that falls between a draw's `add.b $6ab5` and its store: input seed 205
-  against opponent 18 leaves the original that way at row 876.
+  A replay is given the count, and whether the VBL falls between that draw's
+  `add.b $6ab5` and its store (`<trace>.vbl.json`, `"mid"`).
 * **A VBL inside a match's first pass** splits the generator's stride (measured
   against opponents 5, 6, 7, 9 and others): the game here takes it whole, a
   replay is given the count.
@@ -71,9 +70,9 @@ What the game does differently from the original.
 * **Opening music**: the front end applies a sequencer tick at once; the
   original spreads it over the mixer's interrupts, 0.2 to 1.8 ms later (about
   4 ms at the first).
-* **Exit wipe**: both measured lengths are reproduced (20 VBLs with no sample,
-  28 with one all through). One Escape exit with no sample took 21 and is not
-  modelled.
+* **Exit wipe**: 20 VBLs with no sample and no control moving, 28 with a sample
+  all through, and one VBL more for each silent step in which a key or joystick
+  goes down or up, as on Hatari (`wipe_keys_st.ndjson`).
 * **Controls**: keyboard play is an addition. `Tab` pauses (the original: `P`,
   which the second key map needs; decided, discr-1e1.4.2.12). `R` restarts a
   match, also an addition. No gamepad support (the owner's decision, 2026-12-27). A tap shorter than a pass is
@@ -118,9 +117,14 @@ What is true only against the oracle, or never compared.
   won, one lost) and found picture, sounds, keys and pace right. That run had a
   silent title. It was a confirmation at play, not a comparison with the
   original.
-* **Held controls not measured** (discr-1e1.4.1.26): joystick 2 held past the
-  title or credits; fire held from a result screen into two-player credits;
-  non-sample interrupts lengthening a wipe step.
+* **The keyboard is not two joysticks on the menus**: port 1 takes either
+  player's keys there, so player two's fire also leaves the title and chooses
+  on the player count, which the original's joystick 2 does not
+  (`joy2_held.ndjson`).
+* **Not measured**: a fire held from a result screen into the menus of a one
+  player game (the app does not let it choose; the original's screen leaves
+  the byte set, `$9514`). A report in the frame a wipe step is swapped is
+  counted for the next step (the length is the same).
 * **Code-read only**: the cap of 16383 points; that two-player and abandoned
   matches give none; no clearing of fire when a player has more discs out than
   the cap. Not measured: a report arriving between the two passes of one
@@ -130,9 +134,6 @@ What is true only against the oracle, or never compared.
 * **Older traces feed the joystick byte as it stood after the dispatch**, and
   can be wrong on a pass during which a report landed. Newer ones record the
   byte each player read.
-* **`PROGRAM.HA`**: a raw DMA load at `$42506` is a hypothesis (discr-zg4).
-  **NSQ playback** models one screen where the original alternates two
-  (discr-0pr).
 
 ## Loosened comparisons
 

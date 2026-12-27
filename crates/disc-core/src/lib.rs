@@ -180,10 +180,13 @@ pub struct GameState {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PassVbl {
-    /// The pass of the next frame run, and the draws of `$d2cc` before the VBL.
-    declared: Option<(usize, u32)>,
+    /// The pass of the next frame run, the draws of `$d2cc` before the VBL,
+    /// and whether it falls inside the draw after them.
+    declared: Option<(usize, u32, bool)>,
     /// Draws left in the pass being run.
     after: Option<u32>,
+    /// The VBL of that pass falls inside the draw after them.
+    inside: bool,
     /// `$6c5d` as the VBL found it, in the last frame run; `None` when none
     /// landed inside a pass. A trace row sampled by that VBL shows it.
     pub sample: Option<u8>,
@@ -210,6 +213,7 @@ impl GameState {
             // The row a pass is counted in: `reports/main-loop-pacing.md`.
             stride: self.stride(),
             vbl_after: self.vbl.after,
+            vbl_inside: self.vbl.inside,
             vbl_sample: None,
             spun: false,
             bonus_code: self.bonus.held[PlayerId::Two.index()].code as i16,
@@ -420,9 +424,10 @@ impl GameState {
 
     /// For a replay: in the next frame run, a VBL lands in pass `pass` after
     /// `draws` draws of the opponent's decision. [`PassVbl::sample`] then holds
-    /// the generator as it stood there.
-    pub fn declare_vbl(&mut self, pass: usize, draws: u32) {
-        self.vbl.declared = Some((pass, draws));
+    /// the generator as it stood there. `inside`: the VBL falls within the
+    /// next draw of the `$da0e` spin, between its add and its store.
+    pub fn declare_vbl(&mut self, pass: usize, draws: u32, inside: bool) {
+        self.vbl.declared = Some((pass, draws, inside));
     }
 
     /// Run one PAL VBL with no timing supplied: a loop iteration starts in it,
@@ -542,7 +547,9 @@ impl GameState {
         let mut used = [false; 2];
         let mut last = passes.first().copied().unwrap_or_default();
         for (pass, &inputs) in passes.iter().enumerate() {
-            self.vbl.after = declared.filter(|d| d.0 == pass).map(|d| d.1);
+            let due = declared.filter(|d| d.0 == pass);
+            self.vbl.after = due.map(|d| d.1);
+            self.vbl.inside = due.is_some_and(|d| d.2);
             let mut read = inputs;
             for i in 0..2 {
                 used[i] &= inputs[i] == last[i];

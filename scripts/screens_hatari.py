@@ -137,10 +137,10 @@ def render(screen, palette, path):
 
 
 class Session:
-    def __init__(self, work, disk, tos):
+    def __init__(self, work, disk, tos, run_vbls=None):
         self.work, self.n = work, 0
         os.makedirs(work, exist_ok=True)
-        self.h = collect.Hatari(disk=disk, tos=tos,
+        self.h = collect.Hatari(disk=disk, tos=tos, run_vbls=run_vbls,
                                 logpath=os.path.join(work, "hatari.log"),
                                 shotdir=os.path.join(work, "shots"))
         self.records = []

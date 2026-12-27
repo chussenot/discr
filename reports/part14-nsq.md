@@ -398,6 +398,14 @@ geometry and tile layout; the palette descramble and that it feeds `$ff8240`.
    settled by static reading. Next measurement: breakpoint at `$1048`, log
    `a2`, `[$12a0]`, `[$12a4]` and a hash of the 32000 bytes at `a2` on entry for
    the first ~6 calls (Hatari, `scripts/collect.py`).
+
+   **Answered** (2026-12-27, bd discr-0pr): the deltas are against the previous
+   frame, not frame k-2. Each turn of the loop calls `$1048` twice for one
+   frame: `$2cb4` into the hidden screen, the swap and flip, then, with `d0`
+   popped back (`$2d12`), `$2d32` into the other (`$2dc0`/`$2e2e` for the
+   title). Both screens get every frame. The screen shown, read on Hatari, is
+   the one-screen decoder's for all 36 + 50 frames
+   (`crates/disc-assets/tests/nsq.rs`).
 2. `$11bc`'s record words with the top five bits all set (`$f800` pattern) are
    read as positions by `$1180`; a descriptor with run flag and `reps >= 15`
    would be indistinguishable, so such a record cannot exist in valid data.

@@ -93,6 +93,17 @@ throw spins at row 796 and the VBL falls after 1,760 draws
 replay used to add a second VBL at its 1,759th try, which this count had not
 reached when the declared one landed.
 
+## match_whole_st_18_205
+
+    python3 scripts/vbl_draws.py --seed seeds/match_challenge.seed \
+        --out tests/fixtures match_whole_st_18_205:18:205:880
+
+sha256 `3e5d1f771f929fe1ab4772e5cc8eb8dfe4276015a282f53585fade67c4fc29cd`, seed
+`e0132ceb...` (above). Oracle only. At row 876 the VBL falls inside the blind
+spin's draw 1,872: after `add.b $6ab5` (`$da12`), which read the old stride,
+and before the store (`$da16`), so the sample holds the generator from before
+that draw (`match_whole_st_18_205.vbl.json`, `"mid": true`).
+
 ## match_whole_st_14_204
 
     python3 scripts/match_whole.py --timing st ... \

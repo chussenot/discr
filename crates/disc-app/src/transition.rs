@@ -23,7 +23,10 @@ const IN_STEP_VBLS: u8 = 4;
 pub const IN_VBLS: u8 = 31;
 /// VBLs from the loop's exit to the wipe's first step, and from one step to the
 /// next; one more each when a sample is playing, because its interrupts push a
-/// step's work over one more frame (`wipe_hatari.ndjson`).
+/// step's work over one more frame (`wipe_hatari.ndjson`). So does one report
+/// of the keyboard processor, a key or a joystick going down or up: with no
+/// sample the drawing of each step but the first ends some 120 cycles before
+/// its frame does (`wipe_keys_st.ndjson`).
 const WIPE_FIRST: u8 = 3;
 const WIPE_STEP_VBLS: u8 = 2;
 /// VBLs from the last step to the colours being cleared, sample or not: the
@@ -32,7 +35,8 @@ const WIPE_LAST_VBLS: u8 = 3;
 
 /// The wipe that takes the court away once the match loop is left (`$97ea` to
 /// `$11782`): eight steps, then the colours cleared. 20 VBLs with no sample
-/// playing, up to 28 with one playing all through.
+/// playing, up to 28 with one playing all through; with none, up to 27 when
+/// controls move.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Wipe {
     /// VBLs since the exit.
@@ -40,6 +44,10 @@ pub struct Wipe {
     /// The VBL of the next step, or of the end after the last.
     due: u8,
     step: Option<u8>,
+    /// A sample made the step waited for three VBLs long.
+    sampled: bool,
+    /// A report has already pushed the step waited for over one more VBL.
+    pushed: bool,
 }
 
 impl Wipe {
@@ -50,13 +58,23 @@ impl Wipe {
             vbls: 0,
             due: WIPE_FIRST + u8::from(sample),
             step: None,
+            sampled: false,
+            pushed: false,
         }
     }
 
-    /// One VBL, `sample` playing or not. True once the colours are cleared and
-    /// the result is to be applied.
-    pub fn vbl(&mut self, sample: bool) -> bool {
+    /// One VBL, `sample` playing or not, `report` whether a key or a joystick
+    /// went down or up in the frame it ends. True once the colours are cleared
+    /// and the result is to be applied.
+    pub fn vbl(&mut self, sample: bool, report: bool) -> bool {
         self.vbls = self.vbls.saturating_add(1);
+        // Steps 1 to 7 are the ones with no time to spare. A step that a
+        // sample already makes long has it (`sample` set its `due`).
+        let tight = self.step.is_some_and(|step| step + 1 < STEPS);
+        if report && tight && !self.pushed && !self.sampled {
+            self.due += 1;
+            self.pushed = true;
+        }
         if self.vbls < self.due {
             return false;
         }
@@ -65,6 +83,8 @@ impl Wipe {
             return true;
         }
         self.step = Some(step);
+        self.pushed = false;
+        self.sampled = sample;
         self.due += if step + 1 == STEPS {
             WIPE_LAST_VBLS
         } else {
@@ -274,12 +294,12 @@ pub(crate) mod tests {
         for (due, step) in shown {
             while vbl < due {
                 assert_ne!(wipe.step(), Some(step), "{vbl}");
-                assert!(!wipe.vbl(false));
+                assert!(!wipe.vbl(false, false));
                 vbl += 1;
             }
             assert_eq!(wipe.step(), Some(step), "{vbl}");
         }
-        while !wipe.vbl(false) {
+        while !wipe.vbl(false, false) {
             vbl += 1;
         }
         assert_eq!(at + vbls("after0"), vbl + 1);
@@ -315,7 +335,7 @@ pub(crate) mod tests {
                 // The interval that starts if this VBL makes a step.
                 let next = wipe.step().map_or(1, |step| usize::from(step) + 2);
                 let before = wipe.step();
-                let done = wipe.vbl(playing(next.min(8)));
+                let done = wipe.vbl(playing(next.min(8)), false);
                 vbls += 1;
                 if done {
                     break;
@@ -330,6 +350,55 @@ pub(crate) mod tests {
         }
         assert!(
             lengths.contains(&20) && lengths.contains(&28),
+            "{lengths:?}"
+        );
+    }
+
+    /// Escape going up, another key or the joystick, in the wipe
+    /// (`wipe_keys_st.ndjson`, Hatari): the frames the keyboard processor sent
+    /// bytes in are given to the wipe, and its steps and length are the
+    /// original's.
+    #[test]
+    fn the_wipe_is_longer_when_controls_move() {
+        let records = include_str!("../../../tests/fixtures/wipe_keys_st.ndjson");
+        let mut lengths = std::collections::BTreeSet::new();
+        for line in records.lines() {
+            let record: serde_json::Value = serde_json::from_str(line).expect("json");
+            let numbers = |key: &str| -> Vec<u64> {
+                let list = record[key].as_array().expect(key);
+                list.iter().map(|v| v.as_u64().expect(key)).collect()
+            };
+            // Each is [steps swapped before, frame since the exit].
+            let frames: std::collections::BTreeSet<u64> = ["keys", "joy"]
+                .iter()
+                .flat_map(|key| record[*key].as_array().expect("reports"))
+                .map(|r| r[1].as_u64().expect("a frame"))
+                .collect();
+            let (steps, samples) = (numbers("steps"), numbers("samples"));
+            let playing = |interval: usize| samples[interval] != 0;
+            let mut wipe = Wipe::new(playing(0));
+            let mut got = Vec::new();
+            let mut vbls = 0;
+            loop {
+                let next = wipe.step().map_or(1, |step| usize::from(step) + 2);
+                let before = wipe.step();
+                vbls += 1;
+                // The VBL that ends frame `vbls - 1`.
+                let done = wipe.vbl(playing(next.min(8)), frames.contains(&(vbls - 1)));
+                if done {
+                    break;
+                }
+                if wipe.step() != before {
+                    got.push(vbls);
+                }
+            }
+            assert_eq!(got, steps, "{line}");
+            assert_eq!(Some(vbls), record["next"].as_u64(), "{line}");
+            lengths.insert(vbls);
+        }
+        // Silent: 21 when Escape goes up in a step, 27 with a key all through.
+        assert!(
+            lengths.contains(&21) && lengths.contains(&27),
             "{lengths:?}"
         );
     }

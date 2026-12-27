@@ -35,4 +35,23 @@ Joystick fire held from the title is seen at the first look; a tap on the title
 is not. Space held from the title is not. The credits test the fire bit without
 clearing it. `$6c58` was watched in two further runs (not kept): written once,
 `$80`, at the press on the title, and a release while the program loads was
-never written. Joystick 2 (`$6c59`) was not measured.
+never written.
+
+## joy2_held.ndjson -- joystick 2, and fire held from a result
+
+bd discr-1e1.4.1.26 (misc8). Same emulator and image, a joystick in each port
+(`menu0_hatari.py`'s configuration), two boots a case, all alike:
+
+    SDL_AUDIODRIVER=dummy xvfb-run -a python3 scripts/joy2_held_hatari.py --work DIR
+
+- `title`: joystick 2's fire from the title on. It does not leave the title
+  (700 VBLs; LAUNCHER's handler keeps only joystick 1's byte, `$2954`). Once
+  Space has left it, `$6c59` reads `$80`, card 0 is left and the player count
+  stays (it reads `$6c58`).
+- `hold`: joystick 2's fire from card 0 held: card 0 left, the player count
+  stays; joystick 1 then chooses TWO PLAYERS and a character, and the second
+  player's grid takes the fire still held, with no new report.
+- `result_joy1`, `result_joy2`: a two player game ended by the clock; the fire
+  that leaves the result screen (`$9514`, tested and not cleared) stays down:
+  card 0 is left; joystick 1's also chooses ONE PLAYER (`characters`),
+  joystick 2's does not (`player_count`).

@@ -211,8 +211,9 @@ class Joypad:
 
 class Hatari:
     def __init__(self, disk=DEF_DISK, tos=DEF_TOS, logpath="tmp/hatari.log",
-                 shotdir="tmp/shots", keep_window=False, verbose=False):
-        self.disk, self.tos = disk, tos
+                 shotdir="tmp/shots", keep_window=False, verbose=False,
+                 run_vbls=None):
+        self.disk, self.tos, self.run_vbls = disk, tos, run_vbls
         self.logpath, self.shotdir = logpath, shotdir
         self.keep_window, self.verbose = keep_window, verbose
         self.proc = self.sock = self.logf = self._logfd = None
@@ -260,6 +261,10 @@ class Hatari:
                 "--joy1", "keys",   # nJoystickMode: 1 is a REAL stick, 2 is keys
                 "--fastfdc", "on", "--window", "--zoom", "1", "--statusbar", "off",
                 "--screenshot-dir", self.shotdir, "--screenshot-format", "bmp"]
+        # A bound on the run: Hatari quits by itself after this many VBLs,
+        # whatever becomes of the script or of a trace.
+        if self.run_vbls:
+            args += ["--run-vbls", str(self.run_vbls)]
         if self.verbose:
             print("RUN:", " ".join(args), file=sys.stderr)
         self.proc = subprocess.Popen(args, stdout=self.logf, stderr=subprocess.STDOUT,

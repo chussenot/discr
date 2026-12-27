@@ -169,6 +169,7 @@ fn replay(r: &Record) -> Outcome {
     }
     let mut env = Surroundings {
         vbl_after: r.vbl_after,
+        vbl_inside: false,
         vbl_sample: None,
         spun: false,
         rng: r.before.rng,

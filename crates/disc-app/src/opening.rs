@@ -186,7 +186,7 @@ impl Show {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frame::fixtures::{Record, records_of};
+    use crate::frame::fixtures::{Record, records_of, screen_sha256};
 
     const SCREENS: &str = include_str!("../../../tests/fixtures/screens_opening.ndjson");
     const FLIPS: &str = include_str!("../../../tests/fixtures/screens_opening_flips.ndjson");
@@ -225,7 +225,8 @@ mod tests {
             .collect()
     }
 
-    /// game-ui / "Nothing pressed": the frames and their durations.
+    /// game-ui / "Nothing pressed": the frames, the pictures and their
+    /// durations.
     #[test]
     fn the_logo_and_the_title_play_with_the_original_s_timing() {
         let movie = movie();
@@ -239,6 +240,13 @@ mod tests {
             let name = if part == Part::Logo { "logo" } else { "title" };
             let tag = format!("{name}{n:02}");
             assert_eq!((show.part, show.frame), (part, n));
+            // The buffer the original shows, after its flip: each frame goes
+            // into both of its screens, so there is no other picture.
+            assert_eq!(
+                screen_sha256(&show.picture(&movie).pixels),
+                record(&screens, &tag).field("screen"),
+                "{tag}"
+            );
             assert_eq!(
                 colours(show.picture(&movie)),
                 record(&screens, &tag).field("palette"),
