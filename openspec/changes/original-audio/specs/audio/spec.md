@@ -35,13 +35,18 @@ Evidence: code-read - cmpi/move.b on $6c5c at each start site
 - **THEN** the destruction sample continues and the hit is silent
 
 ### Requirement: Disc sounds
-A throw by either player SHALL start the launch sample, and a shield turning a disc back SHALL start the parry sample. A disc rebounding off a side wall SHALL start the glass sample. A disc rebounding off the near or far wall SHALL start the glass sample unless a tile takes the hit, in which case only the tile's sound is tried. No other surface rings.
+A throw by either player SHALL start the launch sample, and a shield turning a disc back SHALL start the parry sample.
 
-Evidence: measured - tests/fixtures/sound_starts.ndjson, sound_rebounds.ndjson (oracle; $a894, $a972 launch; $a6c2 rebound; $11064, $c8b2 parry). $a4ea has no floor or ceiling bound (code-read).
+Evidence: measured - tests/fixtures/sound_starts.ndjson (oracle; $a894, $a972 launch; $11064, $c8b2 parry)
 
 #### Scenario: Deflection
 - **WHEN** a player's shield turns a disc back
 - **THEN** the parry sample starts
+
+### Requirement: Rebound sound
+A disc rebounding off a side wall SHALL start the glass sample. A disc rebounding off the near or far wall SHALL start it unless a tile takes the hit, in which case only the tile's sound is tried. No other surface rings.
+
+Evidence: measured - tests/fixtures/sound_rebounds.ndjson (oracle, $a6c2); code-read - $a4ea has no floor or ceiling bound
 
 #### Scenario: Side wall
 - **WHEN** a disc rebounds off a side wall
@@ -81,7 +86,7 @@ Evidence: code-read - $105c2-$10f92 (player one), $bebe-$c7e0 (opponent)
 ### Requirement: End of round sounds
 The winner SHALL get the victory sample when nothing of higher priority is playing. Player one being knocked out SHALL start the death sample, which outranks the opponent's victory sample, so that victory sample is not heard. The opponent being knocked out SHALL NOT start a sample of its own.
 
-Evidence: measured - tests/fixtures/sound_starts.ndjson: the opponent's victory start was dropped by priority in 25 of 26 runs where player one was knocked out, and the one start was a patched run with no death; code-read - $f12a-$f1b4, $abd0-$abfe
+Evidence: measured - tests/fixtures/sound_starts.ndjson (victory dropped in 25 of 26 runs with a knockout); code-read - $f12a-$f1b4, $abd0-$abfe
 
 #### Scenario: Player one dies
 - **WHEN** player one is knocked out

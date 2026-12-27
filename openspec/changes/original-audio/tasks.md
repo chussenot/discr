@@ -1,6 +1,6 @@
 ## 1. Record what the original starts and when
 
-Implements: audio / "Replay rate"; audio / "Disc sounds"; audio / "One voice with priority"
+Implements: audio / "Replay rate"; audio / "Disc sounds"; audio / "Rebound sound"; audio / "One voice with priority"
 Depends on: none
 Validation: `mise run oracle`; fixture regenerates byte-identical
 
