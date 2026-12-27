@@ -1,0 +1,30 @@
+schema: spec-driven
+skillsScope: project
+
+# Constraints an agent cannot infer from the code.
+context: |
+  discr recreates DISC (Loriciel, 1990, Atari ST) in Rust. The original 68000
+  program is the authority: behaviour is established from its code, from the
+  Musashi oracle (oracle/disc-oracle) and from recorded traces, never invented.
+  Every requirement carries an "Evidence:" line with one of: measured (trace or
+  oracle), code-read (disassembly only), manual (assets/disch/INSTRUCT.TXT),
+  unknown (must be measured before it is implemented).
+  The simulation (crates/disc-core) is integer-only and deterministic; the
+  front end (crates/disc-app) consumes it and must not decide game rules.
+  The oracle stays independent of the Rust code. Expected values in tests come
+  from the original program, never from disc-core itself.
+  Gates that must keep passing: `mise run core-check`, `mise run app-check`.
+  Their --min-agree numbers may grow, never shrink.
+  Seeds, disk images, TOS ROMs and RAM dumps are never committed.
+  Work is tracked in Beads (bd); files are leased with pact before editing.
+
+rules:
+  specs:
+    - State original-game behaviour, with ST addresses only inside the Evidence line.
+    - Do not write a requirement for behaviour whose evidence is "unknown" without a scenario that says how it is measured.
+  design:
+    - Name the original routine addresses and the existing Rust items the work touches.
+    - Record open questions under "Open Questions" instead of deciding them.
+  tasks:
+    - Each group starts with the measurement that establishes the behaviour, when it is not measured yet.
+    - Each group names the requirement it implements, what it depends on and its validation commands.
