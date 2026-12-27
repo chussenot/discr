@@ -1,0 +1,69 @@
+## Context
+
+Player 1's dispatch is `$f104` with the table at `$10e2c`. In disc-core, `idle`
+ignores fire, up and down for player 1, `vertical` covers player 2 only,
+states 7-10 have no handler, `hit_test` has no catch or shield windows, the
+release loop in `GameState::update` reads player 2 only, and `disc::reflect` is
+never called.
+
+Confirmed for this change by disassembling `seeds/match_challenge.seed`
+(code read, not traced):
+
+- Idle: bit 7 set goes to `$f306`. Fire alone returns; with down, `$f4d4`
+  (shield: states 8, 9, 10); otherwise, if `$6d0a < $6d0c`, running throw
+  (`$f414`/`$f474`, when the walk stamp is 1 or 2) or standing throw
+  (`$f34e`/`$f3b2`, states 15/16, x +4/-4, side from direction, else from the
+  last side `$6ca8`).
+- Releases: state 15 at cursor `$2bee` (x-9), 16 at `$2bc6` (x+3), 3 at `$2d40`
+  (x-11), 4 at `$2d06` (x+4). y 81, z row+1, speed `$6d0e` (5 when `$6d1c` is
+  2), damage `$6d10`, vy -5 with up, vx 1 (2 if speed is not 1), doubled for
+  running throws. `$a894` takes a free slot, owner `$ff`, `$6d0a`+1.
+- Hit test `$10fd8`: catch states 18, 19, 27 apply only to player 1's own disc,
+  windows [x-26,x], [x,x+26], [x-16,x+16]. Shield states 7-10 use a wider box
+  and apply to any approaching disc. State 26 only bounces.
+- Shield hold: `$1010a` scans approaching discs within the row window and picks
+  the high or low swing by disc height; fire+down held keeps the stance.
+
+Trace material: p1_walk f220 shows player 1 gaining a disc by wall transfer.
+bonus_code1 (oracle, scripted) holds discs with fire down but never enters 15
+or 16.
+
+## Goals / Non-Goals
+
+Goals: the original's player-1 move set, each piece measured.
+Non-goals: falling, gap jumps and edge stumbles (falling-and-floor-loss);
+bonus effects other than the already-read speed case (bonus-system); roster
+values (game-modes-and-progression); key bindings (input-devices); two-human
+play.
+
+## Decisions
+
+- Record before implementing: joystick scripts through `disc-oracle --script`
+  from the CHALLENGE seed, checked against Hatari with `scripts/collect.py`
+  where the fixture is to gate. A disc is obtained by letting one of the
+  opponent's cross the near wall.
+- One release routine for both players: extend `disc::THROW_STATES` with a
+  player column instead of a second path.
+- Shield box offsets are per state; derive them from the state rather than add
+  fields, unless a recording shows them persisting outside it.
+- Remove `disc::reflect` if the measured deflection does not use it; its
+  `DiscReflected` event moves to the new code so the existing cue fires.
+- Fixtures gate with `tracecheck --min-agree`; expected values come from the
+  oracle only.
+
+## Risks / Trade-offs
+
+- Player 1's sequences for states 3, 4, 7-10, 13+ are untranscribed; size is
+  known only after reading RAM.
+- Scripting a catch or deflect needs timing; iterate on the oracle, which is
+  deterministic.
+- The oracle has been checked against Hatari for limited input programmes only.
+
+## Open Questions
+
+- How does player 1 start a match: `$6d0c` is 0 in the seed, player 2's is 4.
+  Is that the mode, the round or the roster? (round-rules)
+- Does anything select state 19 for player 1 (`$11390` onwards)?
+- State 28 (`$10c94`) and what enters state 26 are unread.
+- What catch assistance does fire give? The manual says it helps; the disc
+  steering hooks are the candidate, unconfirmed.

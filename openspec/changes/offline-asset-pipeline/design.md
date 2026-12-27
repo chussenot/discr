@@ -1,0 +1,62 @@
+## Context
+
+Directory: 34 entries at `$200` of DSC (`docs/loriciel-formats.md` §3). Ice! codec:
+`depack_ice` in `scripts/loriciel_depack.py`, proven on four live captures.
+
+Confirmed for this design (Python, compared with `seeds/match_challenge.seed`):
+
+- True contents of these files are found **whole and byte-identical** in the RAM of a running
+  match: CONVERTX `$59952`, CONVERTY `$5B252`, DISC01 `$5BED2`, IMPACT01 `$5D9D2`, BONUS01
+  `$61692`, DALLES01 `$1D41C`, PLAYER01 `$24FCC`, ENEMY01 `$4A2F4`, and all 11 samples,
+  including the five with no `Ice!` header (DESDALLE, GONG, TOUCHDEF, VITRE15K, DIC13),
+  which were unconfirmed until now.
+- `PROGRAM.HA` is `HABS`, not packed. At +16: segment count 3; each segment is length, load
+  address, data (bit 31 of the length means zero fill, no data): `$D6FC` at `$8000`
+  (99.99% equal to the seed), `$6AC20` zero at `$156FC`, `$62AC` at `$800` (96.69%; the
+  rest is run-time state). The list ends exactly at the file's size.
+- Not found whole in that RAM, so checked only against the Python decoder: DECOR00-04, VIC,
+  DISC, GENERIC, OPTIONS, HEADS. (DECOR03's palette and 88 of its rows are at `$156FC`.)
+
+`scripts/loriciel_depack.py --extract` adds 404480 for every entry, which is wrong for the
+four flag-0 files.
+
+## Goals / Non-Goals
+
+Goals: true bytes, in Rust, from the tracked image; byte-exact tests; no dump.
+Non-goals: reading the raw `.st` image (interleaved, not needed); decoding graphic formats
+not yet examined (rendering); NSQ playback (game-ui); sample rate and triggers (audio).
+
+## Decisions
+
+1. **New crate `crates/disc-assets`**, no dependencies, in `default-members`. It holds the
+   directory parser, Ice! decoder, HABS segment loader and `resident_image()`.
+   Why not `disc-core`: that crate is game rules and must not know about disks. Why not
+   `disc-app`: it is outside `core-check`, and `dscfs` needs the same parser. Why not
+   `disc-tools`: the app would pull in clap, serde and the trace tooling.
+2. **Runtime decoding, no extraction step**, so no derived art is written to disk.
+3. **`resident_image()`** returns a 1 MB buffer: program segments plus each asset at its
+   measured address above. `gfx::frame_block_addr_for_cursor`, `decode_sprite_frame` and
+   `TileAtlas` keep their ST addresses; only their byte source changes. Placement is a
+   fixed table, not an emulation of the original loader.
+4. **Image path**: `assets/disch/DSC`, overridable with `DISCR_DSC`.
+5. **Reference hashes**: a committed text file of name, length, SHA-256 per file, produced by
+   the Python decoder (independent of the Rust code). Entries matching seed RAM are marked.
+6. `dscfs extract` and `samples` use true contents. `assets/original/` is left as is and
+   documented as declared-offset bytes (see Open Questions).
+
+Validation: `cargo test -p disc-assets` against the hash file; an optional test, skipped
+when the seed is absent, compares each asset and the `$8000` code with seed RAM.
+
+## Risks / Trade-offs
+
+- PP's image is an adaptation of the floppy. The 19 whole-file RAM matches bound the risk;
+  the unmatched files rest on the `Ice!` length checks and the Python decoder.
+- A fixed address table could be wrong for another release: hashes catch that.
+
+## Open Questions
+
+- Owner: the original game files under `assets/` are tracked in git, which conflicts with
+  "do not commit copyrighted images". If they are removed, the player supplies `DSC`
+  through `DISCR_DSC`; tests that need it must then skip.
+- Owner: replace the decoy files in `assets/original/` with true contents, or delete them?
+- `disc.zip` / `.st` support for users without the adaptation: wanted?

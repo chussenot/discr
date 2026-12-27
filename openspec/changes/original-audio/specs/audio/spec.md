@@ -1,0 +1,102 @@
+# Spec Delta
+
+## Purpose
+
+The sounds the original makes, how its samples are turned into sound, when each one
+starts, which one wins when two collide, and where there is music.
+
+## ADDED Requirements
+
+### Requirement: Sample conversion
+Each sample SHALL be read as signed 8-bit values ending at the first zero byte, and each value SHALL produce the levels that the original's table gives the three sound chip voices together.
+
+Evidence: code-read - $83d2-$83fc, table $8410-$8c0f; measured - the 11 unpacked files equal the bytes in match memory, each with one final zero
+
+#### Scenario: Gong
+- **WHEN** the gong sample is converted
+- **THEN** it has 14650 output steps, each with the table's three voice levels for that byte
+
+### Requirement: Replay rate
+Samples SHALL be replayed at 2457600 / 4 / 124 values per second (about 4955).
+
+Evidence: measured - oracle run of seeds/match_challenge.seed, end of sample at $8406 matches the length; timer setup at every start site
+
+#### Scenario: Tile destroyed duration
+- **WHEN** the 6467-value destruction sample plays
+- **THEN** it lasts 1.31 seconds
+
+### Requirement: One voice with priority
+Only one sample SHALL sound at a time. A new sample SHALL replace the current one if its priority is at least as high, and SHALL be dropped otherwise. Priority from high to low: time up; player one's end of round and fall sounds; the opponent's; tile destroyed; all others.
+
+Evidence: code-read - cmpi/move.b on $6c5c at each start site
+
+#### Scenario: Hit during destruction
+- **WHEN** a disc hits a tile while the destruction sample plays
+- **THEN** the destruction sample continues and the hit is silent
+
+### Requirement: Disc sounds
+A throw by either player SHALL start the launch sample; a disc rebounding off an arena surface SHALL start the glass sample; a shield turning a disc back SHALL start the parry sample.
+
+Evidence: code-read - $a894, $a972 (launch); $a6c2 (rebound); $11064, $c8b2 (parry)
+
+#### Scenario: Deflection
+- **WHEN** a player's shield turns a disc back
+- **THEN** the parry sample starts
+
+#### Scenario: Which surfaces ring
+- **WHEN** the original is recorded with a disc meeting each wall, floor and ceiling
+- **THEN** the recording is committed as a fixture and this requirement is revised to match it
+
+### Requirement: Tile sounds
+A back wall tile taking a hit SHALL start the impact sample, and a tile being destroyed SHALL start the destruction sample instead.
+
+Evidence: code-read - $a0a4, $a0de, $a372, $a3d8; measured - starts at $a360 and $a3c6 in an oracle run
+
+#### Scenario: Last hit
+- **WHEN** a disc destroys a tile
+- **THEN** the destruction sample starts
+
+### Requirement: Player struck and bonus sounds
+A disc striking either player, and a disc hitting a bonus mark, SHALL start the hit sample.
+
+Evidence: code-read - $1115e, $c996, $9baa, $9c1c
+
+#### Scenario: Opponent struck
+- **WHEN** a disc hits the opponent
+- **THEN** the hit sample starts
+
+### Requirement: Fall sound
+A player losing their footing and falling SHALL start the fall sample.
+
+Evidence: code-read - $105c2-$10f92 (player one), $bebe-$c7e0 (opponent)
+
+#### Scenario: Floor vanishes
+- **WHEN** the tile under a player is destroyed
+- **THEN** the fall sample starts
+
+### Requirement: End of round sounds
+The winner of a round SHALL get the victory sample, whichever side. Player one being knocked out SHALL start the death sample; the opponent being knocked out SHALL NOT start a sample of its own.
+
+Evidence: code-read - $f12a-$f1b4, $abd0-$abfe
+
+#### Scenario: Player one dies
+- **WHEN** player one is knocked out
+- **THEN** the death sample is heard and outranks the winner's sample
+
+### Requirement: Time up sound
+When the match clock runs out with no one knocked out, the gong SHALL sound once.
+
+Evidence: code-read - $9760-$97a2
+
+#### Scenario: Level score at time up
+- **WHEN** time runs out with equal scores and play continues
+- **THEN** the gong sounds once only
+
+### Requirement: Music
+Menus and matches SHALL have no music. The opening sequence SHALL play the music the original plays there, if it plays any.
+
+Evidence: unknown - a multi-voice player is started in the opening program (LAUNCHER.HA $1d98-$1da8, $782); no player in the match program
+
+#### Scenario: Opening recorded
+- **WHEN** the original is recorded from power-on to the first menu
+- **THEN** the recording's sound register writes are committed as a fixture and this requirement is revised to match it

@@ -12,7 +12,7 @@ OpenSpec is the source of truth; this only creates the execution graph. Each
 A group's three header lines are read as written:
 
     Implements: <capability> / "<Requirement>" [; ...]
-    Depends on: none | 2, 3 | other-change#4
+    Depends on: none | 2, 3 | other-change#4 | other-change (all of it)
     Validation: <commands>
 
 Dependencies become blocking edges, so `bd ready` never offers a group whose
@@ -79,17 +79,25 @@ def parse(change):
 
 
 def deps_of(group, known):
-    """`(change, n)` pairs this group waits for. Unknown targets are errors."""
+    """`(change, n)` pairs this group waits for. Unknown targets are errors.
+
+    `other-change#4` is one group; a bare `other-change` is all of its groups.
+    """
     text = group["Depends on"]
     out, errors = [], []
     for change, n in CROSS.findall(text):
         key = (change, int(n))
         (out if key in known else errors).append(key)
-    local = CROSS.sub(" ", text)
-    for n in re.findall(r"\b(\d+)\b", local):
+    rest = CROSS.sub(" ", text)
+    for change in sorted({c for c, _ in known}, key=len, reverse=True):
+        if re.search(r"(?<![a-z0-9-])%s(?![a-z0-9-])" % re.escape(change), rest):
+            rest = rest.replace(change, " ")
+            if change != group["change"]:
+                out += sorted(k for k in known if k[0] == change)
+    for n in re.findall(r"\b(\d+)\b", rest):
         key = (group["change"], int(n))
         (out if key in known else errors).append(key)
-    return out, errors
+    return sorted(set(out)), errors
 
 
 def ref(change, n=None):
@@ -168,6 +176,24 @@ def main():
 
     for k in sorted(known):
         visit(k, [])
+
+    # Keep only the edges that say something: `a` need not wait for `c`
+    # directly when it already waits for `b` and `b` waits for `c`.
+    def reaches(src, dst, skip):
+        todo, seen = [d for d in waits.get(src, ()) if (src, d) != skip], set()
+        while todo:
+            k = todo.pop()
+            if k == dst:
+                return True
+            if k not in seen:
+                seen.add(k)
+                todo += waits.get(k, ())
+        return False
+
+    for waiter, blocker in sorted(edges):
+        if reaches(waiter, blocker, (waiter, blocker)):
+            waits[waiter].discard(blocker)
+    edges = sorted((w, b) for w, bs in waits.items() for b in bs)
 
     print("%d changes, %d task groups, %d blocking edges" % (len(planned), len(known), len(edges)))
     if a.dry_run:
