@@ -46,6 +46,7 @@ mod dump;
 mod frame;
 mod gfx;
 mod hud;
+mod marks;
 mod round;
 mod screen;
 mod tiles;

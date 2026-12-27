@@ -11,6 +11,7 @@ use disc_core::GameState;
 use crate::backdrop::Backdrop;
 use crate::frame::{Fade, Frame, HEIGHT};
 use crate::gfx::SpriteAtlas;
+use crate::marks;
 use crate::tiles::{TileArt, WallHits};
 
 /// The screen rows of each player's floor: first line and height.
@@ -75,6 +76,7 @@ pub fn match_frame(
     }
 
     discs(&mut frame, state);
+    marks::draw(&mut frame, state, tiles);
     frame
 }
 

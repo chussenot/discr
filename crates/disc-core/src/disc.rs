@@ -655,15 +655,23 @@ pub fn step(
     // A body strike is where the hit tests score, and it spends one use of
     // the thrower's power, shield or not ($1118e-$111bc, $c9c0-$c9f4).
     let score = record.score;
-    disc.world_z = crate::player::hit_test(
+    disc.world_z = crate::powers::hit_with(
+        &bonus.held,
+        PlayerId::One,
         &mut players[0],
         disc,
-        disc_x_after,
-        disc.world_y,
-        z_before,
-        disc.world_z,
-        tiles,
-        record,
+        |player, disc| {
+            crate::player::hit_test(
+                player,
+                disc,
+                disc_x_after,
+                disc.world_y,
+                z_before,
+                disc.world_z,
+                tiles,
+                record,
+            )
+        },
     );
 
     // $a656: player 2's hit test $c826. Only its anticipation tail is modelled
@@ -676,14 +684,22 @@ pub fn step(
 
     let owner = disc.aim;
     let score = record.score;
-    disc.world_z = crate::player::p2_hit_test(
+    disc.world_z = crate::powers::hit_with(
+        &bonus.held,
+        PlayerId::Two,
         &mut players[1],
         disc,
-        disc_x_after,
-        z_before,
-        disc.world_z,
-        tiles_far,
-        record,
+        |player, disc| {
+            crate::player::p2_hit_test(
+                player,
+                disc,
+                disc_x_after,
+                z_before,
+                disc.world_z,
+                tiles_far,
+                record,
+            )
+        },
     );
     if record.score != score {
         bonus.held[PlayerId::One.index()].spend();
@@ -729,9 +745,9 @@ pub fn step(
 /// * `vel_y` and `dir_kind` come out of one register through **two** swaps.
 ///   Stopping at the first inverts them.
 ///
-/// Not reproduced: the `$6d9a == 2` bonus (`$6d1c` for player 1), which serves
-/// kind 5 instead of the thrower's own. No trace has ever carried it, so
-/// there is nothing to test it against. `// UNKNOWN: see bd discr-z8m`.
+/// The `$6d9a == 2` bonus (`$6d1c` for player 1) serves kind 5 instead of the
+/// thrower's own: the caller puts it in [`Player::throw_dir_kind`]
+/// ([`crate::powers::throw_speed`]).
 ///
 /// The free-slot search is `$a9a2 tst.b ($10,a1); bne next` -- `+$10 == 0`,
 /// which is *not* the same test as [`DiscSlot::active`] (bit 7). A retired disc
@@ -819,11 +835,8 @@ pub fn reflect(disc: &mut DiscSlot, slot: usize, events: &mut Vec<Event>) {
 /// Which cell a flying disc strikes is not decoded (`d5`), so the caller names
 /// it. `// UNKNOWN: see bd discr-5w5`.
 ///
-/// The damage is applied **once**. `$a314  cmp.w #$0001,$00006d9a` /
-/// `$a31c  sub.w ($0016,a5),d6` subtracts it a second time when `$6d9a` is 1,
-/// and `$a32e` tests the same word against 3 for a further path; what `$6d9a`
-/// means is not decoded, so the multiplier is not modelled and single
-/// application is the base case. `// UNKNOWN: see bd discr-z8m`.
+/// No held power is applied here: a disc in play goes through
+/// [`crate::bonus::wall_strike`].
 pub fn impact(
     disc: &DiscSlot,
     cell: usize,

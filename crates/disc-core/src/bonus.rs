@@ -14,13 +14,12 @@
 //! $9a52  match setup
 //! ```
 //!
-//! What a held power *does* is not here: `bonus-system` task groups 4 and 5.
-//! The mid-court barrier's lifetime is, because the countdown stops while one is
+//! What a held power *does* is in [`crate::powers`]. The mid-court barrier's lifetime is, because the countdown stops while one is
 //! out; its deflection is group 6.
 
 use crate::match_setup::{MatchRecord, Mode};
-use crate::tile::{Collapse, INDESTRUCTIBLE_HP};
-use crate::{COLLAPSE_SLOTS, DiscSlot, Event, PlayerId, TILE_CELLS, Tile, disc};
+use crate::tile::{self, Collapse};
+use crate::{COLLAPSE_SLOTS, DiscSlot, Event, PlayerId, TILE_CELLS, Tile, powers};
 
 /// Bit 7 of a tile's hit-point word: the bonus is on this position. The claim
 /// and the expiry keep only the low four bits.
@@ -302,9 +301,12 @@ pub fn wall_strike(
         bonus.claim(who, record);
         return;
     }
-    let damaged = tile.walkable() && tile.hp != INDESTRUCTIBLE_HP;
-    let destroyed = disc::impact(disc, cell, tiles, collapse, events);
-    if damaged {
+    // $a2ec: a destroyed cell is past all of this.
+    let power = bonus.held[who.index()];
+    let mut destroyed = false;
+    if tile.walkable() && powers::damages(power, tile.hp) {
+        let amount = powers::tile_damage(power, disc.damage);
+        destroyed = tile::damage_any(tiles, cell, amount, collapse, events);
         bonus.held[who.index()].spend();
     }
     if destroyed {

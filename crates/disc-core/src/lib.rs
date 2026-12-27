@@ -39,6 +39,7 @@ pub mod bonus;
 pub mod disc;
 pub mod match_setup;
 pub mod player;
+pub mod powers;
 pub mod round;
 pub mod tile;
 
@@ -186,7 +187,9 @@ impl GameState {
         else {
             return;
         };
-        let thrower = self.players[i];
+        let mut thrower = self.players[i];
+        thrower.throw_dir_kind =
+            powers::throw_speed(self.bonus.held[i], who, thrower.throw_dir_kind);
         if disc::serve(
             &mut self.discs,
             who,

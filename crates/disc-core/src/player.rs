@@ -2641,10 +2641,10 @@ fn struck_up(player: &mut Player, who: PlayerId) {
 /// $111da  and then a state, chosen by the state it interrupted
 /// ```
 ///
-/// The energy path has two bonus branches this crate does not model (`$1117c`
-/// skips the subtraction entirely when the bonus code is 4 -- a shield -- and
-/// `$11188` applies it twice when the code is 1). No trace carries a non-zero
-/// bonus code. `// UNKNOWN: see bd discr-z8m`.
+/// The energy path has two bonus branches (`$1117c` skips the subtraction when
+/// the struck side holds code 4, a shield, and `$11188` applies it twice when
+/// the thrower holds code 1). The caller applies both to the disc's damage:
+/// [`crate::powers`].
 #[must_use]
 // The disc loop's four coordinates, the floor and the score it can add to.
 #[allow(clippy::too_many_arguments)]
@@ -3163,9 +3163,8 @@ pub fn anticipate(
         return;
     }
 
-    // $cb52-$cb6a / $11316-$11330: the tracking window's near edge. The bonus
-    // arm reads a different word per player and neither fixture has it set.
-    // // UNKNOWN ($6d1c, player 1's bonus word): see bd discr-ovl.4.
+    // $cb52-$cb6a / $11316-$11330: the tracking window's near edge. Long reach
+    // (`$6d9a`/`$6d1c` == 5) is already in `reach`: [`crate::powers::reach`].
     let reach = player.reach;
     let (sign, near) = match who {
         PlayerId::One => (1, player.world_y + reach),

@@ -140,6 +140,12 @@ impl TileArt {
         })
     }
 
+    /// Where the far wall's tile `cell` (1..=8) has its top left corner.
+    #[must_use]
+    pub fn wall_origin(&self, cell: usize) -> Option<(usize, usize)> {
+        self.art.as_ref()?.walls.get(cell.checked_sub(1)?).copied()
+    }
+
     /// Draw `state`'s tiles on `frame`, which holds the bare backdrop.
     pub fn draw(&self, frame: &mut Frame, state: &GameState, hits: &WallHits) {
         let Some(art) = &self.art else { return };

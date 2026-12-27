@@ -1,8 +1,9 @@
 //! `GameState::new_match` and the entrance against the original's own setup
 //! code (`tests/fixtures/match_{setup,entrance,tiles}.ndjson`).
 
+use disc_core::bonus::Held;
 use disc_core::match_setup::{MatchConfig, Mode, STATE_ENTRANCE};
-use disc_core::{Collapse, DirBits, GameState, Input, PlayerId, TILE_CELLS, Tile, tile};
+use disc_core::{Collapse, DirBits, GameState, Input, PlayerId, TILE_CELLS, Tile, powers, tile};
 use serde_json::Value;
 
 fn fixture(name: &str) -> Vec<Value> {
@@ -184,11 +185,6 @@ fn the_wall_routines_and_the_indestructible_value() {
     let mut cases = 0;
     for r in fixture("match_tiles.ndjson") {
         let code = int(&r["bonus_code"]);
-        // Code 3 is the one that takes hit points off a 7; no bonus is in the
-        // state yet.
-        if code == 3 {
-            continue;
-        }
         cases += 1;
         let mut tiles = [Tile::default(); TILE_CELLS];
         tiles[1] = Tile {
@@ -196,10 +192,17 @@ fn the_wall_routines_and_the_indestructible_value() {
             hp: int(&r["hp"]) as i16,
         };
         let mut collapse: [Option<Collapse>; disc_core::COLLAPSE_SLOTS] = Default::default();
-        let damage = int(&r["damage"]) as i16 * tile::bonus_damage_multiplier(code as i16);
-        tile::damage(&mut tiles, 1, damage, &mut collapse, &mut Vec::new());
+        // Code 3 is the one that takes hit points off a 7.
+        let power = Held {
+            code: code as u16,
+            ..Held::default()
+        };
+        if powers::damages(power, tiles[1].hp) {
+            let damage = powers::tile_damage(power, int(&r["damage"]) as i16);
+            tile::damage_any(&mut tiles, 1, damage, &mut collapse, &mut Vec::new());
+        }
         assert_eq!(i64::from(tiles[1].tile_type), int(&r["out"]["type"]), "{r}");
         assert_eq!(i64::from(tiles[1].hp), int(&r["out"]["hp"]), "{r}");
     }
-    assert_eq!(cases, 24);
+    assert_eq!(cases, 36);
 }

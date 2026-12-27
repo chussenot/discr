@@ -195,15 +195,28 @@ pub fn damage(
     collapse: &mut [Option<Collapse>; COLLAPSE_SLOTS],
     events: &mut Vec<Event>,
 ) -> bool {
-    let tile = &mut tiles[cell];
-
     // $9f98 (far) / $a28a (near): cmp.w #7; beq -- an indestructible tile. The
     // compare is on the whole hp word and only bonus code 3 skips it
-    // (tests/fixtures/match_tiles.ndjson); the breaker is not applied yet
-    // (OpenSpec `bonus-system` group 4).
-    if tile.hp == INDESTRUCTIBLE_HP {
+    // (tests/fixtures/match_tiles.ndjson): [`damage_any`].
+    if tiles[cell].hp == INDESTRUCTIBLE_HP {
         return false;
     }
+    damage_any(tiles, cell, damage, collapse, events)
+}
+
+/// [`damage`] past the indestructible test, for the tile breaker.
+///
+/// # Panics
+///
+/// If `cell >= TILE_CELLS`.
+pub fn damage_any(
+    tiles: &mut [Tile; TILE_CELLS],
+    cell: usize,
+    damage: i16,
+    collapse: &mut [Option<Collapse>; COLLAPSE_SLOTS],
+    events: &mut Vec<Event>,
+) -> bool {
+    let tile = &mut tiles[cell];
 
     // $a31c sub.w ($0016,a5),d6 / $a34a clr.w d6 -- clamped at 0, never negative.
     tile.hp = tile.hp.saturating_sub(damage).max(0);
@@ -234,48 +247,19 @@ pub fn damage(
     tile.hp == 0
 }
 
-/// `$a314 cmp.w #1,$6d9a`: while bonus code 1 is the active effect, a struck
-/// (non-flagged) cell's damage is applied **twice** before [`damage`]'s own
-/// clamp -- the disc's `+$16` field subtracted once at `$a31c`, then a second
-/// time on the `$a314` branch, per `docs/disc-notes.md`'s Part 10 table
-/// (`$6d9a==1` -> "`$a314 cmpi.w #1` applies the disc's `+$16` damage a
-/// second time") and `reports/part12-bonus.md`/`part12-z8m.md`'s prior static
-/// reads of the same branch. Every code other than 1 (0 = no effect; 2, 4, 5
-/// gate unrelated mechanics; 3 gates `$a32e`'s OWN further path, measured in
-/// `reports/part12-z8m.md` to NOT double) leaves a single application.
-///
-/// **MEASURED, not transcribed from the disassembly alone** — the bead
-/// (discr-z8m) three prior phases left open specifically because no trace on
-/// hand ever exercised `$a314`. `tests/fixtures/bonus_code1.ndjson` (minted
-/// this phase, see its provenance) does: two tiles at hp 4, same character
-/// and disc as three UNDOUBLED hits earlier in the identical trace (frames
-/// 107/535/656, each `hp4-3=1` or `hp5-3=2` exactly), are instead killed
-/// OUTRIGHT by a single strike at frames 992 and 999, both while `$6d9a==1`
-/// (code 1) is the active, not-yet-exhausted effect (`$6d9e`, the code's own
-/// "consumable count" from the `$9aa2` table, decrements 5->4->3 on exactly
-/// those two frames, matching `reports/part12-z8m.md`'s own reading of that
-/// field for code 3). A single `-3` on hp 4 leaves hp 1, as it does at
-/// frames 107/535 in the SAME fixture with the SAME damage constant; it
-/// cannot reach 0. The only damage consistent with `4 -> 0` in one hit is
-/// `-6`: `damage` applied twice. See [`crate::rng`] for how the fixture also
-/// carries the roll that minted this code, and `tile_bonus_code1` below for
-/// the frame-exact replay.
-#[must_use]
-pub fn bonus_damage_multiplier(bonus_code: i16) -> i16 {
-    if bonus_code == 1 { 2 } else { 1 }
-}
-
 #[cfg(test)]
 mod tile_bonus_code1 {
     //! Replays `tests/fixtures/bonus_code1.ndjson`'s two code-1 hits through
-    //! [`damage`] with [`bonus_damage_multiplier`] applied, and its three
+    //! [`damage`] with [`crate::powers::tile_damage`] applied, and its three
     //! undoubled hits with the multiplier left at 1 -- the fixture's own
     //! internal control group, same seed, same character, same per-hit
     //! damage constant throughout. `cargo test -p disc-core --lib
     //! tile::tile_bonus_code1 -- --nocapture` prints the replay.
     use serde::Deserialize;
 
-    use super::{Collapse, TILE_CELLS, Tile, bonus_damage_multiplier, damage};
+    use super::{Collapse, TILE_CELLS, Tile, damage};
+    use crate::bonus::Held;
+    use crate::powers::tile_damage;
     use crate::{COLLAPSE_SLOTS, Event};
 
     #[derive(Deserialize)]
@@ -308,8 +292,7 @@ mod tile_bonus_code1 {
     /// One case: at `frame`, the near-bank cell `cell` was struck; `code` is
     /// that frame's own `bonus_6d9a`, and `expect_hp` is the ST's own
     /// recorded post-hit hp (read straight from the fixture, not asserted by
-    /// hand) at `frame`. Runs [`damage`] with `base * bonus_damage_multiplier
-    /// (code)` and checks disc-core's own model reaches the same hp.
+    /// hand) at `frame`. Runs [`damage`] with `tile_damage` under that code and checks disc-core's own model reaches the same hp.
     struct Case {
         frame: u64,
         cell: usize,
@@ -375,14 +358,18 @@ mod tile_bonus_code1 {
             };
             let mut collapse: [Option<Collapse>; COLLAPSE_SLOTS] = Default::default();
             let mut events: Vec<Event> = Vec::new();
-            let applied = case.base * bonus_damage_multiplier(after.bonus_6d9a);
+            let power = Held {
+                code: after.bonus_6d9a as u16,
+                ..Held::default()
+            };
+            let applied = tile_damage(power, case.base);
             damage(&mut tiles, case.cell, applied, &mut collapse, &mut events);
             println!(
                 "frame {}: code={} base={} multiplier={} hp {before_hp} -> {} (ST: {want_hp})",
                 case.frame,
                 after.bonus_6d9a,
                 case.base,
-                bonus_damage_multiplier(after.bonus_6d9a),
+                tile_damage(power, 1),
                 tiles[case.cell].hp,
             );
             assert_eq!(

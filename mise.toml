@@ -175,11 +175,12 @@ BONUS_FULL_MIN_AGREE = "151"
 # the disassembly regardless (mirrors discr-ovl.1's player-1 racket path:
 # code-correct, fixture-unexercised).
 #
-# Since bonus-system 3: 106 (34 before). The claim on frame 35 agrees; frame
-# 107 is player 2's throw under fast throw, which serves depth speed 5 and is
-# not simulated yet (bonus-system group 5).
+# Since bonus-system 3: 106 (34 before). The claim on frame 35 agrees.
+# Since bonus-system 5: 281. Player 2's throw on frame 107 serves depth speed 5
+# under fast throw. Frame 282 is the next tile placed, which a fed replay
+# cannot roll.
 FARBANK = "tests/fixtures/farbank.ndjson"
-FARBANK_MIN_AGREE = "106"
+FARBANK_MIN_AGREE = "281"
 
 # A far-wall destroy and its collapse, from a poked seed (tests/fixtures/
 # farhit.provenance.md): far cell 16 is cleared at frame 51, near floor is not.
@@ -254,6 +255,11 @@ BONUS_CODE1_DRAWS_MIN_AGREE = "20"
 RALLY = "tests/fixtures/rally.ndjson"
 RALLY_COMPUTED_MIN_AGREE = "239"
 RALLY_DRAWS_MIN_AGREE = "239"
+# The same run five rows longer (tests/fixtures/double_damage.provenance.md):
+# the opponent claims double damage and knocks player 1 out with it on row 242.
+# 241 without the doubling.
+DOUBLE_DAMAGE = "tests/fixtures/double_damage.ndjson"
+DOUBLE_DAMAGE_COMPUTED_MIN_AGREE = "244"
 
 # The repository's first three commits predate conventional commits (`bd init`
 # is not one of them), so cog is pointed at the range after them rather than
@@ -346,6 +352,7 @@ run = [
   "cargo run -q -p disc-tools --bin tracecheck -- $BONUS_CODE1 --computed-opponent --resync rng --min-agree $BONUS_CODE1_DRAWS_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $RALLY --computed-opponent --min-agree $RALLY_COMPUTED_MIN_AGREE",
   "cargo run -q -p disc-tools --bin tracecheck -- $RALLY --computed-opponent --resync rng --min-agree $RALLY_DRAWS_MIN_AGREE",
+  "cargo run -q -p disc-tools --bin tracecheck -- $DOUBLE_DAMAGE --computed-opponent --min-agree $DOUBLE_DAMAGE_COMPUTED_MIN_AGREE",
 ]
 
 [tasks.tracecheck]

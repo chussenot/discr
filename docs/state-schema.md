@@ -147,8 +147,9 @@ Notes on individual rows:
   clamped to 0 at `$111c6` and `$111ca` sets `$6cac`: the player is out. Exactly
   0 does not set it (`$111c4 bpl`; `match_hits.ndjson`). Player 1
   reads 5, 2 and 0 across the golden fixture and `disc-core` produces all three.
-  Two bonus branches are not modelled: code 4 skips the subtraction entirely
-  (`$1117c`, a shield) and code 1 applies it twice (`$11188`).
+  Bonus code 4 on the struck side skips the subtraction (`$1117c`, a shield)
+  and code 1 on the thrower's applies it twice (`$11188`):
+  `disc_core::powers`.
 * `tiles_far[n].*` -- **added in Part 12, discr-ovl.3.** `$9f5e` is `$a24c`
   instruction-for-instruction with `lea $7596` substituted for `$7616` and
   `$6d1c` for `$6d9a` (`docs/disc-notes.md`, "There are TWO 16-cell tile

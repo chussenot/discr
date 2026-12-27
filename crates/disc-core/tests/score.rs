@@ -2,9 +2,12 @@
 //! against the original's own code (`tests/fixtures/match_{hits,tiles}.ndjson`,
 //! and the frame counts of `match_idle.ndjson`).
 
+use disc_core::bonus::{self, Bonus, Held};
 use disc_core::disc::{Z_FAR, Z_NEAR};
 use disc_core::match_setup::{MatchConfig, MatchRecord, Mode};
-use disc_core::{DiscSlot, GameState, Input, Player, PlayerId, TILE_CELLS, Tile, disc, player};
+use disc_core::{
+    DiscSlot, GameState, Input, Player, PlayerId, TILE_CELLS, Tile, disc, player, powers,
+};
 use serde_json::Value;
 
 fn fixture(name: &str) -> Vec<Value> {
@@ -67,24 +70,34 @@ fn a_body_hit_scores_for_the_other_side() {
         };
         let mut rec = record();
         let z = p.world_y;
+        // `shield` is bonus code 4 on the struck side.
+        let mut held = [Held::default(); 2];
+        let struck = if p1 { PlayerId::One } else { PlayerId::Two };
+        if r["shield"] == true {
+            held[struck.index()].code = bonus::SHIELD;
+        }
+        d.damage = powers::body_damage(&held, struck, d.damage);
         if p1 {
             let _ = player::hit_test(&mut p, &mut d, 55, 85, z - 1, z, &bank, &mut rec);
         } else {
             let _ = player::p2_hit_test(&mut p, &mut d, 55, z - 1, z, &bank, &mut rec);
         }
         assert_eq!(rec.score, score(&r["out"]["score"]), "{r}");
-        // The shield (bonus code 4) is not modelled; it still scores.
-        if r["shield"] == false {
-            assert_eq!(p.energy, int(&r["out"]["energy"]), "{r}");
-            assert_eq!(p.down, r["out"]["lost"] == true, "{r}");
-        }
+        assert_eq!(p.energy, int(&r["out"]["energy"]), "{r}");
+        assert_eq!(p.down, r["out"]["lost"] == true, "{r}");
         seen += 1;
     }
     assert_eq!(seen, 40);
 }
 
 /// One disc-loop pass of one disc, with both players well clear of it.
-fn wall_pass(d: &mut DiscSlot, players: &mut [Player; 2], rec: &mut MatchRecord, hp: i16) {
+fn wall_pass(
+    d: &mut DiscSlot,
+    players: &mut [Player; 2],
+    rec: &mut MatchRecord,
+    hp: i16,
+    mut bonus: Bonus,
+) {
     let floor = [Tile { tile_type: 1, hp }; TILE_CELLS];
     let (mut near, mut far) = (floor, floor);
     for p in players.iter_mut() {
@@ -99,7 +112,7 @@ fn wall_pass(d: &mut DiscSlot, players: &mut [Player; 2], rec: &mut MatchRecord,
         &mut far,
         &mut [None; 4],
         rec,
-        &mut disc_core::Bonus::default(),
+        &mut bonus,
         &mut Vec::new(),
     );
 }
@@ -122,20 +135,28 @@ fn at_wall(far: bool, aim: PlayerId, damage: i16) -> DiscSlot {
 fn a_destroyed_tile_scores_for_the_side_of_the_other_floor() {
     let mut seen = 0;
     for r in fixture("match_tiles.ndjson") {
-        // Bonus codes are not modelled.
-        if int(&r["bonus_code"]) != 0 {
-            continue;
-        }
         let far = r["bank"] == "far";
         // Each wall damages for the disc that does not transfer there.
         let aim = if far { PlayerId::One } else { PlayerId::Two };
         let mut d = at_wall(far, aim, int(&r["damage"]));
         let mut rec = MatchRecord::default();
-        wall_pass(&mut d, &mut [Player::default(); 2], &mut rec, int(&r["hp"]));
+        let mut bonus = Bonus::default();
+        bonus.held[aim.index()] = Held {
+            code: int(&r["bonus_code"]) as u16,
+            uses: 2,
+            frames: 0,
+        };
+        wall_pass(
+            &mut d,
+            &mut [Player::default(); 2],
+            &mut rec,
+            int(&r["hp"]),
+            bonus,
+        );
         assert_eq!(rec.score, score(&r["score"]), "{r}");
         seen += 1;
     }
-    assert_eq!(seen, 12);
+    assert_eq!(seen, 36);
 }
 
 #[test]
@@ -161,7 +182,7 @@ fn training_turns_the_wall_transfer_off() {
             },
             ..MatchRecord::default()
         };
-        wall_pass(&mut d, &mut players, &mut rec, 9);
+        wall_pass(&mut d, &mut players, &mut rec, 9, Bonus::default());
         let out = &r["out"];
         assert_eq!(d.aim, owner(&out["owner"]), "{r}");
         assert_eq!(d.dir_kind, int(&out["dir_kind"]), "{r}");

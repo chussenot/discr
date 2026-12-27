@@ -1,8 +1,8 @@
 ## Context
 
-`tile::bonus_damage_multiplier` exists and is never called. `ai::Surroundings`
-carries `bonus_code` and `bonus_cell`, which every caller leaves empty. Bit 7 of
-a tile's hit points is read as part of the number.
+Before this change, `tile::bonus_damage_multiplier` existed and was never
+called, and `ai::Surroundings` carried `bonus_code` and `bonus_cell`, which every caller left empty. Bit 7 of a
+tile's hit points was read as part of the number.
 
 Confirmed with `disc-oracle --disasm`:
 
@@ -111,6 +111,28 @@ speed before the input's own adjustment, at all eight sites.
 * Not modelled: the one video frame in which the clock finds itself at 0000,
   where the countdowns skip (no clock is counted yet); training's code 10
   tiles, so training places no bonus.
+
+## Findings (groups 4 and 5)
+
+`disc_core::powers`, tested against `bonus_probes.ndjson` (oracle-only).
+
+* **Where the effects sit.** Tile strikes ask in `bonus::wall_strike`. The hit
+  tests run with the struck fighter's reach and the disc's damage replaced and
+  put back (`powers::hit_with`). Fast throw replaces the thrower's speed in the
+  one release both players share, so the sideways step doubles (`$c0e8`).
+* **A shield is a damage of 0.** The point, the knock and the thrower's use are
+  as without one; energy 0 stays short of a knock-out (`$c9fc bpl`).
+* **`double_damage.ndjson`** (oracle-only, unpatched, player 2 and `$6c5d`
+  computed): a claim on row 158 and a doubled body strike that knocks player 1
+  out on row 242, 244 of 244 ticks. The same command run to the oracle's stop
+  after the match (row 510) also agreed to the end; not committed, for size.
+* **`farbank.ndjson`** agrees to row 281 (106 before): the fast throw on row 107.
+  Row 282 is the next tile, which a fed replay cannot roll.
+* `bonus_code1` still stops at 46 fed and 20 computed, before its first doubled
+  hit; its two hits stay covered by `tile::tile_bonus_code1`.
+* **Placeholders** (`disc-app`, `marks.rs`): a diamond on the marked far wall
+  tile (the near wall is not on screen) and a row per held power.
+* Tile breaker, shield and long reach have no trace: probes only.
 
 ## Open Questions
 

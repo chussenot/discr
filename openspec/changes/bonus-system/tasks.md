@@ -32,8 +32,8 @@ Implements: bonuses / "Double damage"; "Tile breaker"; "Shield"
 Depends on: 3
 Validation: `mise run core-check`
 
-- [ ] 4.1 Wire the three into tile and body damage; remove the unused multiplier helper if replaced.
-- [ ] 4.2 Gate `bonus_code1.ndjson` in `mise.toml` at the frame reached; probe cases as unit tests.
+- [x] 4.1 Wire the three into tile and body damage; remove the unused multiplier helper if replaced.
+- [x] 4.2 Gate `bonus_code1.ndjson` in `mise.toml` at the frame reached; probe cases as unit tests. (Reached: 46 fed, 20 computed, unchanged; both stops are before its first doubled hit. `double_damage.ndjson` gates the doubling instead.)
 
 ## 5. Throw, reach and the opponent
 
@@ -41,9 +41,9 @@ Implements: bonuses / "Fast throw"; "Long reach"; "The opponent sees the bonus"
 Depends on: 3; main-loop-pacing#3
 Validation: `mise run core-check`, `mise run app-check`
 
-- [ ] 5.1 Fast throw at every live throw site (player 1's arrive with player-one-offense) and long reach; probe tests.
-- [ ] 5.2 Feed the AI its bonus inputs from the simulation; existing AI call fixture still passes.
-- [ ] 5.3 Front end marks bonus tiles and held powers with placeholder shapes.
+- [x] 5.1 Fast throw at every live throw site (player 1's arrive with player-one-offense) and long reach; probe tests.
+- [x] 5.2 Feed the AI its bonus inputs from the simulation; existing AI call fixture still passes. (Done by groups 2 and 3 in `GameState::opponent_input`; `tests/ai_calls.rs` replays codes 0..7 and both cell states.)
+- [x] 5.3 Front end marks bonus tiles and held powers with placeholder shapes.
 
 ## 6. Mid-court barrier
 
