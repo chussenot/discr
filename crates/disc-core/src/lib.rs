@@ -35,6 +35,7 @@
 
 pub mod ai;
 pub mod disc;
+pub mod match_setup;
 pub mod player;
 pub mod round;
 pub mod tile;
@@ -42,6 +43,7 @@ pub mod tile;
 mod types;
 
 pub use ai::{Ai, Opponent};
+pub use match_setup::{MatchConfig, MatchRecord, Mode};
 pub use tile::{COLLAPSE_SLOTS, Collapse};
 pub use types::{
     COLUMN_TABLE_LEN, COLUMN_WIDTH, DISC_SLOTS, DirBits, DiscSlot, Event, FACING_LEFT,
@@ -51,9 +53,8 @@ pub use types::{
 
 /// The complete simulated state of one match.
 ///
-/// `Default` is all zeroes. It is NOT the ST's round-init state: `$aa50`
-/// initialises the 8 disc records and their sub-records with values this crate
-/// does not yet model (see `docs/state-schema.md`, waived under `discr-st8`).
+/// `Default` is all zeroes, for a replay to fill in from a trace. A match to
+/// be played starts from [`GameState::new_match`].
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct GameState {
@@ -131,6 +132,8 @@ pub struct GameState {
     /// The computer's side of player 2, `None` when the caller supplies player
     /// 2's joystick (two humans, or a replay feeding `$6da1`).
     pub opponent: Option<Opponent>,
+    /// Mode, clock and score. [`Self::new_match`] sets it up.
+    pub match_record: MatchRecord,
 }
 
 impl GameState {

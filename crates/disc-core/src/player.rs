@@ -1220,7 +1220,10 @@ anims! {
 /// would be worse than treating it as unknown. `// UNKNOWN: see bd discr-75o`.
 #[must_use]
 pub fn anim_for(start: u32) -> Option<&'static Anim> {
-    ANIMS.iter().find(|a| a.start == start)
+    ANIMS
+        .iter()
+        .chain(&crate::match_setup::ANIMS)
+        .find(|a| a.start == start)
 }
 
 /// Which catalogued table (and cell within it) a raw `anim_cursor` value
@@ -1235,17 +1238,20 @@ pub fn anim_for(start: u32) -> Option<&'static Anim> {
 /// or mid-throw for either one, not just mid-idle.
 #[must_use]
 pub fn anim_cell_for_cursor(cursor: u32) -> Option<(&'static Anim, u8)> {
-    ANIMS.iter().find_map(|a| {
-        if cursor < a.start {
-            return None;
-        }
-        let delta = cursor - a.start;
-        if !delta.is_multiple_of(6) {
-            return None;
-        }
-        let cell = (delta / 6) as usize;
-        (cell < a.frames.len()).then_some((a, cell as u8))
-    })
+    ANIMS
+        .iter()
+        .chain(&crate::match_setup::ANIMS)
+        .find_map(|a| {
+            if cursor < a.start {
+                return None;
+            }
+            let delta = cursor - a.start;
+            if !delta.is_multiple_of(6) {
+                return None;
+            }
+            let cell = (delta / 6) as usize;
+            (cell < a.frames.len()).then_some((a, cell as u8))
+        })
 }
 
 /// Which sequence a player falls back to when one runs out. ST `$f202` for
@@ -1432,7 +1438,7 @@ fn column(world_x: i16) -> u16 {
 /// result is at most `4 + 8 + 4 = 16`, the bank's last entry ([`TILE_CELLS`]):
 /// `$7696` for player 1 and `$7616` for player 2. Index uses go through `.get`
 /// because the field itself can be seeded with any word.
-fn grid_cell(world_x: i16, world_y: i16) -> u16 {
+pub(crate) fn grid_cell(world_x: i16, world_y: i16) -> u16 {
     GRID_CELL_BASE
         + column(world_x)
         + if world_y > FAR_ROW_Y {
@@ -2998,8 +3004,10 @@ pub fn step(
         return;
     }
     let snapshot = (player.anim_cursor, player.x_delta, player.hit_box);
+    // The entrance walks on its own x_delta, so it has to keep these.
+    let entering = player.state_index == crate::match_setup::STATE_ENTRANCE;
     step_inner(player, who, input, own_bank, events);
-    if who == PlayerId::Two {
+    if who == PlayerId::Two && !entering {
         player.anim_cursor = snapshot.0;
         player.x_delta = snapshot.1;
         player.hit_box = snapshot.2;
@@ -3052,6 +3060,7 @@ fn step_inner(
 
     match player.state_index {
         STATE_IDLE => idle(player, who, input, own_bank),
+        crate::match_setup::STATE_ENTRANCE => crate::match_setup::entrance(player, who),
         STATE_TURN => turn(player, who),
         STATE_STRUCK_DOWN => struck_down(player, who),
         STATE_STRUCK_UP => struck_up(player, who),

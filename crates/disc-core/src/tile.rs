@@ -164,6 +164,9 @@ pub fn collapse_step(
     }
 }
 
+/// The hit-point value no ordinary disc takes anything off.
+pub const INDESTRUCTIBLE_HP: i16 = 7;
+
 /// Apply `damage` to one cell, clamping HP at 0 and destroying the cell when
 /// it reaches 0.
 ///
@@ -192,6 +195,13 @@ pub fn damage(
     events: &mut Vec<Event>,
 ) {
     let tile = &mut tiles[cell];
+
+    // $9f98 (far) / $a28a (near): cmp.w #7; beq -- an indestructible tile. The
+    // compare is on the whole hp word and only bonus code 3 skips it
+    // (tests/fixtures/match_tiles.ndjson); bonuses are not in the state yet.
+    if tile.hp == INDESTRUCTIBLE_HP {
+        return;
+    }
 
     // $a31c sub.w ($0016,a5),d6 / $a34a clr.w d6 -- clamped at 0, never negative.
     tile.hp = tile.hp.saturating_sub(damage).max(0);

@@ -2,13 +2,14 @@
 """Ground truth for how a match is set up, timed and ended (round-rules 1).
 
 Everything here is the original 68000 code run by disc-oracle; nothing comes
-from disc-core.  Three files are written to --out:
+from disc-core.  Five files are written to --out:
 
 match_setup.ndjson  the setup chain run once per (mode, opponent, strength
                     value of player 1), plus one "entrance" record per opponent
 match_clock.ndjson  the clock in the VBL handler ($81dc) on chosen states
 match_end.ndjson    the end block ($9746-$97e2) on chosen states, and whole
                     runs of the match loop from patched copies of the seed
+match_tiles.ndjson  the two wall routines on one cell (round-rules 2.4)
 match_entrance.ndjson  an oracle trace from match setup to player control,
                     with player 1 holding right from frame 40
 
@@ -328,6 +329,41 @@ def run_records(a, ram, meta):
                    "script": script, "frames": len(t), "events": events(t)}
 
 
+# ---- tiles ---------------------------------------------------------------
+def tile_records(a, ram):
+    """The wall routines $a24c (near bank) and $9f5e (far bank) on one cell."""
+    disc = TRAMP + 0x40
+    banks = (("near", 0xA24C, 0x7616, 0x6D9A), ("far", 0x9F5E, 0x7596, 0x6D1C))
+    cases = [(hp, dmg, code) for hp in (7, 6, 1) for dmg in (1, 3)
+             for code in (0, 1, 3)]
+    for bank, routine, base, code_at in banks:
+        # movea.l #disc,a5; move.w #x,d0; move.w #y,d1; jsr routine; rts
+        code = b"\x2a\x7c" + struct.pack(">I", disc) + bytes.fromhex("303c0014323c0040") \
+            + jsr(routine) + RTS
+        cell = base + 8          # x 20, y $40: cell 1
+
+        def patch(c):
+            def f(m):
+                hp, dmg, bonus = c
+                m.put(TRAMP, code)
+                m.put(disc, bytes(0x42))
+                m.pw(disc + 0x16, dmg)
+                m.pw(cell, 1)
+                m.pw(cell + 2, hp)
+                m.pw(code_at, bonus)
+                m.pb(0x6CA0, 2)
+                m.pw(0x6D12, 0)
+                m.pw(0x6D92, 0)
+            return f
+        windows = [STATE, (TRAMP, TRAMP + 0x90)]
+        for (hp, dmg, bonus), (_, out) in zip(cases, call(
+                a, ram, TRAMP, windows, [patch(c) for c in cases])):
+            m = out[0]
+            yield {"kind": "tile", "bank": bank, "hp": hp, "damage": dmg,
+                   "bonus_code": bonus, "out": {"type": m.w(cell), "hp": m.w(cell + 2)},
+                   "score": [m.w(0x6D12), m.w(0x6D92)]}
+
+
 def write(path, records):
     with open(path, "w") as f:
         for r in records:
@@ -348,6 +384,7 @@ def main():
           list(setup_records(a, ram)) + list(entrance_records(a, ram, meta)))
     write(out("match_clock.ndjson"), clock_records(a, ram))
     write(out("match_end.ndjson"), list(end_records(a, ram)) + list(run_records(a, ram, meta)))
+    write(out("match_tiles.ndjson"), tile_records(a, ram))
     with tempfile.TemporaryDirectory() as tmp:
         t = out("match_entrance.ndjson")
         run(a, from_setup(ram, meta, 15), meta, 131, tmp, script="j 40 08 00\n",

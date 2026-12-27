@@ -57,6 +57,19 @@ Fixtures `tests/fixtures/match_{idle,setup,clock,end,entrance}.*`; script
 - **Clock**: from a fresh `$6c81` of 49, time is up after `50 * (seconds + 1)`
   VBLs.
 
+## Findings (task group 2)
+
+- **`$6d2b` around the entrance**: setup sets it (`$cd30`, `$ce18`) and nothing
+  clears it until an end sequence finishes. The opponent decides and draws
+  random numbers during the entrance. Training leaves it clear.
+- **Indestructible**: bonus code 3 damages a tile holding 7
+  (`match_tiles`, `$a282` / `$9f90`). `bonus-system` has to carry this.
+- **Training** sets bonus code 4 on both sides (`$9a88`-`$9a9a`, code-read);
+  not modelled, so a training match does not yet protect energy.
+- The match record holds what setup writes; paused and result come with task
+  group 4. The finished count is `GameState::finished`.
+- The front end still builds its own starting state (task group 5).
+
 ## Goals / Non-Goals
 
 **Goals:** a match that starts and ends as the original's, decided in `disc-core`.

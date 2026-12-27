@@ -1,0 +1,241 @@
+//! Match setup: the state the original holds when its match loop is entered
+//! (`$9628`-`$9694`), and the entrance that follows.
+//!
+//! The values come from [`tables`], generated from the ST image. What is
+//! checked against the original: `tests/match_setup.rs`.
+//!
+//! Not set here, because the simulation does not model it yet: the bonus
+//! state `$9a52` clears (and, in training, sets: code 4 on both sides for
+//! 5000), and the clock's countdown, which `$81dc` runs from the first frame.
+
+pub mod tables;
+
+use crate::ai::Opponent;
+use crate::player::{self, Anim, AnimStep};
+use crate::{DiscSlot, GameState, Player, PlayerId, Tile};
+
+/// ST `$6cae` while a fighter walks on (`$1149e`, `$cce4`).
+pub const STATE_ENTRANCE: u8 = 0x1c;
+
+/// ST `$1147e`, `$ccba`: where both fighters are put, off the floor.
+pub const START_X: i16 = 0x9f;
+
+/// ST `$1148a`, `$ccc6`: the two start rows.
+pub const START_Y: [i16; 2] = [0x12, 0x36];
+
+/// The opponent training forces (`$116c4`); it has no rules and does not enter.
+pub const TRAINING_OPPONENT: u8 = 16;
+
+/// ST `$aa60`: the world Y of an idle disc record.
+const DISC_Y: i16 = 0x52;
+
+/// From this sequence cursor on, the entrance walks: `x += x_delta - 1` each
+/// pass (`$10c9a cmpi.l #$2914`, `$c58e cmpi.l #$4328`).
+const ENTRANCE_WALKS_FROM: [u32; 2] = [0x2914, 0x4328];
+
+/// The entrance sequences, for [`crate::player::anim_for`].
+pub const ANIMS: [Anim; 2] = [tables::ANIM_P1_ENTRANCE, tables::ANIM_P2_ENTRANCE];
+
+/// The game mode, ST `$6ca0`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Mode {
+    /// `$6ca0` = 0.
+    TwoPlayers,
+    /// `$6ca0` = 1.
+    Training,
+    /// `$6ca0` = 2.
+    #[default]
+    Challenge,
+}
+
+/// What a match is chosen by.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct MatchConfig {
+    /// ST `$6ca0`.
+    pub mode: Mode,
+    /// ST `$6c60`, 1..=18. Ignored in training (16) and with two players (1).
+    pub opponent: u8,
+    /// Each fighter's strength value, the word at `+$08` of the record
+    /// `$6d18` / `$6d96` points at. Opponents 16 and up give player 2 fixed
+    /// values instead.
+    pub strength: [u16; 2],
+}
+
+impl MatchConfig {
+    /// A new player 1 (strength 0) against `opponent` at the strength a new
+    /// game gives them.
+    #[must_use]
+    pub fn new(mode: Mode, opponent: u8) -> Self {
+        let mut config = MatchConfig {
+            mode,
+            opponent,
+            strength: [0, 0],
+        };
+        // Two players take opponent 1's record too (`$1170e`, `$116dc`).
+        let roster = usize::from(config.effective_opponent()).wrapping_sub(1);
+        config.strength[1] = tables::ROSTER_STRENGTH.get(roster).copied().unwrap_or(0);
+        config
+    }
+
+    /// The opponent `$116ac` leaves in `$6c60`.
+    #[must_use]
+    pub const fn effective_opponent(&self) -> u8 {
+        match self.mode {
+            Mode::TwoPlayers => 1,
+            Mode::Training => TRAINING_OPPONENT,
+            Mode::Challenge => self.opponent,
+        }
+    }
+}
+
+/// What belongs to the match rather than to a fighter, a disc or a tile. The
+/// count of finished end sequences is [`GameState::finished`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct MatchRecord {
+    /// ST `$6ca0`.
+    pub mode: Mode,
+    /// ST `$6c60`.
+    pub opponent: u8,
+    /// ST `$6c7c`-`$6c7f`: minutes (tens, units), seconds (tens, units).
+    pub clock: [u8; 4],
+    /// ST `$6c81`: video frames left in the current second.
+    pub clock_sub: u8,
+    /// ST `$6c80`.
+    pub clock_running: bool,
+    /// ST `$6c82`.
+    pub time_up: bool,
+    /// ST `player+$72` (`$6d12`, `$6d92`), two decimal digits in a word.
+    pub score: [u16; 2],
+}
+
+/// `$11530` / `$cd9e`: `(energy, reach, speed, damage)` of the first row of
+/// `$11542` whose threshold the value reaches. The comparison is signed
+/// (`$11528 cmp.w d1,d0; bge`).
+#[must_use]
+pub fn strength_values(value: u16) -> (i16, i16, i16, i16) {
+    let value = value as i16;
+    let rows = tables::STRENGTH;
+    let row = rows.iter().find(|r| value >= r.0);
+    // A value with the sign bit set reaches no threshold; the ST would run
+    // past the table. No record holds one, so take the last row.
+    let &(_, energy, reach, speed, damage) = row.unwrap_or(&rows[rows.len() - 1]);
+    (energy, reach, speed, damage)
+}
+
+impl GameState {
+    /// The state a match starts in. `vbl` is the frame counter `$6ab4` at
+    /// setup, which seeds the generator (`$968a`): the same config, value and
+    /// inputs give the same match.
+    ///
+    /// Both fighters are in their entrance and heed no input until it ends,
+    /// 77 passes later. In training player 2 takes no part: it is never
+    /// updated (`$6d2b` clear). With two players [`Self::opponent`] is `None`
+    /// and the caller supplies both joysticks.
+    ///
+    /// # Panics
+    ///
+    /// If the opponent is not 1..=18.
+    #[must_use]
+    pub fn new_match(config: MatchConfig, vbl: u32) -> Self {
+        let id = config.effective_opponent();
+        let n = usize::from(id).wrapping_sub(1);
+        assert!(n < tables::ARENAS.len(), "no opponent {id}");
+
+        let mut st = GameState {
+            frame: vbl,
+            // $9690 clr.w $6ab8.
+            loop_frames: 0,
+            ..GameState::default()
+        };
+        st.seed_rng();
+
+        // $9e92: entries 1..=16 of both banks.
+        for (i, &(tile_type, hp)) in tables::ARENAS[n].iter().enumerate() {
+            st.tiles[i + 1] = Tile { tile_type, hp };
+            st.tiles_far[i + 1] = Tile { tile_type, hp };
+        }
+
+        // $aa50.
+        st.discs = [DiscSlot {
+            world_y: DISC_Y,
+            ..DiscSlot::default()
+        }; crate::DISC_SLOTS];
+
+        // $11684.
+        let (caps, clock) = tables::CAPS_CLOCK[n];
+        st.match_record = MatchRecord {
+            mode: config.mode,
+            opponent: id,
+            clock,
+            // $99a8.
+            clock_sub: 0x31,
+            clock_running: true,
+            ..MatchRecord::default()
+        };
+
+        // $11512 for player 1; $cd7c, or $ce64 for opponents 16 and up, for
+        // player 2, whose speed is stored negated ($cd92).
+        let p1 = strength_values(config.strength[0]);
+        let p2 = if id >= TRAINING_OPPONENT {
+            tables::FIXED_P2
+        } else {
+            let (energy, reach, speed, damage) = strength_values(config.strength[1]);
+            (energy, reach, -speed, damage)
+        };
+        for (i, (energy, reach, speed, damage)) in [p1, p2].into_iter().enumerate() {
+            st.players[i] = Player {
+                world_x: START_X,
+                world_y: START_Y[i],
+                // $96d0 sets it from the position ($10f16, $c76c).
+                grid_cell: player::grid_cell(START_X, START_Y[i]),
+                energy,
+                reach,
+                throw_dir_kind: speed,
+                throw_damage: damage,
+                disc_cap: caps[i],
+                ..Player::default()
+            };
+        }
+
+        // $6d2b: $cd30 / $ce18 set it, $cdb0 clears it and training leaves it.
+        let p2_in_play = id != TRAINING_OPPONENT;
+        if config.mode != Mode::TwoPlayers {
+            let mut opponent = Opponent::new(id);
+            opponent.in_play = p2_in_play;
+            st.opponent = Some(opponent);
+        }
+
+        for who in [PlayerId::One, PlayerId::Two] {
+            let p = &mut st.players[who.index()];
+            if who == PlayerId::Two && !p2_in_play {
+                // The ST leaves the record as it was; stand it idle.
+                player::enter_anim(p, player::idle_anim(who));
+                continue;
+            }
+            // $11490-$114e4, $ccd6-$cd2a: load the sequence, copy the first
+            // frame block and count one off its hold.
+            p.state_index = STATE_ENTRANCE;
+            player::enter_anim(p, ANIMS[who.index()]);
+            player::anim_tick(p);
+        }
+        st
+    }
+}
+
+/// State `$1c`, the entrance. ST `$10c94` for player 1, `$c588` for player 2.
+///
+/// It reads no input. When the sequence runs out the fighter is idle
+/// (`$f202`-`$f210`).
+pub(crate) fn entrance(player: &mut Player, who: PlayerId) {
+    if player.anim_cursor >= ENTRANCE_WALKS_FROM[who.index()] {
+        // $10ca6-$10cae: x_delta is read, not cleared.
+        player.world_x += player.x_delta - 1;
+    }
+    if player::anim_tick(player) == AnimStep::Ended {
+        player.state_index = player::STATE_IDLE;
+        player::enter_anim(player, player::idle_anim(who));
+    }
+}

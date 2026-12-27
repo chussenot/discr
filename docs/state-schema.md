@@ -185,6 +185,20 @@ Notes on individual rows:
   cannot regress player 2. Full format spec and the per-fixture agreement
   table: `reports/part12-anim.md`.
 
+## Match record
+
+`GameState::new_match` sets these (`disc_core::match_setup`). They are checked
+against the setup probes (`tests/fixtures/match_setup.ndjson`), not compared
+in a replay: nothing updates them yet (`round-rules` groups 3 and 4).
+
+| field path | Rust type | ST address |
+| --- | --- | --- |
+| `match_record.mode` | `Mode` | `$6ca0` |
+| `match_record.opponent` | `u8` | `$6c60` |
+| `match_record.clock` | `[u8; 4]` | `$6c7c`-`$6c7f` |
+| `match_record.clock_sub` / `clock_running` / `time_up` | `u8` / `bool` / `bool` | `$6c81` / `$6c80` / `$6c82` |
+| `match_record.score` | `[u16; 2]` | `$6d12`, `$6d92` |
+
 ## Waived and excluded
 
 | field path | Rust type | ST address | status |

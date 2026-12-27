@@ -56,7 +56,8 @@
 //!   fixture on hand is a training-mode capture with a live wall crossing, so
 //!   this crate does not gate on it and would over-transfer in training.
 //!   `// UNKNOWN: see bd discr-st8`.
-//! * **Round init, round-over and win/loss** -- decoded from the static image
+//! * **Round init, round-over and win/loss** -- match setup is now in
+//!   [`crate::match_setup`], measured. The rest was decoded from the static image
 //!   only (Ghidra plus a raw byte-pattern scan of `discram.bin` with
 //!   `capstone`, the same technique `reports/part12-rng.md` and
 //!   `part12-dirkind.md` used for code outside Ghidra's own CFG walk -- this

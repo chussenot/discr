@@ -15,10 +15,10 @@ Implements: match-flow / "A match is one bout"; "Arena layout comes from the opp
 Depends on: 1; main-loop-pacing#3; falling-and-floor-loss#1
 Validation: `cargo test -p disc-core`, `mise run core-check`
 
-- [ ] 2.1 Generate the arena, cap/clock and strength tables from RAM with a committed script; tests compare against the 1.3 probes.
-- [ ] 2.2 Add the match record and `new_match`; tests for every opponent equal the probed floors, caps and clock.
-- [ ] 2.3 Entrance sequence; test against the 1.4 recording.
-- [ ] 2.4 Indestructible tiles in the damage path; test from a probe of `$9f98`.
+- [x] 2.1 Generate the arena, cap/clock and strength tables from RAM with a committed script; tests compare against the 1.3 probes.
+- [x] 2.2 Add the match record and `new_match`; tests for every opponent equal the probed floors, caps and clock.
+- [x] 2.3 Entrance sequence; test against the 1.4 recording.
+- [x] 2.4 Indestructible tiles in the damage path; test from a probe of `$9f98`.
 
 ## 3. Score and health
 
