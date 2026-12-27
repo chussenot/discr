@@ -80,6 +80,27 @@ class Differ(unittest.TestCase):
         self.assertIn("FAIL: only 4 frames agreed", out)
         self.assertIn("ignored 1 byte(s) in 1 frame(s)", out)
 
+    def test_the_list_is_the_ranges_the_owner_agreed_to(self):
+        agreed = [(0x70b8, 2), (0x70d6, 2), (0x70f4, 2), (0x70fa, 2),
+                  (0x733a, 1), (0x6e64, 2), (0x6f2a, 2), (0x6e6e, 2),
+                  (0x707c, 2), (0x7082, 2)]
+        bytes_ = {lo + i for lo, n in agreed for i in range(n)}
+        path = os.path.join(os.path.dirname(os.path.abspath(od.__file__)),
+                            "oracle_diff_ignore.json")
+        with open(path) as f:
+            ranges = json.load(f)["ranges"]
+        self.assertEqual({int(r["lo"], 16) + i for r in ranges
+                          for i in range(r["len"])}, bytes_)
+        rc, out = self.run_differ([(4, x) for x in bytes_], min_agree=FRAMES)
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f"ignored {len(bytes_)} byte(s) in 1 frame(s)", out)
+        for x in bytes_:        # the neighbours are compared, and so are
+            rc, out = self.run_differ([(3, x)], min_agree=1)    # these
+            self.assertEqual(rc, 1, out)
+            for y in {x - 1, x + 1} - bytes_:
+                rc, out = self.run_differ([(4, y)])
+                self.assertEqual(rc, 1, out)
+
     def test_strict_ignores_nothing(self):
         for x in (LISTED, UNLISTED):
             rc, out = self.run_differ([(4, x)], strict=True)

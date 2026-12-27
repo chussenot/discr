@@ -17,11 +17,6 @@ open. A snapshot of 2026-12-27.
   cycles). Options: a cycle-budget model in the simulation; keep one pass per
   frame (recommended in the bead); another. Figures under
   [Fidelity gaps](#fidelity-gaps).
-* **Which scratch words `oracle-check` may ignore** (discr-1e1.1.2.15). The
-  list holds the five ranges measured before the decision. Others of the same
-  kind differ now and then and are not on it, so the check still fails on them:
-  see [Verification gaps](#verification-gaps). Add them (recommended: the four
-  of `main-loop-pacing.md` §9, one entry each), or leave them failing.
 * **The black during floppy loads** (discr-1e1.4.1.25). Reproduce a fixed
   length, or leave it out as now.
 * **Decoy files and other image formats.** The decoy files in
@@ -148,8 +143,9 @@ tests, which is compared exactly: a VBL between two draws is declared
 (`<trace>.vbl.json`, `scripts/vbl_draws.py`).
 
 * **`oracle-check`'s ignore list** (`scripts/oracle_diff_ignore.json`; owner,
-  2026-12-27): five ranges of renderer scratch (`$70b8-9`, `$70d6-7`,
-  `$70f4-5`, `$70fa-b`, `$733a`), only in frames of a two-frame iteration,
+  2026-12-27): ten ranges of renderer scratch (`$70b8-9`, `$70d6-7`,
+  `$70f4-5`, `$70fa-b`, `$733a`; then `$6e64-5`, `$6f2a-b`, `$6e6e-f`,
+  `$707c-d`, `$7082-3`), only in frames of a two-frame iteration,
   counted in the output. A listed byte differing in any other frame fails the
   run. `--strict` turns the list off.
 * **`tracecheck`'s disc count.** It accepts `discs[n].active` one too high on a

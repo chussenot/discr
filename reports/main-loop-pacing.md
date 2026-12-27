@@ -535,7 +535,7 @@ renderer's scratch words, only in frames of a long iteration, and says how
 many; it replays the joystick arrivals. Everything else must agree.
 
 * **Ignore list**: `scripts/oracle_diff_ignore.json`, the five ranges of §8.5's
-  table, each with writer, reader and measurement. A frame is long by the
+  table and the five words of the table below, each with writer, reader and measurement. A frame is long by the
   oracle's `outer` column (iterations started since the previous sample): 0 is
   an iteration's second frame, the frame before it its first. A listed byte
   differing in any other frame fails the run, whatever `--min-agree`. The
@@ -561,8 +561,8 @@ compared, all agreeing, 0 bytes ignored in 0 frames, no difference):
 | 2 | 394 | 393 | 394 | 253 | 135 |
 | 3 | 394 | 393 | 394 | 253 | 135 |
 
-**What it does not cover.** Other scratch words of the same kind differ now and
-then. All are draw addresses or screen offsets, written by a draw and read only
+**Added after those runs.** Other scratch words of the same kind differ now and
+then, and stopped or could stop a run while they were not on the list. All are draw addresses or screen offsets, written by a draw and read only
 by its restore (read-watch, the same day), in a long iteration, for one frame:
 
 | address | what | written by | read by | seen |
@@ -578,8 +578,9 @@ ST timing: both seeds idle, the nine committed input scripts, six short
 autopilot runs), found the same single reader for each: `$1257a` for `$6e64`
 and `$6f2a`, `$1270a` for `$6e6e`, `$12856` for `$707c`, `$1285c` for `$7082`.
 
-They are not on the list: the decision was taken on the measured five, and the
-list grows by the owner's word. When a listed byte was ignored on real data:
+The owner agreed to them the same day (four entries of the table, five words:
+the shadow record has two). "Fails" and "passes" above are as before that. The
+list still grows only by the owner's word. When a listed byte was ignored on real data:
 `right+fire` captures of other seeds, 4 bytes and 2 bytes, one frame each.
 
 Two further `right+fire` captures of other seeds parted in state (frames 175 and
