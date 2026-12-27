@@ -3,7 +3,7 @@
 //!
 //! Each of the image's 11 `*.SPL` files is headerless signed 8-bit mono PCM
 //! ending in one zero byte, the value the original's streamer stops on
-//! (`openspec/changes/original-audio/design.md`). The true contents are not
+//! (`openspec/changes/archive/2026-12-27-original-audio/design.md`). The true contents are not
 //! the bytes at the directory's declared offset, which is why this module
 //! does not read `assets/original/` (`docs/loriciel-formats.md` §6). Each
 //! sample goes through the original's volume table ([`mixer`]) and is wrapped

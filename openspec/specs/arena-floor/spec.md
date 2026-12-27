@@ -65,3 +65,38 @@ Evidence: code-read - $a5d6, $9f5e; no committed fixture reaches this hit
 #### Scenario: Player 1's disc hits the far wall
 - **WHEN** a disc owned by player 1 with damage 1 reaches the far wall over a tile with 4 hit points
 - **THEN** that tile of player 2's bank has 3 hit points
+
+### Requirement: Indestructible tiles
+A tile whose hit-point value is the original's indestructible value (7) SHALL NOT lose hit points from an ordinary disc.
+
+Evidence: code-read - $9f98 and $a28a compare the hit-point word with 7
+
+#### Scenario: Ordinary disc on an indestructible tile
+- **WHEN** a disc with no bonus strikes a tile holding 7
+- **THEN** the disc bounces and the tile keeps 7
+
+### Requirement: Every tile has its own floor cell
+Each side SHALL have eight tiles, each with a hit-point record and a separate
+walkable record; all eight walkable records, the last included, SHALL be
+readable and removable. A bank is addressed by cell numbers 1 to 16, with
+number 0 unused.
+
+Evidence: measured - seed memory at $7596/$7616, 17 entries of 8 bytes: index 0 unused, 1-8 hold hit points, 9-16 walk copies
+
+#### Scenario: Last tile intact
+- **WHEN** a player stands on cell 16 of an intact floor
+- **THEN** the floor there counts as standable
+
+#### Scenario: Last tile destroyed
+- **WHEN** the eighth tile is destroyed and its collapse finishes
+- **THEN** cell 16 is no longer standable
+
+### Requirement: Collapse removes floor on the struck side
+When a tile is destroyed, the floor that disappears SHALL be on the same side as
+the wall that was hit, and the other side's floor SHALL be untouched.
+
+Evidence: measured - tests/fixtures/farhit.ndjson (oracle, poked seed): $a15a claims $75d6+d5 in the far pool $775e; near claim at $a3a6 uses $7656+d5
+
+#### Scenario: Far wall destroy
+- **WHEN** the original is recorded destroying a far-wall tile and the recording is committed as a fixture
+- **THEN** only the far floor cell under that tile disappears, on the same tick as in the recording

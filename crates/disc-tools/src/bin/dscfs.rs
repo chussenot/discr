@@ -87,7 +87,7 @@ enum Command {
     /// 16-bit WAV file.
     ///
     /// The default --rate is the original's replay rate, 2457600 / 4 / 124
-    /// (openspec/changes/original-audio). The original's volume table is not
+    /// (openspec/changes/archive/2026-12-27-original-audio). The original's volume table is not
     /// applied: the WAV holds the plain signed values.
     Samples {
         /// The DSC image to read samples from.

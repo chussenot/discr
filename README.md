@@ -69,7 +69,7 @@ recorded loop timing, `player+$12`, `+$6e`, `+$70` and the disc's owner byte
 
 * The original's credit cards, menu, selection and result screens (the menus
   are text). See
-  `openspec/changes/match-hud-and-screens` and `original-audio`.
+  `openspec/changes/archive/2026-12-27-match-hud-and-screens` and `original-audio`.
 * Nobody has looked at the running window or listened to it (the build machine
   has no display or sound device; `discr-1e1.3.1.7`).
 * Frame-exact slowdown under load, and gamepads.

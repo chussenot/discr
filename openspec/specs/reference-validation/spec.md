@@ -88,3 +88,36 @@ Evidence: code-read - tests/fixtures/*.provenance.md, .gitignore
 #### Scenario: Oracle-only fixture
 - **WHEN** a fixture was not compared with Hatari, as p1_walk and handover were not
 - **THEN** its provenance says so
+
+### Requirement: Opponent animation is compared, not fed
+Trace replay SHALL NOT supply player 2's animation cursor, hit box or horizontal
+offset after the seeding frame; the simulation's values SHALL be compared with
+the recording. No trace gate's required agreement may decrease to achieve this.
+
+Evidence: code-read - current feed list and gate numbers in the repository
+
+#### Scenario: Bare replay
+- **WHEN** each committed gate is run after the feed is removed
+- **THEN** each reaches at least its previous agreement count
+
+#### Scenario: Regression in player 2's animation
+- **WHEN** the simulated player 2 cursor differs from a recording without waivers
+- **THEN** the replay reports a divergence on that field
+
+### Requirement: Replay with a computed opponent
+Replay against an original trace SHALL be able to compute the opponent's input itself from the recorded starting random value, and compare it and the random value with the recording.
+
+Evidence: measured - idle match trace carries the random value and each pass's opponent byte
+
+#### Scenario: Computed opponent
+- **WHEN** a trace with the random value is replayed in this mode
+- **THEN** the opponent's byte is never read from the trace and the first differing frame is reported
+
+### Requirement: Replay with own pacing
+Replay SHALL offer a mode that takes no recorded pass or iteration counts. Recorded-timing replay SHALL remain for traces in which the original fell behind, and existing agreement thresholds SHALL NOT shrink.
+
+Evidence: measured - p1_walk has 37 frames with two passes and 37 with none
+
+#### Scenario: Trace that never falls behind
+- **WHEN** golden or tile_damage is replayed with own pacing
+- **THEN** agreement is no shorter than with recorded timing

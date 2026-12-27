@@ -1,6 +1,6 @@
 //! The data of the opening music: `LAUNCHER.HA`'s player tables and song, and
 //! the tracks and samples of `DISC.ALL`. Addresses are the launcher's, loaded
-//! at `$1000` (`openspec/changes/original-audio/design.md`, "Findings (task
+//! at `$1000` (`openspec/changes/archive/2026-12-27-original-audio/design.md`, "Findings (task
 //! 5.2)"). Parsing only: the player is the front end's.
 
 use crate::{DiskImage, Segment, parse_program};

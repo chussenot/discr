@@ -33,6 +33,23 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CHANGES = ROOT / "openspec" / "changes"
+ARCHIVE = CHANGES / "archive"
+
+
+def change_dir(change):
+    """Where a change lives: active, or archived as `archive/<date>-<name>`."""
+    live = CHANGES / change
+    if live.is_dir():
+        return live
+    found = sorted(ARCHIVE.glob("????-??-??-%s" % change)) if ARCHIVE.is_dir() else []
+    if len(found) != 1:
+        sys.exit("change %s: %d archive directories" % (change, len(found)))
+    return found[0]
+
+
+def change_path(change):
+    """The change's directory relative to the repository root."""
+    return change_dir(change).relative_to(ROOT).as_posix()
 
 TOP = ("openspec:root", "DISC: faithful Rust recreation of the 1990 original")
 MILESTONES = [
@@ -59,7 +76,7 @@ CROSS = re.compile(r"([a-z][a-z0-9-]+)#(\d+)")
 def parse(change):
     """The task groups of one change, in file order."""
     groups, cur = [], None
-    for line in (CHANGES / change / "tasks.md").read_text().splitlines():
+    for line in (change_dir(change) / "tasks.md").read_text().splitlines():
         m = GROUP.match(line)
         if m:
             cur = {"change": change, "n": int(m[1]), "title": m[2].strip(),
@@ -118,7 +135,7 @@ def existing():
 
 
 def describe(group):
-    spec_dir = "openspec/changes/%s" % group["change"]
+    spec_dir = change_path(group["change"])
     lines = [
         "OpenSpec change: %s (%s/tasks.md, group %d)" % (group["change"], spec_dir, group["n"]),
         "Implements: %s" % (group["Implements"] or "(prerequisite)"),
@@ -136,8 +153,10 @@ def main():
     ap.add_argument("--matrix", help="write the traceability matrix to this file")
     a = ap.parse_args()
 
-    on_disk = sorted(p.name for p in CHANGES.iterdir()
-                     if p.is_dir() and (p / "tasks.md").exists())
+    on_disk = sorted(
+        [p.name for p in CHANGES.iterdir() if p.is_dir() and (p / "tasks.md").exists()]
+        + [p.name[11:] for p in (ARCHIVE.iterdir() if ARCHIVE.is_dir() else [])
+           if p.is_dir() and (p / "tasks.md").exists()])
     planned = [c for _, _, cs in MILESTONES for c in cs]
     if sorted(planned) != on_disk:
         sys.exit("MILESTONES and openspec/changes disagree:\n  planned %s\n  on disk %s"
@@ -224,11 +243,11 @@ def main():
         mid = ensure("openspec:%s" % m, "%s: %s" % (m, m_title), "epic", top, ["-p", "1"])
         for c in changes:
             cid = ensure(ref(c), "%s (OpenSpec change)" % c, "epic", mid, [
-                "-p", "1", "--spec-id", "openspec/changes/%s" % c,
-                "-d", "openspec/changes/%s/proposal.md" % c])
+                "-p", "1", "--spec-id", change_path(c),
+                "-d", "%s/proposal.md" % change_path(c)])
             for g in groups[c]:
                 ids[(c, g["n"])] = ensure(ref(c, g["n"]), "%s: %s" % (c, g["title"]), "task", cid, [
-                    "-p", "2", "--spec-id", "openspec/changes/%s/tasks.md#%d" % (c, g["n"]),
+                    "-p", "2", "--spec-id", "%s/tasks.md#%d" % (change_path(c), g["n"]),
                     "-d", describe(g),
                     "--acceptance", "Implements %s. Validation: %s"
                     % (g["Implements"] or "(prerequisite)", g["Validation"])])

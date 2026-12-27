@@ -395,7 +395,7 @@ Why each waiver or exclusion:
   and consumed inside one VBL (`$10ec6` then `$10ece`), so the byte a tick uses
   is the one visible at the *next* sampling point, not the current one.
 * Match setup, scoring, clock and end (**discr-st8**, narrowed again): modelled
-  in `disc_core` (`match_setup`, `round`; `openspec/changes/round-rules`). What
+  in `disc_core` (`match_setup`, `round`; `openspec/changes/archive/2026-12-27-round-rules`). What
   follows a match is `disc_core::career`, and the front end has no match rules
   of its own (`disc-app/src/flow.rs`). `GameState::default()` is still all
   zeroes, for replays. **Retracted**: `$6c83` is not a per-round death tally --

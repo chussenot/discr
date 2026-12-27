@@ -251,7 +251,7 @@ a round. Navigation now checks for a dark screen and waits instead of firing.
 ## Not established
 
 **Resolved.** Both players' throws are modelled and measured
-(`openspec/changes/player-one-offense`, `live-opponent-animation`;
+(`openspec/changes/archive/2026-12-27-player-one-offense`, `live-opponent-animation`;
 `tests/fixtures/p1_throw.ndjson`, `p1_run.ndjson`, `match_p2.ndjson`). The
 paragraph below is the history of the question.
 

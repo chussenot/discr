@@ -92,3 +92,19 @@ Evidence: measured - counters in p1_walk.ndjson frame 220 and handover.ndjson fr
 #### Scenario: Far wall transfer
 - **WHEN** player 2 (4 in play, cap 4) has a disc pass to player 1 (0 in play, cap 0)
 - **THEN** player 2 reads 3 and 3 and player 1 reads 1 and 1
+
+### Requirement: Discs launched by player 1
+A disc thrown by player 1 SHALL start at chest height just in front of the
+thrower, travel away at the thrower's speed with that thrower's damage, belong
+to player 1, angle left or right with the held direction and rise when up is
+held. Each throw uses one of at most eight disc slots and counts as one out.
+
+Evidence: code-read - $10782-$108a0, $fa3a-$fb64, $a894
+
+#### Scenario: Straight, angled and lobbed
+- **WHEN** the original is recorded throwing in each direction, standing and running, and the recording is committed as a fixture
+- **THEN** the new disc's position, velocity, damage and owner match it
+
+#### Scenario: Speed bonus active
+- **WHEN** player 1 throws while holding the speed bonus
+- **THEN** the disc travels at the bonus speed

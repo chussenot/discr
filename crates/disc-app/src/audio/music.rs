@@ -1,5 +1,5 @@
 //! The opening music: `LAUNCHER.HA`'s player, from the data on the disk image
-//! ([`MusicData`]; `openspec/changes/original-audio/design.md`, "Findings
+//! ([`MusicData`]; `openspec/changes/archive/2026-12-27-original-audio/design.md`, "Findings
 //! (task 5.2)"). Integers only; nothing here touches the audio device.
 //!
 //! # Two timers

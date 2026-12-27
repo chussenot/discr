@@ -4332,7 +4332,7 @@ letters from index 10).
 Oracle only; not compared with Hatari. Fixtures `p1_throw`, `p1_run`,
 `p1_catch`, `shield_stance`, `shield_deflect` (the two shield ones from poked
 seeds); tests `crates/disc-core/tests/{p1_throw,shield}.rs`. Details:
-`openspec/changes/player-one-offense/design.md`.
+`openspec/changes/archive/2026-12-27-player-one-offense/design.md`.
 
 **Standing throw** (states 15 / 16, `$f34e` / `$f3b2`). Steps 4 units, releases
 on the fifth cell (16 frames after entry) and reads the stick at the release,
@@ -4626,7 +4626,7 @@ Hatari only; nothing was listened to (`tests/fixtures/music.provenance.md`).
 `LAUNCHER.HA` plays four sampled voices mixed in software from `DISC.ALL`
 (Timer A sample output, Timer B `$1ac0` sequencer), from about 2 s before the
 title until fire or Space; `PROGRAM.HA` has no player. Addresses and data layout:
-`openspec/changes/original-audio/design.md`, findings of group 5 and of task
+`openspec/changes/archive/2026-12-27-original-audio/design.md`, findings of group 5 and of task
 5.2 (the player, ported: `disc-app`'s `audio/music.rs`).
 
 ## The front screens, decoded (match-hud-and-screens 5)
