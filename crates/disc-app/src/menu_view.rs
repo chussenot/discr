@@ -1,52 +1,12 @@
-//! Draws the menus as plain text and reads their keys. The original's menu
-//! pictures are `match-hud-and-screens`'; what they select is [`crate::menu`]'s.
+//! Draws the menus as plain text. The original's menu pictures are
+//! `match-hud-and-screens`'; what they select, and from which controller, is
+//! [`crate::menu`]'s.
 
 use disc_core::career::Career;
-use disc_core::{DirBits, Input};
 use macroquad::prelude::*;
 
-use crate::controls::MAP_TWO;
 use crate::hud::{self, Entry};
-use crate::menu::{Button, Menu};
-
-/// The keys that stand for the first joystick and Escape.
-const KEYS: [(KeyCode, Button); 7] = [
-    (KeyCode::Up, Button::Up),
-    (KeyCode::Down, Button::Down),
-    (KeyCode::Left, Button::Left),
-    (KeyCode::Right, Button::Right),
-    (KeyCode::Space, Button::Fire),
-    (KeyCode::Enter, Button::Fire),
-    (KeyCode::Escape, Button::Escape),
-];
-
-/// What a key of the second joystick does on a menu: the straight directions
-/// and fire of [`MAP_TWO`].
-fn second_button(signals: Input) -> Option<Button> {
-    match (signals.dir, signals.fire_held) {
-        (DirBits::UP, false) => Some(Button::Up),
-        (DirBits::DOWN, false) => Some(Button::Down),
-        (DirBits::LEFT, false) => Some(Button::Left),
-        (DirBits::RIGHT, false) => Some(Button::Right),
-        (DirBits::NONE, true) => Some(Button::Fire),
-        _ => None,
-    }
-}
-
-/// The presses of this render frame on the joystick that works the menu's
-/// page: the second player's selection follows player two's key map
-/// (`$6c59`).
-pub fn pressed(menu: &Menu) -> impl Iterator<Item = Button> + use<> {
-    let first = menu.joystick() == 0;
-    let own = KEYS.into_iter().filter(move |_| first);
-    let other = MAP_TWO
-        .iter()
-        .filter(move |_| !first)
-        .filter_map(|&(key, signals)| Some((key.code(), second_button(signals)?)));
-    own.chain(other)
-        .filter(|&(key, _)| is_key_pressed(key))
-        .map(|(_, button)| button)
-}
+use crate::menu::Menu;
 
 fn colour(entry: &Entry) -> Color {
     match (entry.selected, entry.available) {
@@ -98,36 +58,13 @@ pub fn draw(menu: &Menu, career: &Career) {
     }
     centred(
         if menu.joystick() == 0 {
-            "arrows: choose   space: fire   Esc: back (game type menu only)"
+            "arrows or QWE AD ZXC: choose   space/enter/S: fire   Esc: back (game type menu only)"
         } else {
-            "player 2: arrows or K ; O . to choose   Enter: fire"
+            "second player: arrows or K ; O . to choose   Enter: fire"
         },
         width * 0.5,
         screen_height() - 16.0,
         16,
         GRAY,
     );
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The second player can work every button of a selection page.
-    #[test]
-    fn map_two_reaches_every_menu_button() {
-        let buttons: Vec<Button> = MAP_TWO
-            .iter()
-            .filter_map(|&(_, signals)| second_button(signals))
-            .collect();
-        for button in [
-            Button::Up,
-            Button::Down,
-            Button::Left,
-            Button::Right,
-            Button::Fire,
-        ] {
-            assert!(buttons.contains(&button), "{button:?}");
-        }
-    }
 }

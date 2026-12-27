@@ -161,11 +161,16 @@ are. There is no gamepad support yet.
 here), `Esc` abandons a game (in the menus it leaves the game types only, as in
 the original), `R` starts the game again.
 
+In the menus the keys are a joystick, as the original's are: a held key moves
+one place, and pressing or releasing any other key moves again in every
+direction still held. A corner key moves up or down and then left or right. A
+lone player may use either map (or the space bar).
+
 Two players: choose TWO PLAYERS, then a character each. Player one has map one,
 player two map two (arrows included), for the second selection too. After each
 match the two change sides and keep their keys, as the original exchanges its
-joysticks; the series goes on until one leads by two matches. The line under the
-picture says which keys play which side.
+joysticks; the series goes on until one leads by two matches, and the last
+result names its winner. The line under the picture says whose keys are whose.
 
 ## Working here
 

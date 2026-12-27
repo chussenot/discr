@@ -109,6 +109,24 @@ Measured on the oracle only, with poked two-player states; see
   `menu_view` reads map two on the second player's pages. The rest of "Menu
   control" (one step per report, fire on result screens) is group 6.
 
+## Findings (group 6)
+
+* Measured on Hatari, port 1 (`menu_reports.ndjson`): a menu loop takes one bit
+  of `$6c58` per VBL and clears it, so a held direction is one step. **Any**
+  report brings all held directions back: adding or releasing another key steps
+  again. A report with two bits is two steps (up, down, left, right, fire), so
+  "at most one step per report" holds only per direction; the spec now says so.
+  A row of buttons leaves up and down in the byte.
+* The second selection reads `$6c59` with the same loops (`A2`, code-read
+  `$8fde`, `$9016`); not recorded here.
+* A result screen only tests fire on either port (`btst #7`, `$9514`,
+  code-read) and clears nothing.
+* In `disc-app` the menus read the two ports through `controls::Controllers`
+  once per 50 Hz tick (`Menu::vbl`), so any device that feeds a port works
+  them. Before a match is chosen, port 1 takes either key map (nobody has a map
+  yet); port 0 has map two, as in the match. A key tapped and released between
+  two ticks gives one step even if it is a corner key.
+
 ## Risks / Trade-offs
 
 - The latch changes behaviour of existing states in the app; fixtures must still pass.

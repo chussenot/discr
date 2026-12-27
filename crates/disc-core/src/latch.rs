@@ -6,7 +6,7 @@
 //! used fire stays away until the next report, and any report with the button
 //! still down brings it back.
 
-use crate::Input;
+use crate::{DirBits, Input};
 
 /// The byte between one controller and the simulation.
 ///
@@ -42,12 +42,17 @@ impl FireLatch {
     pub fn used(&mut self) {
         self.byte.fire_held = false;
     }
+
+    /// A menu loop cleared the bits of `dir` (`bclr`, `$8e12`-`$8e2a` and
+    /// `$922c`-`$9236`). No match handler does.
+    pub fn used_dir(&mut self, dir: DirBits) {
+        self.byte.dir = DirBits(self.byte.dir.0 & !dir.0);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::DirBits;
 
     /// The `input_latch_walk` recording's first press: `$84` written, `$04`
     /// after the pass, and `$85` when up is added with the button held.
@@ -64,5 +69,22 @@ mod tests {
         assert!(!latch.byte().fire_held, "no change, no report");
         latch.poll(held(DirBits::LEFT.or(DirBits::UP)));
         assert!(latch.byte().fire_held, "any change presents fire again");
+    }
+
+    /// As `menu_reports.ndjson` `grid_add_down`: a direction a menu has taken
+    /// is gone until the next report, which brings back all that is held.
+    #[test]
+    fn a_taken_direction_comes_back_with_the_next_report() {
+        let input = |dir| Input {
+            dir,
+            fire_held: false,
+        };
+        let mut latch = FireLatch::default();
+        latch.poll(input(DirBits::RIGHT));
+        latch.used_dir(DirBits::RIGHT);
+        latch.poll(input(DirBits::RIGHT));
+        assert_eq!(latch.byte(), Input::default());
+        latch.poll(input(DirBits::RIGHT.or(DirBits::DOWN)));
+        assert_eq!(latch.byte().dir, DirBits::RIGHT.or(DirBits::DOWN));
     }
 }

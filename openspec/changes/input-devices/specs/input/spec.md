@@ -53,13 +53,21 @@ Evidence: measured - oracle run, adding up with fire held restores the signal; c
 - **THEN** fire is present again
 
 ### Requirement: Menu control
-In menus, each controller report SHALL move the cursor at most one step, the game type and character choices SHALL follow the port 1 joystick, the second player's selection the port 0 joystick, and result screens SHALL continue on either fire.
+In menus, each controller report SHALL move the cursor at most one step for each direction or button it holds, one at a time, the game type and character choices SHALL follow the port 1 joystick, the second player's selection the port 0 joystick, and result screens SHALL continue on either fire.
 
-Evidence: code-read - $8e12-$8e36, $922c-$928a, $8fde, $9016, $9514-$9522
+Evidence: measured - steps per report on port 1, both kinds of menu (menu_reports); code-read - $8e12-$8e36, $922c-$928a, $8fde, $9016, $9514-$9522
 
 #### Scenario: Holding a direction
 - **WHEN** right is pushed and held on a menu
 - **THEN** the cursor moves one step
+
+#### Scenario: A second direction
+- **WHEN** down is added on a grid of faces while right is held
+- **THEN** the cursor moves down and then right
+
+#### Scenario: A row ignores up and down
+- **WHEN** down is added on a row of buttons while right is held
+- **THEN** the cursor moves right once more and nothing else happens
 
 ### Requirement: Keyboard play
 Each player SHALL be able to play from the keyboard with the manual's two key maps, arrows also serving the second map, and simultaneous keys SHALL combine into the same signals a joystick gives. This is an addition: the original moves no player from the keyboard.

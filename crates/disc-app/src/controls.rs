@@ -219,6 +219,14 @@ impl Pad {
     pub fn used(&mut self) {
         self.latch.used();
     }
+
+    /// A menu took one bit of the byte: fire, or one direction.
+    pub fn used_bit(&mut self, bit: Input) {
+        if bit.fire_held {
+            self.latch.used();
+        }
+        self.latch.used_dir(bit.dir);
+    }
 }
 
 /// The keyboard as the two joysticks, port 1 (`$6c58`) and port 0 (`$6c59`),
@@ -234,6 +242,8 @@ pub struct Controllers {
     pads: [Pad; 2],
     two: bool,
     swapped: bool,
+    /// Between matches: the menus read the ports themselves.
+    menus: bool,
 }
 
 impl Controllers {
@@ -245,10 +255,24 @@ impl Controllers {
         }
     }
 
+    /// The controllers of the menus: both ports, as the original's menus read
+    /// them. Port 1 takes either map, since who plays is not chosen yet; port 0,
+    /// which only the second player's pages read, has the second map, as in
+    /// their match.
+    #[must_use]
+    pub fn menus() -> Self {
+        Controllers {
+            menus: true,
+            ..Controllers::default()
+        }
+    }
+
     /// The key maps of each connected port. A lone player has the manual's
     /// second map; of two, player one has the first and player two the second.
     fn maps(&self) -> &'static [&'static [KeyMap]] {
-        if self.two {
+        if self.menus {
+            &[&[MAP_ONE, MAP_TWO, LONE_EXTRA], &[MAP_TWO]]
+        } else if self.two {
             &[&[MAP_ONE], &[MAP_TWO]]
         } else {
             &[&[MAP_TWO, LONE_EXTRA]]
@@ -263,12 +287,20 @@ impl Controllers {
         }
     }
 
-    /// Whether any player's fire key went down: what leaves a result screen.
+    /// Whether either joystick's fire went down, connected to a player or
+    /// not: what leaves a result screen (`$9514`, `$951c`).
     #[must_use]
-    pub fn fire_pressed(&self, pressed: impl Fn(Key) -> bool) -> bool {
-        self.maps()
-            .iter()
-            .any(|maps| signals(maps, &pressed).fire_held)
+    pub fn either_fire(pressed: impl Fn(Key) -> bool) -> bool {
+        signals(&[MAP_ONE, MAP_TWO, LONE_EXTRA], pressed).fire_held
+    }
+
+    /// Take what is held now as already read: the keys that led here are not a
+    /// new report, as the original's byte keeps only what was not taken.
+    pub fn settle(&mut self, down: impl Fn(Key) -> bool) {
+        self.poll(down, |_| false);
+        for (port, byte) in self.ports().into_iter().enumerate() {
+            self.used_bit(port, byte);
+        }
     }
 
     /// The swap switch, `$6c97`: port 0 drives the first side. A lone player
@@ -296,21 +328,39 @@ impl Controllers {
         out
     }
 
+    /// The bytes of port 1 and port 0 as a menu reads them, once per tick. An
+    /// unconnected port's is empty.
+    pub fn ports(&mut self) -> [Input; 2] {
+        let connected = self.maps().len();
+        let mut out = [Input::default(); 2];
+        for (i, (pad, byte)) in self.pads.iter_mut().zip(&mut out).enumerate() {
+            if i < connected {
+                *byte = pad.take();
+            }
+        }
+        out
+    }
+
+    /// A menu took a bit of port `port`'s byte (0 is joystick port 1).
+    pub fn used_bit(&mut self, port: usize, bit: Input) {
+        self.pads[port].used_bit(bit);
+    }
+
     /// The tick used up the fire of `side`'s controller.
     pub fn used(&mut self, side: PlayerId) {
         let port = self.port(side);
         self.pads[port].used();
     }
 
-    /// Which keys play which side now.
+    /// Which keys play whom: `names` are the characters on port 1 and port 0.
+    /// A player keeps their keys when the sides are exchanged.
     #[must_use]
-    pub const fn help(&self) -> &'static str {
-        match (self.two, self.swapped) {
-            (false, _) => {
-                "arrows: move   space/enter: fire   Tab: pause   R: restart   Esc: abandon"
-            }
-            (true, false) => "P1: QWE AD ZXC + S   P2: IOP K; ,./ or arrows + Enter   Tab: pause",
-            (true, true) => "P2: QWE AD ZXC + S   P1: IOP K; ,./ or arrows + Enter   Tab: pause",
+    pub fn help(&self, names: [&str; 2]) -> String {
+        if self.two {
+            let [one, two] = names;
+            format!("{one}: QWE AD ZXC + S   {two}: IOP K; ,./ or arrows + Enter   Tab: pause")
+        } else {
+            "arrows: move   space/enter: fire   Tab: pause   R: restart   Esc: abandon".to_string()
         }
     }
 }

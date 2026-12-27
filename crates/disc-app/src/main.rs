@@ -53,7 +53,7 @@ mod tiles;
 
 use std::mem;
 
-use disc_core::career::{GameType, Step};
+use disc_core::career::{GameType, Step, character_name};
 use disc_core::{Event, GameState, Input, MatchConfig};
 use macroquad::prelude::*;
 
@@ -124,6 +124,9 @@ struct MatchState {
     session: Session,
     /// What the menus chose.
     setup: Setup,
+    /// The character on each side of this match: a series exchanges the seats
+    /// between its matches.
+    seats: [u8; 2],
     phase: Phase,
     /// A match began since the drawing last looked, so it opens from black.
     opened: bool,
@@ -153,6 +156,7 @@ impl MatchState {
         let cur = GameState::new_match(config, session.vbl);
         let names = match_names(&session, setup, &cur);
         MatchState {
+            seats: session.career.game.map_or(setup.seats, |g| g.seats),
             names,
             status: StatusArt::default(),
             prev: cur.clone(),
@@ -277,6 +281,7 @@ impl MatchState {
     /// Set up the next match of the game.
     fn open(&mut self, config: MatchConfig) {
         self.cur = GameState::new_match(config, self.cur.frame);
+        self.seats = self.session.career.game.map_or(self.seats, |g| g.seats);
         self.names = match_names(&self.session, self.setup, &self.cur);
         self.prev = self.cur.clone();
         self.wall_hits = WallHits::default();
@@ -299,6 +304,15 @@ impl MatchState {
             }
             Phase::Banner { .. } | Phase::Menu => self.leave(),
         }
+    }
+
+    /// The result's line.
+    fn result_text(&self, step: &Step) -> String {
+        let series = (self.setup.kind == GameType::TwoPlayers).then_some(hud::Series {
+            sides: self.seats,
+            starters: self.setup.seats,
+        });
+        hud::banner(&self.cur.match_record, step, series.as_ref())
     }
 
     /// Fire on a result with no next match: back to the menu.
@@ -354,9 +368,13 @@ fn draw_match(ms: &MatchState, canvas: &Canvas, backdrop: &Backdrop, opening: &F
         16.0,
         GRAY,
     );
-    draw_text(ms.pads.help(), 12.0, screen_height() - 10.0, 14.0, GRAY);
+    let keys = ms
+        .setup
+        .seats
+        .map(|c| character_name(usize::from(c)).unwrap_or("?"));
+    draw_text(ms.pads.help(keys), 12.0, screen_height() - 10.0, 14.0, GRAY);
     let banner = match ms.phase {
-        Phase::Banner { step, .. } => Some(hud::banner(record, &step)),
+        Phase::Banner { step, .. } => Some(ms.result_text(&step)),
         _ if record.paused => Some("PAUSED".to_string()),
         _ => None,
     };
@@ -379,12 +397,39 @@ fn draw_match(ms: &MatchState, canvas: &Canvas, backdrop: &Backdrop, opening: &F
     }
 }
 
+/// The menus between two games, worked by the two joystick ports.
+struct Menus {
+    menu: Menu,
+    session: Session,
+    clock: Clock,
+    pads: Controllers,
+    /// Escape was pressed since the last tick.
+    escape: bool,
+}
+
+impl Menus {
+    fn new(menu: Menu, session: Session) -> Self {
+        Menus {
+            menu,
+            session,
+            clock: Clock::default(),
+            pads: Controllers::menus(),
+            escape: false,
+        }
+    }
+
+    /// One VBL: the frame counter runs and the menu takes one step at most.
+    /// Returns the game to play once everything is chosen.
+    fn step_tick(&mut self) -> Option<Setup> {
+        self.session.vbl = self.session.vbl.wrapping_add(1);
+        let escape = mem::take(&mut self.escape);
+        self.menu
+            .vbl(&mut self.pads, escape, &mut self.session.career)
+    }
+}
+
 enum Screen {
-    Menu {
-        menu: Menu,
-        session: Session,
-        clock: Clock,
-    },
+    Menu(Box<Menus>),
     Match(Box<MatchState>),
 }
 
@@ -464,11 +509,7 @@ async fn run(assets: Assets) {
     // original opens a match before its main loop runs.
     let mut opening = Fade::from_black();
 
-    let mut screen = Screen::Menu {
-        menu: Menu::new(true),
-        session: Session::default(),
-        clock: Clock::default(),
-    };
+    let mut screen = Screen::Menu(Box::new(Menus::new(Menu::new(true), Session::default())));
     let start = |session, setup| {
         Screen::Match(Box::new(
             MatchState::new(session, setup)
@@ -482,21 +523,18 @@ async fn run(assets: Assets) {
     loop {
         let mut next_screen = None;
         match &mut screen {
-            Screen::Menu {
-                menu,
-                session,
-                clock,
-            } => {
-                session.vbl = session
-                    .vbl
-                    .wrapping_add(clock.feed(f64::from(get_frame_time())));
-                for button in menu_view::pressed(menu) {
-                    if let Some(setup) = menu.press(button, &mut session.career) {
-                        next_screen = Some(start(*session, setup));
+            Screen::Menu(menus) => {
+                menus
+                    .pads
+                    .poll(|k| is_key_down(k.code()), |k| is_key_pressed(k.code()));
+                menus.escape |= is_key_pressed(KeyCode::Escape);
+                for _ in 0..menus.clock.feed(f64::from(get_frame_time())) {
+                    if let Some(setup) = menus.step_tick() {
+                        next_screen = Some(start(menus.session, setup));
                         break;
                     }
                 }
-                menu_view::draw(menu, &session.career);
+                menu_view::draw(&menus.menu, &menus.session.career);
             }
             Screen::Match(ms) => {
                 ms.pads
@@ -504,7 +542,7 @@ async fn run(assets: Assets) {
                 if is_key_pressed(KeyCode::Escape) {
                     ms.escape();
                 }
-                if ms.pads.fire_pressed(|k| is_key_pressed(k.code())) {
+                if Controllers::either_fire(|k| is_key_pressed(k.code())) {
                     ms.dismiss();
                 }
                 if is_key_pressed(KeyCode::Tab) && ms.phase == Phase::Playing {
@@ -527,16 +565,19 @@ async fn run(assets: Assets) {
                     }
                     draw_match(ms, &canvas, backdrop, &opening);
                     if ms.phase == Phase::Menu {
-                        next_screen = Some(Screen::Menu {
-                            menu: Menu::after(ms.setup, true),
-                            session: ms.session,
-                            clock: Clock::default(),
-                        });
+                        let after = Menu::after(ms.setup, true);
+                        next_screen = Some(Screen::Menu(Box::new(Menus::new(after, ms.session))));
                     }
                 }
             }
         }
-        if let Some(s) = next_screen {
+        if let Some(mut s) = next_screen {
+            // A key still held is not a new report to what opens.
+            let down = |k: controls::Key| is_key_down(k.code());
+            match &mut s {
+                Screen::Menu(menus) => menus.pads.settle(down),
+                Screen::Match(ms) => ms.pads.settle(down),
+            }
             screen = s;
         }
         next_frame().await;
@@ -798,7 +839,10 @@ mod tests {
         let stuck: Vec<u32> = (0..64)
             .filter(|&v| result_within_budget(v).is_none())
             .collect();
-        assert_eq!(stuck, [], "no result within {budget} ticks");
+        assert!(
+            stuck.is_empty(),
+            "no result within {budget} ticks: {stuck:?}"
+        );
     }
 
     #[test]
@@ -996,5 +1040,331 @@ mod tests {
             // The first side wins every match, so the wins are shared.
             win_and_go_on(&mut ms);
         }
+    }
+
+    /// The records of `tests/fixtures/series.ndjson`: every state of a series
+    /// of up to eight matches, chained through `$11976`.
+    fn series_records() -> Vec<serde_json::Value> {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/series.ndjson"
+        );
+        std::fs::read_to_string(path)
+            .unwrap_or_else(|e| panic!("{path}: {e}"))
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("{path}: {e}")))
+            .collect()
+    }
+
+    /// The record for match `played` of the state `after` (the original's words
+    /// after the call before), with the result `won` (the first side's).
+    fn series_record<'a>(
+        records: &'a [serde_json::Value],
+        state: &serde_json::Value,
+        played: usize,
+        won: bool,
+        escaped: bool,
+    ) -> &'a serde_json::Value {
+        records
+            .iter()
+            .find(|r| {
+                ["series", "swapped", "side_one"]
+                    .iter()
+                    .all(|&k| r[k] == state[k])
+                    && r["played"] == played
+                    && (r["won"] != 0) == won
+                    && (r["escaped"] != 0) == escaped
+            })
+            .unwrap_or_else(|| panic!("no record: {state} {played} {won} {escaped}"))
+    }
+
+    /// The joystick bytes the first and second side get from port 1's left
+    /// (`A`) and port 0's right (the right arrow).
+    fn sticks(ms: &mut MatchState) -> [DirBits; 2] {
+        ms.pads
+            .set_swapped(ms.session.career.game.is_some_and(|g| g.swapped));
+        press(ms, &[Key::A, Key::Right]);
+        let bytes = ms.pads.take();
+        press(ms, &[]);
+        ms.pads.take();
+        bytes.map(|b| b.dir)
+    }
+
+    /// MACDO against YEYE, the matches won by `order` (0 MACDO, 1 YEYE), then
+    /// abandoned if `escape`. Every match is checked against the original's
+    /// record: who is on which side, which port each side follows, the wins,
+    /// and whom the result names.
+    fn play_series(records: &[serde_json::Value], order: &[usize], escape: bool) {
+        const NAMES: [&str; 2] = ["MACDO", "YEYE"];
+        let what = format!("{order:?} escape {escape}");
+        let mut ms = MatchState::new(
+            Session::default(),
+            Setup {
+                kind: GameType::TwoPlayers,
+                seats: [0, 1],
+                opponent: 0,
+            },
+        );
+        let mut state = serde_json::json!({
+            "series": [0, 0], "swapped": 0, "side_one": "MACDO"
+        });
+        let results = order.iter().map(|&p| Some(p)).chain(escape.then_some(None));
+        for (played, winner) in results.enumerate() {
+            let swapped = state["swapped"] != 0;
+            // Port 1 is MACDO's in every match ($10ed4).
+            let side_one = NAMES
+                .iter()
+                .position(|&n| state["side_one"] == n)
+                .expect("a name");
+            assert_eq!(
+                character_name(usize::from(ms.seats[0])),
+                Some(NAMES[side_one]),
+                "{what}"
+            );
+            assert_eq!(usize::from(ms.seats[1]), 1 - side_one, "{what}");
+            assert_eq!(
+                sticks(&mut ms),
+                if swapped {
+                    [DirBits::RIGHT, DirBits::LEFT]
+                } else {
+                    [DirBits::LEFT, DirBits::RIGHT]
+                },
+                "{what} match {played}"
+            );
+            // Port 1's player is on the side their character is on.
+            assert_eq!(side_one == 1, swapped, "{what} match {played}");
+
+            let won = winner.is_some_and(|p| p == side_one);
+            match winner {
+                Some(_) => ms.cur.players[usize::from(won)].down = true,
+                None => ms.escape(),
+            }
+            let record = series_record(records, &state, played, won, winner.is_none());
+            let phase = finish_match(&mut ms);
+            let Phase::Banner { step, .. } = phase else {
+                panic!("{what}: {phase:?}")
+            };
+            state = record["out"].clone();
+            assert_eq!(step.next.is_some(), record["next_match"] == true, "{what}");
+            assert_eq!(step.screen.is_some(), record["screen"] == true, "{what}");
+            let text = ms.result_text(&step);
+            if let Some(p) = winner {
+                assert!(text.starts_with(&format!("{} WINS  ", NAMES[p])), "{text}");
+            } else {
+                assert!(text.starts_with("ABANDONED"), "{text}");
+            }
+            if step.next.is_some() {
+                let game = ms.session.career.game.expect("the series goes on");
+                assert_eq!(serde_json::json!(game.wins), state["series"], "{what}");
+                assert_eq!(game.swapped, state["swapped"] != 0, "{what}");
+                assert!(!text.contains("SERIES"), "{text}");
+                for _ in 0..BANNER_VBLS {
+                    ms.step_tick();
+                }
+                assert_eq!(ms.phase, Phase::Playing, "{what}");
+            } else {
+                assert_eq!(ms.session.career.game, None, "{what}");
+                // $9496: the screen shows $6d18's character if $6cad, else
+                // $6d96's, after the seats are restored.
+                assert_eq!(state["side_one"], "MACDO", "{what}");
+                let shown = NAMES[usize::from(record["out_won"] == 0)];
+                assert_eq!(step.won, record["out_won"] != 0, "{what}");
+                assert!(text.contains(&format!("{shown} WINS THE SERIES")), "{text}");
+            }
+            assert_eq!(ms.session.career.ratings, [0; 8], "{what}");
+        }
+    }
+
+    /// Every order of wins up to the end of a series, for series of up to
+    /// eight matches, and every one of those abandoned before its end.
+    #[test]
+    fn every_order_of_wins_plays_the_originals_series() {
+        let records = series_records();
+        let (mut ended, mut level, mut abandoned) = (0, 0, 0);
+        let mut open = vec![Vec::<usize>::new()];
+        while let Some(order) = open.pop() {
+            let lead = order.iter().map(|&p| 1 - 2 * p as i32).sum::<i32>();
+            if lead.abs() == 2 {
+                play_series(&records, &order, false);
+                ended += 1;
+            } else if order.len() < 8 {
+                play_series(&records, &order, true);
+                abandoned += 1;
+                for p in 0..2 {
+                    open.push([&order[..], &[p]].concat());
+                }
+            } else {
+                play_series(&records, &order, false);
+                level += 1;
+            }
+        }
+        // Two, four, eight and sixteen endings after 2, 4, 6 and 8 matches.
+        assert_eq!((ended, level, abandoned), (30, 16, 45));
+    }
+
+    use menu::Page;
+
+    /// The keys down from now on, those not down before as new presses.
+    fn hold(menus: &mut Menus, before: &[Key], keys: &[Key]) {
+        menus.pads.poll(
+            |k| keys.contains(&k),
+            |k| keys.contains(&k) && !before.contains(&k),
+        );
+    }
+
+    /// `$6c58` as a number.
+    fn byte(input: Input) -> u64 {
+        u64::from(input.dir.0) | u64::from(input.fire_held) << 7
+    }
+
+    /// The menus take the steps the original's do from the same joystick, one
+    /// bit a VBL, and leave the same bits (`menu_reports.ndjson`: Hatari,
+    /// port 1).
+    #[test]
+    fn the_menus_step_as_the_original_does_per_report() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/menu_reports.ndjson"
+        );
+        let records = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let mut menus = Menus::new(Menu::new(true), Session::default());
+        let mut held = Vec::new();
+        let mut steps = 0;
+        for line in records.lines() {
+            let record: serde_json::Value = serde_json::from_str(line).expect("json");
+            let keys: Vec<Key> = record["keys"]
+                .as_array()
+                .expect("keys")
+                .iter()
+                .map(|k| match k.as_str() {
+                    Some("Up") => Key::Up,
+                    Some("Down") => Key::Down,
+                    Some("Left") => Key::Left,
+                    Some("Right") => Key::Right,
+                    Some("Fire") => Key::Space,
+                    other => panic!("{other:?}"),
+                })
+                .collect();
+            hold(&mut menus, &held, &keys);
+            held = keys;
+            let mut got = Vec::new();
+            for _ in 0..120 {
+                let page = menus.menu.page();
+                if let Some(button) = menus.menu.take_button(&mut menus.pads) {
+                    let kind = match page {
+                        Page::Character { .. } | Page::Opponent => "grid",
+                        _ => "row",
+                    };
+                    let name = format!("{kind}_{button:?}").to_lowercase();
+                    let left = byte(menus.pads.ports()[menus.menu.joystick()]);
+                    got.push(serde_json::json!([name, left]));
+                    assert_eq!(menus.menu.press(button, &mut menus.session.career), None);
+                }
+            }
+            steps += got.len();
+            assert_eq!(serde_json::Value::from(got), record["hits"], "{record}");
+        }
+        assert_eq!(steps, 14);
+    }
+
+    /// Press the keys for `ticks` VBLs, then release them.
+    fn tap(menus: &mut Menus, keys: &[Key], ticks: u32) -> Option<Setup> {
+        hold(menus, &[], keys);
+        let mut chosen = None;
+        for _ in 0..ticks {
+            chosen = chosen.or(menus.step_tick());
+        }
+        hold(menus, keys, &[]);
+        chosen.or(menus.step_tick())
+    }
+
+    /// Every page but the opponents': the first player chooses with port 1,
+    /// the second only with port 0 (`$8fde`, `$9016`), and a held direction is
+    /// one step on each.
+    #[test]
+    fn the_second_selection_is_read_from_port_zero() {
+        let mut session = Session::default();
+        session.career.ratings[2] = 100;
+        let mut menus = Menus::new(Menu::new(true), session);
+        let at = |m: &Menus| (m.menu.page(), m.menu.cursor());
+        // Port 0 does not work the first player's pages.
+        tap(&mut menus, &[Key::Semicolon], 50);
+        assert_eq!(
+            at(&menus),
+            (Page::PlayerCount, 1),
+            "no map is chosen yet: either works port 1"
+        );
+        tap(&mut menus, &[Key::S], 50);
+        assert_eq!(at(&menus), (Page::Character { seat: 0 }, 0));
+        tap(&mut menus, &[Key::D], 100);
+        assert_eq!(at(&menus), (Page::Character { seat: 0 }, 1));
+        tap(&mut menus, &[Key::S], 50);
+        assert_eq!(at(&menus), (Page::Character { seat: 1 }, 0));
+        // Player one's keys do nothing now.
+        for key in [Key::D, Key::X, Key::S] {
+            tap(&mut menus, &[key], 50);
+            assert_eq!(at(&menus), (Page::Character { seat: 1 }, 0), "{key:?}");
+        }
+        tap(&mut menus, &[Key::Semicolon], 100);
+        assert_eq!(at(&menus), (Page::Character { seat: 1 }, 2), "past YEYE");
+        tap(&mut menus, &[Key::Enter], 50);
+        assert_eq!(at(&menus), (Page::KeepRating { seat: 1 }, 0));
+        tap(&mut menus, &[Key::D], 50);
+        assert_eq!(at(&menus), (Page::KeepRating { seat: 1 }, 0));
+        let setup = tap(&mut menus, &[Key::Enter], 50).expect("both chosen");
+        assert_eq!((setup.kind, setup.seats), (GameType::TwoPlayers, [1, 2]));
+    }
+
+    /// The opponent grid, and Escape, which only the game types take.
+    #[test]
+    fn the_opponent_grid_steps_once_and_escape_leaves_the_game_types() {
+        let mut menus = Menus::new(Menu::new(true), Session::default());
+        for keys in [[Key::Space], [Key::Space]] {
+            tap(&mut menus, &keys, 10);
+        }
+        assert_eq!(menus.menu.page(), Page::GameType);
+        menus.escape = true;
+        menus.step_tick();
+        assert_eq!(menus.menu.page(), Page::PlayerCount);
+        for keys in [[Key::Space], [Key::Space], [Key::Right], [Key::Space]] {
+            tap(&mut menus, &keys, 10);
+        }
+        assert_eq!(
+            (menus.menu.page(), menus.menu.cursor()),
+            (Page::Opponent, 0)
+        );
+        tap(&mut menus, &[Key::Right], 200);
+        assert_eq!(
+            (menus.menu.page(), menus.menu.cursor()),
+            (Page::Opponent, 1)
+        );
+        menus.escape = true;
+        menus.step_tick();
+        assert_eq!(menus.menu.page(), Page::Opponent);
+    }
+
+    /// The fire that dismissed a result, still held, chooses nothing.
+    #[test]
+    fn a_key_held_as_the_menus_open_is_not_a_report() {
+        let mut menus = Menus::new(Menu::new(true), Session::default());
+        menus.pads.settle(|k| k == Key::Space);
+        hold(&mut menus, &[Key::Space], &[Key::Space]);
+        for _ in 0..50 {
+            menus.step_tick();
+        }
+        assert_eq!(menus.menu.page(), Page::PlayerCount);
+        hold(&mut menus, &[Key::Space], &[]);
+        menus.step_tick();
+        tap(&mut menus, &[Key::Space], 10);
+        assert_eq!(menus.menu.page(), Page::Character { seat: 0 });
+    }
+
+    /// `$9514`, `$951c`: either joystick's fire leaves a result.
+    #[test]
+    fn either_fire_leaves_a_result() {
+        for key in [Key::S, Key::Enter, Key::KeypadEnter, Key::Space] {
+            assert!(Controllers::either_fire(|k| k == key), "{key:?}");
+        }
+        assert!(!Controllers::either_fire(|k| k == Key::Right));
     }
 }

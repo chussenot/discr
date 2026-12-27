@@ -46,4 +46,4 @@ Implements: input / "Menu control"
 Depends on: 3; game-modes-and-progression#4
 Validation: `mise run app-check`
 
-- [ ] 6.1 One step per report on every menu; port 0 device for the second selection; tests
+- [x] 6.1 One step per report on every menu; port 0 device for the second selection; tests

@@ -242,6 +242,7 @@ dependencies = [
  "disc-assets",
  "disc-core",
  "macroquad",
+ "serde_json",
  "sha2",
 ]
 

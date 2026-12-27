@@ -5,7 +5,7 @@
 
 use disc_core::career::{CHARACTERS, Career, character_name, opponent_name};
 use disc_core::career::{Game, GameType, Screen, Step, TOURNAMENT_MATCHES, TRAINING_STAGES};
-use disc_core::{MatchRecord, Mode, Outcome, PlayerId};
+use disc_core::{MatchRecord, Outcome, PlayerId};
 
 use crate::menu::{GAME_TYPES, Menu, Page, Ranked, ranking};
 
@@ -162,16 +162,51 @@ fn points(score: u16) -> u16 {
     u16::from(tens) * 10 + u16::from(ones)
 }
 
-/// What is shown once a match's result is applied.
+/// The character (0..8) a two player match's text names, `$6d18` and `$6d96`
+/// as they were when it began.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Series {
+    /// On the first side and the second.
+    pub sides: [u8; 2],
+    /// Who started on each: joystick port 1's and port 0's.
+    pub starters: [u8; 2],
+}
+
+fn character_label(character: u8) -> &'static str {
+    character_name(usize::from(character)).unwrap_or("?")
+}
+
+/// A series' result, by name: the sides are exchanged after every match, so a
+/// side's number says nothing about who played. At the end the original's
+/// screen (`$942c`) shows the character who started first if they have more
+/// wins, else the other one (`$11a24`): a series abandoned level goes to the
+/// second player (**ST bug**).
+fn series_banner(record: &MatchRecord, step: &Step, series: &Series) -> String {
+    let [first, second] = series.sides.map(character_label);
+    let [p1, p2] = record.score.map(points);
+    let who = match record.result {
+        Some(Outcome::Winner(PlayerId::One)) => format!("{first} WINS  "),
+        Some(Outcome::Winner(PlayerId::Two)) => format!("{second} WINS  "),
+        Some(Outcome::Abandoned) | None => "ABANDONED  ".to_string(),
+    };
+    let score = format!("{first} {p1}-{p2} {second}");
+    if step.screen.is_none() {
+        return format!("{who}{score}");
+    }
+    let winner = character_label(series.starters[usize::from(!step.won)]);
+    format!("{who}{score}   {winner} WINS THE SERIES   space: menu")
+}
+
+/// What is shown once a match's result is applied. `series` names the players
+/// of a two player match.
 #[must_use]
-pub fn banner(record: &MatchRecord, step: &Step) -> String {
+pub fn banner(record: &MatchRecord, step: &Step, series: Option<&Series>) -> String {
+    if let Some(series) = series {
+        return series_banner(record, step, series);
+    }
     let [p1, p2] = record.score.map(points);
     let who = match record.result {
         Some(Outcome::Winner(PlayerId::One)) => "PLAYER 1 WINS".to_string(),
-        // The drawn opponent of a series gives its arena, not a fighter.
-        Some(Outcome::Winner(PlayerId::Two)) if record.mode == Mode::TwoPlayers => {
-            "PLAYER 2 WINS".to_string()
-        }
         Some(Outcome::Winner(PlayerId::Two)) => format!("{} WINS", other_name(record.opponent)),
         Some(Outcome::Abandoned) | None => "ABANDONED".to_string(),
     };
@@ -204,21 +239,40 @@ mod tests {
         assert!(menu_text(&Menu::new(true), &career).buttons[1].available);
     }
 
-    /// A series' second winner is a player, not the opponent drawn for the
-    /// arena.
+    /// A series' winners are characters, never the opponent drawn for the
+    /// arena, and the winner of the series is not the winner of a side.
     #[test]
-    fn a_two_player_winner_is_not_named_after_the_arena() {
+    fn a_series_result_names_characters() {
         let record = MatchRecord {
-            mode: Mode::TwoPlayers,
             opponent: 15,
             result: Some(Outcome::Winner(PlayerId::Two)),
+            score: [0x0100, 0x0005],
             ..MatchRecord::default()
         };
-        let step = Step {
-            next: Some(disc_core::MatchConfig::new(Mode::TwoPlayers, 15)),
+        // Exchanged: MACDO, who started first, is on the second side.
+        let series = Series {
+            sides: [2, 0],
+            starters: [0, 2],
+        };
+        let next = Step {
+            next: Some(disc_core::MatchConfig::new(disc_core::Mode::TwoPlayers, 15)),
             ..Step::default()
         };
-        assert_eq!(banner(&record, &step), "PLAYER 2 WINS  0-0");
+        assert_eq!(
+            banner(&record, &next, Some(&series)),
+            "MACDO WINS  ZAPPY 10-5 MACDO"
+        );
+        for (won, name) in [(true, "MACDO"), (false, "ZAPPY")] {
+            let end = Step {
+                screen: Some(Screen::AfterGame),
+                won,
+                ..Step::default()
+            };
+            assert_eq!(
+                banner(&record, &end, Some(&series)),
+                format!("MACDO WINS  ZAPPY 10-5 MACDO   {name} WINS THE SERIES   space: menu")
+            );
+        }
     }
 
     #[test]
@@ -250,7 +304,7 @@ mod tests {
             ..MatchRecord::default()
         };
         assert_eq!(
-            banner(&record, &Step::default()),
+            banner(&record, &Step::default(), None),
             "EAGLE WINS  0-6   GAME OVER   space: menu"
         );
     }

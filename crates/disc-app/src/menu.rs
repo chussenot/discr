@@ -2,9 +2,14 @@
 //! with a character's rating, game type and, in a challenge, the opponent
 //! (game-modes; the original's menus, `$8c10`-`$92b4`).
 //!
-//! Selection only: nothing here draws or reads a device, so
+//! Selection only: nothing here draws, and input comes as the two joystick
+//! bytes of [`Controllers`], whatever device feeds them, so
 //! `match-hud-and-screens` can replace the drawing ([`crate::menu_view`]) and
 //! keep this.
+//!
+//! A menu takes one bit of the byte each VBL and clears it (`bclr`,
+//! `$8e12`-`$8e32`, `$922c`-`$923c`), so a held direction or button is one
+//! step until the controller reports again (`menu_reports.ndjson`).
 //!
 //! Where each rule comes from ("recorded": seen on Hatari by the
 //! `screens_menus`, `screens_opponents`, `screens_results` and
@@ -23,6 +28,9 @@
 use disc_core::career::{
     CHARACTERS, Career, GameType, OPPONENTS, character_name, opponent_name, opponent_rating,
 };
+use disc_core::{DirBits, Input};
+
+use crate::controls::Controllers;
 
 /// One press on a joystick, or the Escape key.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -33,6 +41,41 @@ pub enum Button {
     Right,
     Fire,
     Escape,
+}
+
+/// The bits a grid of faces tests, in its order (`$8e12`-`$8e32`).
+const GRID_BITS: [Button; 5] = [
+    Button::Up,
+    Button::Down,
+    Button::Left,
+    Button::Right,
+    Button::Fire,
+];
+/// A row of buttons leaves up and down alone (`$922c`-`$923c`).
+const ROW_BITS: [Button; 3] = [Button::Left, Button::Right, Button::Fire];
+
+impl Button {
+    /// This button as the one bit of a joystick byte; Escape has none.
+    #[must_use]
+    pub const fn bit(self) -> Input {
+        let dir = match self {
+            Button::Up => DirBits::UP,
+            Button::Down => DirBits::DOWN,
+            Button::Left => DirBits::LEFT,
+            Button::Right => DirBits::RIGHT,
+            Button::Fire | Button::Escape => DirBits::NONE,
+        };
+        Input {
+            dir,
+            fire_held: matches!(self, Button::Fire),
+        }
+    }
+
+    /// Whether `byte` has this button's bit set.
+    fn is_set(self, byte: Input) -> bool {
+        let bit = self.bit();
+        self != Button::Escape && byte.dir.has(bit.dir) && (byte.fire_held || !bit.fire_held)
+    }
 }
 
 /// The one player game types, in the original's order (`$916c`, recorded).
@@ -199,6 +242,35 @@ impl Menu {
             Page::Opponent => i != self.rank,
             _ => true,
         }
+    }
+
+    /// The bit one VBL of the menu loop takes: the first set in the byte of
+    /// the page's joystick that the page tests. It is cleared there.
+    pub fn take_button(&self, pads: &mut Controllers) -> Option<Button> {
+        let port = self.joystick();
+        // Both ports are sampled, so that neither saves up presses.
+        let byte = pads.ports()[port];
+        let tested: &[Button] = match self.page {
+            Page::Character { .. } | Page::Opponent => &GRID_BITS,
+            Page::PlayerCount | Page::KeepRating { .. } | Page::GameType => &ROW_BITS,
+        };
+        let button = tested.iter().copied().find(|b| b.is_set(byte))?;
+        pads.used_bit(port, button.bit());
+        Some(button)
+    }
+
+    /// One VBL of the menu loop: act on [`Menu::take_button`], or else on
+    /// `escape`, the key (`$923e`). Returns as [`Menu::press`].
+    pub fn vbl(
+        &mut self,
+        pads: &mut Controllers,
+        escape: bool,
+        career: &mut Career,
+    ) -> Option<Setup> {
+        let button = self
+            .take_button(pads)
+            .or(escape.then_some(Button::Escape))?;
+        self.press(button, career)
     }
 
     /// Act on one press of the page's joystick (or Escape). Returns the game to

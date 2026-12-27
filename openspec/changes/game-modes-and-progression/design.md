@@ -127,6 +127,22 @@ Fixtures `tests/fixtures/modes{,_training}.ndjson`. Oracle only. The `$116ac`,
   measured). The character and the opponent are the menus' (task group 4). A
   two player series is not offered (input-devices#5).
 
+## Findings (task group 6)
+
+* `tests/fixtures/series.ndjson` chains `$11782` over every state of a series
+  of up to eight matches (oracle only). The front end plays every order of wins
+  against it: side, joystick port, wins and the name shown. `Career` needed no
+  change.
+* After the series `$6d18`/`$6d96` are back in starting order and the result
+  screen shows `$6d18`'s character only if they have more wins (`$11a24`,
+  `$9496`): a series abandoned level shows the second player (**ST bug**, kept
+  in the result line).
+* The result line and the key help name characters: the sides are exchanged
+  after every match, so "player 1" means nothing there. TWO PLAYERS is offered
+  (group 4's note that it is not is out of date).
+* Not compared with Hatari here: the result screen itself is
+  `match-hud-and-screens`'.
+
 ## Findings (task group 4)
 
 The menu rules were checked against the Hatari recordings of

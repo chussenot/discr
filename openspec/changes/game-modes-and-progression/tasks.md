@@ -48,4 +48,4 @@ Implements: game-modes / "Two-player series"; game-modes / "Character selection"
 Depends on: 3; 4; input-devices#5
 Validation: `mise run app-check`
 
-- [ ] 6.1 Series with side and joystick exchange until a two-win lead; headless test of win orders, compared with `$11976` fixture records
+- [x] 6.1 Series with side and joystick exchange until a two-win lead; headless test of win orders, compared with `$11976` fixture records
