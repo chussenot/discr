@@ -7,40 +7,44 @@ Define what the player sees besides the court: the in-match display and the scre
 ## ADDED Requirements
 
 ### Requirement: Match display layout
-During a match the top of the screen SHALL show each player's name and score at their side, the timer at the centre, each player's life meter below the name and their held discs below the meter, at the original's pixel positions.
+During a match the top of the screen SHALL show, at the original's pixel positions: each player's name and two-digit score on their side, the word TIME and the clock at the centre, each player's life meter below the name and their disc icons below the meter, and each player's bonus picture beside their name. The display SHALL be drawn over everything else in bit plane 2 alone, so that the backdrop's other planes show through.
 
-Evidence: code-read - $9970-$99d4, $9a1a; manual - INSTRUCT.TXT
+Evidence: measured - `hud_frames.ndjson` (oracle; 37 frames, 68 calls); `$123be`, `$9a1a`
 
 #### Scenario: Recorded frame
 - **WHEN** a fixture match state is rendered
-- **THEN** the display area equals the original's frame pixel for pixel
+- **THEN** lines 0-39 equal the original's pixel for pixel
 
 ### Requirement: Display glyphs and names
-Names, scores and the timer SHALL be drawn with the original's glyphs: names of eight characters, scores of two digits, the timer as two pairs of digits.
+Names, scores and the clock SHALL be drawn with the original's 8x8 glyphs: a name of eight characters with each glyph moved one pixel to the right, a score of two digits, the clock as two pairs of digits. The names SHALL be the player's character's and the opponent's, the second player's character in a two-player game, and `LORI` for the training opponent.
 
-Evidence: code-read - glyph data $c00, routines $151d4, $15214
+Evidence: measured - `hud_frames.ndjson` (all 24 names, scores, clock carrying); `$15214`, `$151d4`, `$67f2`, `$77de`, `$79be`
 
 #### Scenario: Name and score
 - **WHEN** a player with a given roster name scores a point
 - **THEN** the same name and new score appear as in the reference frame
 
 ### Requirement: Life meters and disc icons
-Each life meter SHALL show the original's picture for the player's current value, and one icon SHALL appear per disc counted to that player, differing as the original does between held and thrown discs.
+Each life meter SHALL show the original's picture for the player's energy, 0 to 15. One disc icon SHALL appear for each disc a player has, whether it is held or in flight, filling from the outer edge of their side.
 
-Evidence: code-read - meters $99b8/$152b2 with table $1533c; icons $99d4/$150ae
+Evidence: measured - `hud_frames.ndjson`: energy 5, 2 and 0 in play and 0-15 by call; discs moving from one side to the other; `$6d0a` (in flight) changing without the picture changing. `$99b8`, `$99d4`
 
-#### Scenario: Measure meter and disc values
-- **WHEN** the original is recorded while a player loses all life and discs change hands
-- **THEN** the values and display areas are committed as a fixture and this requirement is revised to match it
+#### Scenario: Life lost and discs exchanged
+- **WHEN** a player is struck, and a disc passes to the other side
+- **THEN** the meter shortens and one icon moves from one row to the other, as in the fixture
+
+#### Scenario: A disc thrown
+- **WHEN** a player throws a disc
+- **THEN** their icons do not change
 
 ### Requirement: Bonus indicator
-While a player holds a bonus, the game SHALL show its indicator where and as the original does.
+While a player holds a bonus, the game SHALL show the original's picture of it, a boxed caption, beside their name: POWER DISC, SPEED DISC, SPECIAL DISC, SHIELD or MASTER DISC for codes 1 to 5. Nothing SHALL show what is left of its time or uses.
 
-Evidence: code-read - $9a36, $150f0, $15158; pictures and meaning unexamined
+Evidence: measured - `hud_frames.ndjson`: codes 1 and 2 picked up in play, each code poked on each side; `$9a36`, pictures through `$151c0`
 
-#### Scenario: Measure the indicator
-- **WHEN** the original is recorded picking up each bonus code
-- **THEN** the display areas are committed as a fixture and this requirement is revised to match it
+#### Scenario: Holding and losing
+- **WHEN** a player picks a bonus up and later loses it
+- **THEN** its caption appears beside their name and goes again, as in the fixture
 
 ### Requirement: Opening sequence
 On start the game SHALL show the publisher logo animation (36 frames of 6 VBLs), which nothing shortens, then the title animation (50 frames of 3 to 10 VBLs), looping until Space or fire, then seven credit cards of 211 VBLs each, looping until any key or fire, then the main menu.

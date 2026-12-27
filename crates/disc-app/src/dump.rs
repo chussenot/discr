@@ -47,7 +47,8 @@ impl Request {
     pub fn write(&self, art: &Art, backdrops: &[Backdrop]) -> Result<(), String> {
         let mut ms = MatchState::new(Session::default(), CHALLENGE)
             .with_gfx(art.tiles.clone())
-            .with_sprites(SpriteAtlas::load(art));
+            .with_sprites(SpriteAtlas::load(art))
+            .with_status(art.status.clone());
         for _ in 0..self.ticks {
             ms.step_tick();
         }
@@ -58,6 +59,7 @@ impl Request {
             &ms.gfx,
             &ms.wall_hits,
             None,
+            (&ms.status, ms.names),
         );
         std::fs::write(&self.path, ppm(&frame)).map_err(|e| format!("{}: {e}", self.path))
     }

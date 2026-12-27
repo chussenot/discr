@@ -1,23 +1,25 @@
 ## Context
 
-`disc-app` draws `hud.rs` strings in the default font and a text menu (`Screen::Menu`).
+`disc-app` draws a text menu (`Screen::Menu`) and, at the start of this change, a text HUD
+from `hud.rs` (replaced by `status.rs`, see "Findings (groups 1 and 2)").
 
 Confirmed for this design by disassembly (`disc-oracle --disasm`); offsets are into the
 160-byte-line screen buffer at `$6aac`:
 
 | Item | Routine | Source | Position (x, y) |
 |---|---|---|---|
+| Labels, meter frames | `$123be` | `$fe6` | (0,2), 320x16 |
 | Names, 8 chars | `$9a1a`, `$15214` | records `$6d18`, `$6d96` | (0,2), (248,2) |
 | Scores, 2 digits | `$9970`, `$151d4` | `$6d12`, `$6d92` | (56,2), (304,2) |
 | Timer, 2+2 digits | `$998c` | `$6c7c`, `$6c7e` | (136,11), (168,11) |
-| Life meters | `$99b8`, `$152b2` | words `$6d16`, `$6d94` | (0,13), (240,13) |
+| Life meters | `$99b8`, `$152b2` | words `$6d16`, `$6d94` | (0,13), (248,13) |
 | Disc icons | `$99d4`, `$150ae` | counts `$6d0c`, `$6d8c` | from (0,20), (304,20) |
-| Bonus indicator | `$9a36` | `$6d1c`, `$6d9a` | (64,2), (208,2) |
+| Bonus indicator | `$9a36` | `$6d1c`, `$6d9a` | (72,2), (208,2) |
 
 Glyphs are 8 bytes each at `$c00` (digits, then letters from index 10); meter pictures are
 reached through `$1533c` (entries from `$d20`); the disc icon is at `$ed0`. All are in the
 `$800` segment of `PROGRAM.HA`, so the "no font recovered" gap is closed by reading code;
-no pixel check has been made.
+the pixel check is in "Findings (groups 1 and 2)".
 
 The timer counts down in the VBL handler (`$81dc`-`$822e`), 50 frames a step. In the seed it
 reads 04:58, which does not fit the manual's 2.5-minute match; `round-rules` owns this.
@@ -79,6 +81,27 @@ Full account: `docs/disc-notes.md`, "The screens outside a match". Records:
 Not recorded: the dissolve transitions and fades between screens (group 5 and 6
 will need them measured or ruled out of pixel equality), the knockout and fall
 endings' own path to these screens, the disk-error screen (`$1558a`).
+
+## Findings (groups 1 and 2, measured on the oracle)
+
+Records: `tests/fixtures/hud_frames.ndjson`; the code is `disc-app/src/status.rs`.
+
+- The whole display is bit plane 2 of lines 0-39. `$123be` (labels `TIME`, `:` and the
+  meters' frames) and `$9a1a` (names) draw once at a round's start into both buffers;
+  `$9970`, `$99b8`, `$998c`, `$99d4`, `$9a36` draw on every pass of the main loop.
+- Retracted from the table above as first written: the right meter is at x 248, not 240;
+  player 1's bonus picture at x 72, not 64.
+- Disc icons are the discs a player **has** (`$6d0c`, `$6d8c`), not those held: a throw
+  changes nothing. `$99d4` then blanks up to the two players' total.
+- Bonus pictures are captions: POWER, SPEED, SPECIAL, SHIELD, MASTER. Nothing shows the
+  time or uses left.
+- **ST bug:** `$15214` takes `$37` from each character, so `7`, `8` and `9` would show as
+  `0`, `1`, `2`. No name holds a digit.
+- The recreation redraws the labels and names every frame. The original does not: were a
+  sprite to cross them they would stay damaged until the next round. No recorded frame
+  shows that.
+- Not in the recreation: the game's title line (training stage, tournament match), which
+  is not the original's, is now below the picture.
 
 ## Open Questions
 

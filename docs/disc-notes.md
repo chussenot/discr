@@ -4230,3 +4230,31 @@ Oracle only (`tests/fixtures/sound_events.provenance.md`).
   player one, `$49ce` for the opponent). The note that the far arm's work was
   "not decoded" is superseded.
 * The launch sample starts before the search for a free disc slot.
+
+## The status display of a match (match-hud-and-screens 1, 2)
+
+Measured on the oracle (`tests/fixtures/hud_frames.ndjson`,
+`scripts/capture_hud.py`); drawn by `disc-app/src/status.rs`.
+
+All of it is bit plane 2 of lines 0-39, where colours 4-7 and 12-15 are all
+`$752`. Offsets are into the screen; glyphs are 8x8 at `$c00` (digits, then
+letters from index 10).
+
+| routine | draws | at (x, y) | data |
+|---|---|---|---|
+| `$123be` (round start) | `TIME`, `:`, meter frames | (0,2), 320x16 | `$fe6` |
+| `$9a1a` (round start) | names, glyphs shifted right by 1 | (0,2), (248,2) | 8 bytes at `($6d18)`, `($6d96)` |
+| `$9970` | scores | (56,2), (304,2) | `$6d12`, `$6d92` |
+| `$99b8` | meters, 72x3 | (0,13), (248,13) | energy 0-15, table `$1533c` |
+| `$998c` | clock | (136,11), (168,11) | `$6c7c`-`$6c7f` |
+| `$99d4` | disc icons, 16x11 | rightwards from (0,20), leftwards from (304,20) | `$6d0c`, `$6d8c`; icon `$ed0` |
+| `$9a36` | bonus caption, 40x16 | (72,2), (208,2) | `$6d1c`, `$6d9a`; table `$151c0` |
+
+* The disc icons count the discs a player has (`$6d0c`), held or in flight
+  (`$6d0a` is not read).
+* Bonus captions by code: POWER DISC, SPEED DISC, SPECIAL DISC, SHIELD, MASTER
+  DISC.
+* Names are in 32-byte records: characters from `$79be`, the roster from `$77de`
+  (opponent 15 first), the training opponent `LORI` at `$67f2` (`$116ca`).
+* Retracted (match-hud-and-screens design, first table): right meter at x 240,
+  player 1's bonus at x 64. They are at 248 and 72.

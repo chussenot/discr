@@ -314,8 +314,10 @@ mod tests {
     use crate::frame::fixtures::{Record, records_of, sha256};
     use crate::gfx::{Art as Pictures, SpriteAtlas};
     use crate::players::tests::{Cells, unhex};
+    use crate::status::names;
     use crate::tiles::WallHits;
     use crate::tiles::tests::state_of;
+    use disc_core::career::GameType;
 
     const FIXTURE: &str = include_str!("../../../tests/fixtures/effect_frames.ndjson");
     /// The status bar, which `match-hud-and-screens` draws: inclusive
@@ -558,6 +560,7 @@ mod tests {
                 &s.pictures.tiles,
                 &WallHits::default(),
                 None,
+                (&s.pictures.status, names(GameType::Challenge, [0, 0], 15)),
             );
             for (left, top, right, bottom) in HUD {
                 for y in top..=bottom {

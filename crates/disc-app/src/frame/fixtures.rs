@@ -48,6 +48,20 @@ impl Record {
         }
     }
 
+    /// The two entries of `key`'s array, strings without their quotes.
+    pub fn pair(&self, key: &str) -> [&'static str; 2] {
+        let tag = format!("\"{key}\":[");
+        let at = self
+            .line
+            .find(&tag)
+            .unwrap_or_else(|| panic!("{key} missing"));
+        let rest = &self.line[at + tag.len()..];
+        let mut entries = rest[..rest.find(']').expect("end of array")]
+            .split(',')
+            .map(|e| e.trim_matches('"'));
+        std::array::from_fn(|_| entries.next().expect("two entries"))
+    }
+
     pub fn number(&self, key: &str) -> u32 {
         self.field(key).parse().expect("a number")
     }

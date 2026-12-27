@@ -1,16 +1,13 @@
 //! A match as one native frame: the original's backdrop, tiles, players,
-//! discs and effects, without interpolation between ticks.
-//!
-//! **Placeholders.** The held powers' rows ([`crate::marks`]) are not the
-//! original's: `match-hud-and-screens` draws the status area.
+//! discs, effects and status display, without interpolation between ticks.
 
 use disc_core::GameState;
 
 use crate::backdrop::Backdrop;
 use crate::frame::{Fade, Frame, HEIGHT};
 use crate::gfx::SpriteAtlas;
-use crate::marks;
 use crate::players;
+use crate::status::{Name, StatusArt, Values};
 use crate::tiles::{TileArt, WallHits};
 
 /// The court of a match: backdrop, floors and far wall, with the original's
@@ -32,7 +29,8 @@ pub fn court(
 }
 
 /// The frame of a match: the [`court`] and on it what the main loop draws
-/// after the simulation (`$96d8`-`$96e8`).
+/// after the simulation (`$96d8`-`$96fc`). `status` is the display's pictures
+/// and the two names it shows.
 pub fn match_frame(
     state: &GameState,
     backdrop: &Backdrop,
@@ -40,6 +38,7 @@ pub fn match_frame(
     tiles: &TileArt,
     hits: &WallHits,
     opening: Option<&Fade>,
+    status: (&StatusArt, [Name; 2]),
 ) -> Frame {
     let mut frame = court(state, backdrop, tiles, hits, opening);
     let floor = tiles.floor_mask(state);
@@ -66,7 +65,8 @@ pub fn match_frame(
         .draw_marks(&mut frame, state, true, projection, &floor);
     sprites.effects.draw_near_hits(&mut frame, state);
 
-    marks::draw(&mut frame, state);
+    // $9970-$9a36, over everything.
+    status.0.draw(&mut frame, &Values::of(state, status.1));
     frame
 }
 

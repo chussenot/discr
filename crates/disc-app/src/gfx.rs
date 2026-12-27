@@ -100,6 +100,7 @@ use crate::discs::DiscArt;
 use crate::effects::EffectArt;
 use crate::players::Shadows;
 use crate::project::Projection;
+use crate::status::StatusArt;
 use crate::tiles::TileArt;
 
 /// Decode one Atari ST 9-bit `0RGB` palette register (3 bits/channel) to
@@ -296,6 +297,8 @@ pub struct Art {
     pub discs: DiscArt,
     /// Wall marks, the near wall's flash and the bonus icon.
     pub effects: EffectArt,
+    /// The status display's glyphs and pictures.
+    pub status: StatusArt,
 }
 
 /// The sheets a frame block's pixel pointer may point into.
@@ -340,6 +343,7 @@ impl Art {
             shadows: Shadows::load(&memory)?,
             discs: DiscArt::load(&memory)?,
             effects: EffectArt::load(&memory)?,
+            status: StatusArt::load(&memory)?,
         })
     }
 }

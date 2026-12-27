@@ -43,12 +43,12 @@ mod flow;
 mod frame;
 mod gfx;
 mod hud;
-mod marks;
 mod menu;
 mod menu_view;
 mod players;
 mod project;
 mod screen;
+mod status;
 mod tiles;
 
 use std::mem;
@@ -65,6 +65,7 @@ use frame::Fade;
 use gfx::{Art, SpriteAtlas};
 use menu::{Menu, Setup};
 use screen::Canvas;
+use status::{Name, StatusArt};
 use tiles::{TileArt, WallHits};
 
 /// One PAL VBL. ST video is 50 Hz and `$8198` runs once per frame.
@@ -138,6 +139,11 @@ struct MatchState {
     /// The original PLAYER01/ENEMY01 sprite textures, unloaded by default --
     /// see [`Self::with_sprites`].
     sprites: SpriteAtlas,
+    /// The status display's pictures, unloaded by default -- see
+    /// [`Self::with_status`].
+    status: StatusArt,
+    /// The names the display shows for this match.
+    names: [Name; 2],
 }
 
 impl MatchState {
@@ -145,7 +151,10 @@ impl MatchState {
     fn new(mut session: Session, setup: Setup) -> Self {
         let config = session.start(setup).expect("a game the menus offer");
         let cur = GameState::new_match(config, session.vbl);
+        let names = match_names(&session, setup, &cur);
         MatchState {
+            names,
+            status: StatusArt::default(),
             prev: cur.clone(),
             cur,
             session,
@@ -186,6 +195,12 @@ impl MatchState {
     /// fall back to placeholder shapes" state.
     fn with_sprites(mut self, sprites: SpriteAtlas) -> Self {
         self.sprites = sprites;
+        self
+    }
+
+    /// Attach the status display's pictures, like [`Self::with_gfx`].
+    fn with_status(mut self, status: StatusArt) -> Self {
+        self.status = status;
         self
     }
 
@@ -262,6 +277,7 @@ impl MatchState {
     /// Set up the next match of the game.
     fn open(&mut self, config: MatchConfig) {
         self.cur = GameState::new_match(config, self.cur.frame);
+        self.names = match_names(&self.session, self.setup, &self.cur);
         self.prev = self.cur.clone();
         self.wall_hits = WallHits::default();
         self.phase = Phase::Playing;
@@ -304,8 +320,14 @@ impl MatchState {
     }
 }
 
+/// The names of a match: a series exchanges the seats between its matches.
+fn match_names(session: &Session, setup: Setup, state: &GameState) -> [Name; 2] {
+    let seats = session.career.game.map_or(setup.seats, |g| g.seats);
+    status::names(setup.kind, seats, state.match_record.opponent)
+}
+
 /// Draws the latest tick: the native frame, enlarged, and over it the front
-/// end's own text (the original's status area is `match-hud-and-screens`').
+/// end's own text: the game, the keys and the banners.
 fn draw_match(ms: &MatchState, canvas: &Canvas, backdrop: &Backdrop, opening: &Fade) {
     let cur = &ms.cur;
     let frame = compose::match_frame(
@@ -315,45 +337,23 @@ fn draw_match(ms: &MatchState, canvas: &Canvas, backdrop: &Backdrop, opening: &F
         &ms.gfx,
         &ms.wall_hits,
         Some(opening),
+        (&ms.status, ms.names),
     );
-    let at = canvas.show(&frame);
+    canvas.show(&frame);
 
-    let left = at.x + 12.0;
     let record = &cur.match_record;
+    // Not the original's: which game this is. Kept off the status display.
     draw_text(
         hud::title_line(
             ms.session.career.game.as_ref(),
             ms.setup.kind,
             record.opponent,
         ),
-        left,
-        at.y + 20.0,
-        20.0,
-        LIGHTGRAY,
-    );
-    draw_text(hud::score_line(record), left, at.y + 40.0, 20.0, LIGHTGRAY);
-    draw_text(
-        format!(
-            "discs out  P1 {}/{}   P2 {}/{}",
-            cur.players[0].discs_out,
-            cur.players[0].disc_cap,
-            cur.players[1].discs_out,
-            cur.players[1].disc_cap
-        ),
-        left,
-        at.y + 58.0,
+        12.0,
+        screen_height() - 26.0,
         16.0,
         GRAY,
     );
-    for (i, player) in cur.players.iter().enumerate() {
-        draw_text(
-            hud::energy_line(i, player.energy),
-            left,
-            at.y + 74.0 + 16.0 * i as f32,
-            14.0,
-            LIGHTGRAY,
-        );
-    }
     draw_text(ms.pads.help(), 12.0, screen_height() - 10.0, 14.0, GRAY);
     let banner = match ms.phase {
         Phase::Banner { step, .. } => Some(hud::banner(record, &step)),
@@ -457,6 +457,7 @@ async fn run(assets: Assets) {
         .unwrap_or_else(|err| exit_without_assets(&err.to_string()));
     let gfx = assets.art.tiles.clone();
     let sprites = SpriteAtlas::load(&assets.art);
+    let status = assets.art.status.clone();
 
     let canvas = Canvas::new();
     // The fade in of the match being shown; the game waits for it, as the
@@ -473,7 +474,8 @@ async fn run(assets: Assets) {
             MatchState::new(session, setup)
                 .with_sfx(sfx.clone())
                 .with_gfx(gfx.clone())
-                .with_sprites(sprites.clone()),
+                .with_sprites(sprites.clone())
+                .with_status(status.clone()),
         ))
     };
 

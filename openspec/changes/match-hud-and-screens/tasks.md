@@ -4,9 +4,9 @@ Implements: game-ui / "Match display layout"; game-ui / "Display glyphs and name
 Depends on: faithful-arena-rendering#2; offline-asset-pipeline#2; bonus-system
 Validation: `mise run app-check`
 
-- [ ] 1.1 Record the display area and source values at `$9700` over life loss, disc exchange and each bonus; commit fixture and provenance; revise requirements
-- [ ] 1.2 Decode glyphs, meters and icons from the program data
-- [ ] 1.3 Draw names, meters, discs and indicator; areas equal the fixture
+- [x] 1.1 Record the display area and source values at `$9700` over life loss, disc exchange and each bonus; commit fixture and provenance; revise requirements
+- [x] 1.2 Decode glyphs, meters and icons from the program data
+- [x] 1.3 Draw names, meters, discs and indicator; areas equal the fixture
 
 ## 2. Score and timer
 
@@ -14,8 +14,8 @@ Implements: game-ui / "Match display layout"; game-ui / "Display glyphs and name
 Depends on: 1; round-rules
 Validation: `mise run app-check`
 
-- [ ] 2.1 Add fixtures with non-zero scores and a timer digit roll-over
-- [ ] 2.2 Draw score and timer from core state; remove the text HUD in `hud.rs`
+- [x] 2.1 Add fixtures with non-zero scores and a timer digit roll-over
+- [x] 2.2 Draw score and timer from core state; remove the text HUD in `hud.rs`
 
 ## 3. Record the screens outside a match
 

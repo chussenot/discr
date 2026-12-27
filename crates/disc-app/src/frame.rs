@@ -183,6 +183,7 @@ impl Frame {
         }
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     /// Fills a rectangle, clipped to the screen.
     pub fn fill(&mut self, x: i32, y: i32, width: i32, height: i32, index: u8) {
         let span = |from: i32, len: i32, limit: usize| {
