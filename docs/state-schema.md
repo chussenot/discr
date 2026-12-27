@@ -27,6 +27,12 @@ disagree, the notes win and this file is the bug.
   * `excluded:<reason>` -- deliberately never part of core state, and never
     will be. Not an unknown; a scope decision with a reason.
 
+A trace comes from one of the oracle's two timings (`oracle/README.md`): the
+recordings without a suffix were made under `--timing legacy`, the `*_st` ones
+under `--timing st`, which follows Hatari's schedule of long iterations on the
+runs compared. The fields are the same. A `<trace>.vbl.json` beside a trace
+says after how many draws a VBL fell inside a pass (`GameState::declare_vbl`).
+
 `disc-core` uses plain integers only. There is no fixed point and there are no
 floats anywhere in the crate. ST words map to `i16` where the value is signed
 or is arithmetic (`hp` is subtracted from), and `u16` where it is an unsigned
@@ -228,7 +234,7 @@ them.
 
 | field | ST address | what it is |
 | --- | --- | --- |
-| `collapse`, `collapse_far` | `$779e`.., `$775e`.. | the four collapse slots of each bank (`tile::Collapse`) |
+| `collapse`, `collapse_far` | `$779e`.., `$775e`.. | the four collapse slots of each bank (`tile::Collapse`); they step once per loop iteration, **before** its passes (`$96ae`, `$96b6`), so a pass sees a floor cleared in the same iteration |
 | `loop_frames` | `-$6ab6` | frames the running loop iteration has lasted; sets the next one's pass count |
 | `effects.near_address_set`, `near_third_used`, `flash_fourth_used` | `$7718`, `$7738`, `$76d8` | renderer memory the opponent reads at disc x = 9; kept from one match to the next (`Carried::drawn`) |
 | `rng` | `$6c5d` | compared as `rng_6c5d` under `--computed-opponent` only |
@@ -241,7 +247,23 @@ them.
 | `players[n].pending_state`, `anim_base`, `anim_hold`, `anim_cell`, `anim_shown` | `$6caa`, `$6cda`, `$6ce2`, `$6ce4` | the animation engine; only `anim_cursor` is compared |
 | `effects` | `disc+$1a`, `$6e18`, the wall-mark and flash slots | `disc_core::effects`: disc trails and size depth, wall marks, near-wall flashes, the far tiles' flash slots `$769e` (`tile_flashes`) and the walls destroyed on this iteration (`broken`), the barrier's draw cursor, and each player's draw hook and counter (`$6cce`/`$6cd2`, `$6d4e`/`$6d52`; `bodies`). Nothing in the simulation reads it and `tracecheck` has no column; `tests/fixtures/{effect_frames,effect_runs,body_runs}.ndjson` check it (oracle only) |
 | `in_setup_frame` | -- | the next tick is the first iteration, run in set-up's own frame: it counts no VBL (`new_match` sets it) |
+| `in_first_iteration` | -- | that iteration lasts two video frames, so the second starts none and the next one runs two passes (`new_match` sets it; `tick` heeds it, declared timing says for itself) |
+| `vbl` (`PassVbl`) | -- | where a VBL fell inside a pass of the last frame run, `$6c5d` as it found it, and whether the `$da0e` spin ran into the next frame |
 | `updates` | -- | retired (see its doc comment) |
+
+## Carried from one match to the next
+
+`GameState::carried` returns `match_setup::Carried`, and `new_match_after` takes
+it: what set-up (`$963e`-`$9694`) does not write and the simulation holds.
+`new_match` is a program that has played no match.
+
+| `Carried` field | ST address | what the next match does with it |
+| --- | --- | --- |
+| `last_right` | `$6ca8`, `$6d28` | a fire with no left or right reads it |
+| `mark` | `$6e36` | the last mark's position (`bonus.pos`) |
+| `discs` | `$6e3e`.. | every byte of each record but Y, live byte and owner (`$aa50`) |
+| `cells` | `$6cb0`, `$6d30` | the opponent's first decision reads the old cell, before `$96d0` writes the new one; `None` in a first match (start position's cell, original's value unmeasured) |
+| `drawn` | `$7718`, `$7738`, `$76d8` | the three marks the renderer left that the opponent reads at disc x = 9 (`effects.near_address_set`, `near_third_used`, `flash_fourth_used`) |
 
 `disc_core::career::Career` (the series and progression state, `$6c84`-`$6c9e`,
 the ratings) is not part of `GameState`; `tests/fixtures/modes.ndjson` and

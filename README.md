@@ -1,178 +1,42 @@
-# Disc (Loriciel, 1990, Atari ST) — reverse engineering
+# Disc (Loriciel, 1990, Atari ST), recreated in Rust
 
-Recovering the game rules of *Disc* from the original 68000 code, with every
-claim tied to an address and a measurement. Three things live here:
+A faithful recreation of *Disc*: two players on two tiled floors throwing discs
+at each other. The rules, the computer opponent, the pictures, the sounds and
+the music follow the original 68000 program, and are checked against it: every
+claim is tied to an address and a measurement, and expected values come from
+the original, never from the recreation. Where the original has a bug the game
+plays by, the recreation keeps it.
 
-| | |
-|---|---|
-| `oracle/` | `disc-oracle` — the game code running headless under Musashi, differentially validated against Hatari. `oracle/README.md`. |
-| `crates/disc-core` | The rules, re-implemented in Rust from `docs/disc-notes.md`. No dependencies, integer arithmetic only. |
-| `crates/disc-tools` | `tracecheck` — replays an ST trace against `disc-core` and reports the first divergence. |
+`reports/status-2026-12-27.md` says where the project stands.
 
-Read `reports/` before the code: `exploration-report.md` (what the game does),
-`oracle-report.md` (how far the oracle is trusted), `core-report.md` (how far
-`disc-core` reproduces the ST, and what is waived). `docs/state-schema.md` is
-the field-by-field contract between `disc-core` and a trace, and
-`KNOWN_ISSUES.md` is the standing list of things that bite.
+## Run the game
 
-## Status (2026-12-27)
+You need [mise](https://mise.jdx.dev/) (it installs the pinned tools), and on
+Linux the development libraries of OpenGL, X11, Xi and ALSA
+(`libgl1-mesa-dev libx11-dev libxi-dev libasound2-dev` on Debian and Ubuntu).
 
-### How it is checked
+    mise install
+    mise run app          # cargo run --release -p disc-app
 
-    mise run core-check      # fmt + clippy -D warnings + tests + 79 tracecheck runs over 65 recordings
-    mise run app-check       # clippy + tests of disc-app, the front end
-    mise run oracle-check    # disc-oracle vs Hatari, differential (needs Hatari and the seeds)
+**The game data.** The recreation has no art or sound of its own: it reads the
+original's, at startup, from `DSC`, the disk image of a hard-disk adaptation of
+the game (`assets/disch/README.TXT`). A copy is tracked at `assets/disch/DSC` (whether it should be is an
+open question, `KNOWN_ISSUES.md`); `DISCR_DSC=<path>` names your own. A floppy
+`.st` image is not read by the game. If the file is missing or does not parse,
+the game prints the path it tried and exits.
 
-`core-check` compares `disc-core` with recordings of the original, field by
-field (`docs/state-schema.md`). Each run gates a measured number of agreeing
-ticks (`--min-agree`, the `*_MIN_AGREE` values in `mise.toml`): a number may
-grow, never shrink. Most runs reproduce their whole recording, among them a
-whole idle match with the opponent and the random generator computed (928
-ticks, `match_idle.ndjson`). Four stop early, at a known place:
+The picture is the ST's 320x200, enlarged by a whole factor. The game's name
+and the keys are written below it where the window has room.
 
-| run | ticks | why it stops |
-|---|---|---|
-| `match_idle`, own pacing | 282 | the original's loop runs out of CPU time; no cost model |
-| `handover` | 269 | a bonus tile is placed; a fed replay cannot roll it |
-| `farbank` | 281 | the same |
-| `bonus_code1`, computed | 100 | player 2's held-power frame count at row 101; its seed is lost |
+    cargo run -p disc-app -- --dump-frame <file.ppm> [ticks]     # one frame
+    cargo run -p disc-app -- --dump-music <file.wav> [seconds]   # the opening music
 
-Most recordings come from `disc-oracle`, the original code run headless, not
-from Hatari. Which ones were also compared with Hatari is stated in each
-`tests/fixtures/*.provenance.md`.
+### Keys
 
-A replay still feeds a few values that nothing computes: the joystick bytes, the
-recorded loop timing, `player+$12`, `+$6e`, `+$70` and the disc's owner byte
-(`tracecheck` prints the list).
-
-### What is implemented
-
-* **Simulation** (`disc-core`, integer only): match setup, both players' move
-  sets (walking, depth moves, throws, catches, shields, jumps, stumbles, falls),
-  disc flight, tiles and collapses, the computer opponent, the random generator,
-  bonuses, held powers and the mid-court barrier, score, clock, pause, abandon,
-  the end of a match, and the progression of the game types (training,
-  challenge, tournament, championship, two players).
-* **Assets** (`disc-assets`): the disk directory, Ice! depacking and the program
-  segments, checked by hash (`crates/disc-assets/tests`).
-* **Front end** (`disc-app`): the court, tiles, fighters, discs, wall marks,
-  bonus icons, barrier and status display drawn from the game's own data.
-  Every recorded match frame of the original equals the recreation's over all
-  320x200 pixels (`crates/disc-app/src/compose/gate.rs`, oracle recordings);
-  the pause and result text and the lines under the picture are this front
-  end's own; the
-  original's samples, started where the simulation reports a sound; the opening
-  (logo, then title) decoded from the disk image's animations, with the
-  original's music played from the disk image's data under the title.
-
-### What is not
-
-* The original's credit cards, menu, selection and result screens (the menus
-  are text). See
-  `openspec/changes/archive/2026-12-27-match-hud-and-screens` and `original-audio`.
-* Nobody has looked at the running window or listened to it (the build machine
-  has no display or sound device; `discr-1e1.3.1.7`).
-* Frame-exact slowdown under load, and gamepads.
-
-`KNOWN_ISSUES.md` lists what is open. `reports/` holds the older accounts
-(`exploration-report.md`, `oracle-report.md`, `core-report.md`,
-`part10-report.md`) and `reports/plan-2026-12.md` the current plan.
-
-## What you need installed
-
-The emulator inputs are gitignored and never committed. Fetch both into the
-(equally gitignored) `tmp/` directory with:
-
-    ./scripts/fetch_assets.sh
-
-which downloads:
-
-* `tmp/Disc (1990)(Loriciel)[cr Exo-7].st` — the game disk image, from its
-  abandonware page (https://www.myabandonware.com/game/disc-vp). If the
-  scrape breaks, the script says how to finish by hand (`DISC_URL=<direct
-  link>`, or drop the zip into `tmp/` and re-run).
-* `tmp/emutos-512k-1.4/etos512us.img` — the TOS ROM: EmuTOS 1.4 (GPL;
-  source at https://github.com/emutos/emutos), from its [SourceForge
-  releases](https://sourceforge.net/projects/emutos/files/emutos/1.4/),
-  where the source package and the other binary packages also live.
-
-`scripts/collect.py` looks for both under `tmp/` first, then at the repo
-root (their old home). It needs `curl` (or `wget`) and `unzip`.
-
-## Versioning
-
-The Rust workspace is a **cocogitto monorepo**: `crates/disc-core`,
-`crates/disc-tools` and `crates/disc-app` each carry their own tag and
-changelog, and `cog bump --auto` moves only the packages whose files changed.
-
-    mise run check-commits    # lint commit messages
-    mise run changelog        # preview, writes nothing
-    cog bump --auto           # per-package + global tags (yours to run)
-
-Only `disc-core` is `public_api = true`: it is the library the other two build
-against, so its breaking changes drive the global major. `disc-tools` and
-`disc-app` are binaries whose interface is a command line and a window, so
-their breakage is theirs alone.
-
-Everything outside `crates/` — `oracle/`, `scripts/`, `docs/`, `reports/` — is
-reverse-engineering apparatus rather than a published artifact, and rides the
-global tag.
-
-Two commit types are registered beyond the conventional set, because this
-project does both often enough to want them in a changelog: **`measure`** (a
-number established by experiment) and **`retract`** (an earlier claim withdrawn
-on new evidence).
-
-The repository's first three commits predate the convention, so the lint runs
-from `$CONVENTIONAL_SINCE` in `mise.toml` rather than ignoring a rule.
-
-**`mise run core-check` needs a Rust toolchain and nothing else.** No system
-libraries, no network, no emulator, no disk image — it runs from a clean clone
-because `tests/fixtures/golden.ndjson` is committed (with `git add -f`; the
-`*.ndjson` rule in `.gitignore` would otherwise catch it). `mise.toml` pins the
-toolchain; `mise install` is enough.
-
-`mise run oracle-check` needs more, and cannot run from a clean clone at all:
-
-* a C compiler, `make`, and **OpenSSL headers** — `oracle/Makefile` links
-  `-lcrypto` for the per-frame state hash (`apt install libssl-dev`, or
-  `openssl` from your package manager);
-* Python 3 and **Hatari** with a TOS ROM, to record or refresh the reference;
-* `seeds/` and the disk image, which are **gitignored and never committed** —
-  the whole directory is, so it is absent from a fresh clone. That is
-  deliberate: the fixtures are committed precisely because their inputs are
-  not. (`scripts/regen_golden.sh` and `tests/fixtures/golden.provenance.md`
-  both point at a `seeds/MANIFEST.md` that is gitignored along with everything
-  else under `seeds/`, so a fresh clone cannot read it.)
-
-`crates/disc-app` (the playable macroquad front end) is deliberately **outside
-the workspace `default-members`** so its system dependencies — `libGL`,
-`libX11`, `libasound` — can never break `mise run core-check`. Build it explicitly:
-
-    cargo run -p disc-app
-
-It needs no seed, RAM capture or emulator: every original graphic and sound it
-uses is read at startup from the tracked disk image, `assets/disch/DSC`, through
-`crates/disc-assets`. `DISCR_DSC=<path>` names another copy. If the image is
-missing or does not parse, the game prints the path it tried and exits. The
-picture is the ST's 320x200 with its backdrop and palette, enlarged by a whole
-factor.
-
-A match is the simulation's from setup to result, and what follows it is the
-original's progression. From the opening through the menus, a match, the
-winner's screen or victory picture and back, the 320x200 picture is the
-original's; the game's title and the keys are written below it where the window
-has room.
-`disc-app --dump-frame <file.ppm> [ticks]` writes one frame to a file without
-opening a window.
-`mise run app-check` lints and tests it.
-
-### Controls
-
-The original is played with joysticks; its keyboard moves nobody. Playing from
-the keyboard is this front end's addition, with the two key maps of the manual
-(`assets/disch/INSTRUCT.TXT`). Each gives the game what a joystick would: a
-corner key is two directions, keys combine, and opposite directions cancel.
+The original is played with joysticks and its keyboard moves nobody. Keyboard
+play is an addition, using the two key maps of the manual
+(`assets/disch/INSTRUCT.TXT`): each key is what a joystick would report, keys
+combine, and opposite directions cancel.
 
 | | up-left, up, up-right | left, right | down-left, down, down-right | fire |
 |---|---|---|---|---|
@@ -180,29 +44,131 @@ corner key is two directions, keys combine, and opposite directions cancel.
 | map two | `I` `O` `P` | `K` `;` | `,` `.` `/` | `Enter` |
 
 The arrows and the numeric keypad's `8` `4` `6` `2` also serve map two. A lone
-player has map two, and the space bar fires too. Keys are named as on a US
-keyboard: Windows and the web take them by position, X11 and Wayland by the
-layout's symbol, so an AZERTY keyboard under Linux has them where its letters
-are. There is no gamepad support yet.
+player has map two, and Space fires too. Two players: player one has map one,
+player two map two, for the menus' second selection too; after each match the
+two change sides and keep their keys.
 
-`Tab` pauses (the manual's key; the original executable's `P` is a direction
-here), `Esc` abandons a game (in the menus it leaves the game types only, as in
-the original), `R` starts the game again.
+| key | does |
+|---|---|
+| `Tab` | pause (the original uses `P`, which map two needs) |
+| `Esc` | abandon a match (nothing while paused); in the menus, leave the game types |
+| `R` | restart the match (an addition) |
 
-In the menus the keys are a joystick, as the original's are: a held key moves
-one place, and pressing or releasing any other key moves again in every
-direction still held. A corner key moves up or down and then left or right. A
-lone player may use either map (or the space bar).
+In the menus the keys are a joystick: a held key moves one place, and pressing
+or releasing another key moves again. On the versus and result screens, press
+fire. Keys are named as on a US keyboard: Windows and the web take them by
+position, X11 and Wayland by the layout's symbol.
 
-Two players: choose TWO PLAYERS, then a character each. Player one has map one,
-player two map two (arrows included), for the second selection too. After each
-match the two change sides and keep their keys, as the original exchanges its
-joysticks; the series goes on until one leads by two matches, and the last
-result names its winner. The line under the picture says whose keys are whose.
+## What works
 
-## Working here
+* The whole flow: the logo, the title with the original music, the credit
+  cards, the menus and character and opponent selection, the versus screen, the
+  match with its status display, the transitions, the result and victory
+  screens, and back.
+* The modes: training (three stages), challenge, tournament (four matches),
+  championship (fifteen), and two players as a series won by two clear matches.
+* Matches: both players' moves, disc flight, tiles and collapses, the computer
+  opponent and its random generator, bonuses, held powers and the mid-court
+  barrier, score, clock, pause and abandon.
+* The original's sound effects.
+* One or two players on the keyboard.
 
-`AGENTS.md` is the coordination protocol (pact) and the issue tracker (bd)
-contract. `docs/disc-notes.md` is the evidence base: implement from a citation
-in it, never from memory, and if a note and the code disagree the note wins
-until someone re-measures.
+The project owner played it on their own machine on 2026-12-27, won one match
+and lost one, and found picture, sounds, keys and pace right. That was before
+the title music was added.
+
+## What does not, or is not verified
+
+* No gamepad support.
+* The original slows down when a frame's work does not fit in it. The game plays
+  one pass per frame and does not reproduce that.
+* The black the original shows while loading from the floppy is not reproduced.
+* Points are not saved between runs.
+* Nobody has compared the music or the sound effects with the original by ear.
+* Most recordings the game is checked against come from the oracle (below), not
+  from Hatari; in particular none made under the real ST timing has been
+  compared with Hatari.
+
+`KNOWN_ISSUES.md` has the full list, with sizes.
+
+## How it is proven
+
+Three things do the checking.
+
+* **The oracle** (`oracle/`, `disc-oracle`): the original code running headless
+  on a 68000 emulator (Musashi), from a memory image taken in Hatari.
+  `oracle/README.md`.
+* **Hatari**: a full Atari ST emulator, the second opinion on the oracle and
+  the only source for the screens that read the floppy.
+* **Recordings** of both, committed in `tests/fixtures/`, each with a
+  `*.provenance.md` giving the command, the seed and what it was compared with.
+
+| command | runs | needs |
+|---|---|---|
+| `mise run core-check` | `cargo fmt --check`, clippy with warnings as errors, `cargo test`, and 154 `tracecheck` runs over 133 recordings | Rust only: no system libraries, emulator, seed or disk image |
+| `mise run app-check` | clippy and tests of `disc-app`, among them whole-frame and screen comparisons | the system libraries; some checks report `SKIPPED` without local seeds or captures |
+| `mise run oracle-check` | the oracle against itself (determinism) and against Hatari | a C compiler, `make`, OpenSSL headers, Python 3, Hatari, a TOS ROM, the floppy image and local seeds; it cannot run from a clean clone |
+
+On 2026-12-27 `cargo test` ran 241 tests and `cargo test -p disc-app` 154.
+
+`tracecheck` replays a recording through `disc-core` and compares it field by
+field (`docs/state-schema.md`). Each run has a measured floor of agreeing ticks
+(`--min-agree`, in `mise.toml`): a number may grow, never shrink. Seven runs
+stop before their recording's end; `KNOWN_ISSUES.md` says why for each.
+
+**Two timings.** The oracle first counted the emulator's CPU cycles, not the
+ST's, so it dropped video frames in other places than a real machine. The
+recordings made then keep that schedule (`--timing legacy`) so that they stay
+reproducible: their rules are the original's. Recordings named `*_st` use the
+corrected timing (`--timing st`, the default), which follows Hatari's schedule
+on the runs compared. Both sets are checked. See
+`reports/main-loop-pacing.md` §7.
+
+### Emulator inputs
+
+The oracle and Hatari work from the game's floppy image and a TOS ROM:
+
+    ./scripts/fetch_assets.sh
+
+It puts them under `tmp/` (gitignored): the floppy image
+`Disc (1990)(Loriciel)[cr Exo-7].st` from its abandonware page, and EmuTOS 1.4
+(GPL; <https://github.com/emutos/emutos>). If the download of the game fails,
+the script says how to finish by hand. `scripts/collect.py` looks under `tmp/`
+first, then at the repository root, where older copies are tracked.
+
+## Where things are
+
+| path | what |
+|---|---|
+| `crates/disc-core` | the rules; no dependencies, integer arithmetic only |
+| `crates/disc-assets` | the disk image: directory, depacking, program segments, music data |
+| `crates/disc-app` | the game: window, pictures, sound, menus, keyboard |
+| `crates/disc-tools` | `tracecheck` and `dscfs` |
+| `oracle/`, `scripts/`, `scenarios/` | the oracle and the capture tools |
+| `tests/fixtures/` | the recordings and their provenance |
+| `openspec/specs/` | the requirements, one directory per capability |
+| `openspec/changes/` | changes; `archive/` holds the finished ones with their design notes |
+| `docs/disc-notes.md` | the evidence about the original, by address |
+| `docs/state-schema.md` | the field-by-field contract between `disc-core` and a recording |
+| `docs/loriciel-formats.md` | the file formats |
+| `reports/` | dated accounts; `status-2026-12-27.md` is the current one |
+| `KNOWN_ISSUES.md` | what is open |
+| `.beads/` | the issue tracker (`bd ready`, `bd show <id>`) |
+
+`disc-app` is outside the workspace's `default-members`, so its system
+libraries never break `core-check`.
+
+## Versioning
+
+The Rust workspace is a cocogitto monorepo: `disc-core`, `disc-tools` and
+`disc-app` carry their own tags (`cog.toml`).
+
+    mise run check-commits    # lint commit messages
+    mise run changelog        # preview, writes nothing
+
+## Working here as an agent
+
+Read `CLAUDE.md` and `AGENTS.md`: the coordination protocol (pact) and the
+issue tracker (bd). Implement from a citation in `docs/disc-notes.md` or a
+measurement, never from memory; if a note and the code disagree, the note wins
+until someone measures again.

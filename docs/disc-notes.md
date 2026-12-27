@@ -8,6 +8,14 @@ Conventions: addresses are ST physical addresses. Game state lives below
 $8000, code from ~$8000 up. `$6ca0` is the player-1 entity record and `$6d20`
 the player-2 one (same layout, stride $80).
 
+**Oracle timing.** Until commit `10d0834` the oracle counted Musashi's cycles,
+not the ST's, so which main-loop iterations last two video frames was not a real
+ST's. Every oracle figure about pass counts, frame numbers or draw order in a
+section written before then is from that timing, kept as `disc-oracle --timing
+legacy`; the rules read from the program do not depend on it. The default,
+`--timing st`, follows Hatari's schedule on the runs compared
+(`reports/main-loop-pacing.md` §7); the `*_st` recordings are made with it.
+
 ## Confirmed variables and entry points
 
 ```
@@ -2131,6 +2139,15 @@ anticipation are one code path, not two.
 
 ## The tile collapse runs in the render pass, after the players (Part 11c)
 
+**Retracted** (discr-1e1.2.1.14, commit `ccdda77`): the collapse does not run
+after the players. It steps at `$96ae` (far bank, `$a1d4`) and `$96b6` (near
+bank, `$a4bc`), once per outer iteration and above the pass loop's repeat
+target, so the passes already see a floor it clears
+(`tests/fixtures/match_walk.ndjson`, row 201). It takes 49 steps; `disc-core`
+now runs it in that order, with four slots a bank, and every gate passes. What
+follows is the account that was retracted; the three states of the busy byte
+`$779e` still hold.
+
 Part 10e put `collapse_step` **first** in the tick because that made the 49-frame
 delay come out right. It is wrong, and `p1_walk` frame 143 is what catches it:
 player 2 walks off cell 15 on the very frame the collapse clears that cell's
@@ -4217,14 +4234,18 @@ and the exit's frame counter plus 20. `$11744`'s draw cannot hang: it rereads
 `$6ab5` each turn and the VBL advances it (code-read; this retracts "never
 ends if `$6ab5` is 0").
 
-**Points** (the record's `+8`; ranks below). Measured, all by time-up: a win in
+**Points** (the record's `+8`; ranks below). Measured by time-up: a win in
 CHALLENGE over a stronger opponent added 1/8 of the opponent's points
 (1024 -> +128, twice); tournament wins added 8, 16, 32, 45 and then a bonus of
-1000 (total 1101); winning the championship set 16400 (`$4010`). Code-read: a
-knockout adds 1/4, not 1/8; a win over a weaker opponent adds nothing; a
-CHALLENGE loss to a weaker opponent takes 1/4 (time-up) or 1/8 of the player's
-own points; a tournament or championship loss takes nothing; the cap is 16383;
-two-player matches and abandoned matches give nothing.
+1000 (total 1101); winning the championship set 16400 (`$4010`). Measured on
+Hatari with poked endings (`results_hatari.ndjson`, discr-1e1.4.1.11; DOUGH,
+1024 points): a win by knock-out or fall adds 1/4 of the opponent's points
+(0 -> 256), not 1/8; a win over a weaker opponent adds nothing (2000 stays);
+a CHALLENGE loss to a weaker opponent takes 1/4 of the player's own points by
+time-up (2000 -> 1500) and 1/8 by knock-out or fall (2000 -> 1750); a
+tournament or championship loss takes nothing; when both floors go at once the
+first side wins. Code-read: the cap is 16383; two-player matches and abandoned
+matches give nothing.
 
 **Ranks** (`$11e9a`), with plates seen on the versus screens: 0 NOVICE, 256
 APPRENTICE, 512 DISCIPLE, 1024 INITIATED, 2048 VETERAN, 4096 CHAMPION, 8192
@@ -4238,8 +4259,9 @@ MASTER, 16384 GREAT GUIDE.
   image.
 * Escape (`$6c56 = 1`, checked once per loop iteration at `$97d0`). One player:
   straight to the mode row, no result screen. Two players: the result screen,
-  naming the player ahead in wins (the first player when level: code-read, only
-  "first player ahead" was recorded), then the credits.
+  naming the player ahead in wins, then the credits. **Retracted**: "the first
+  player when level". A series abandoned level shows the second player, at 0-0
+  and at 1-1 on Hatari (`screens_two_players`; "Modes and progression").
 
 
 ## Player 2's animation is computed, not fed (live-opponent-animation 3)
@@ -4555,8 +4577,8 @@ screen.
   after every match (`$6c97`). Afterwards the records are back in starting order
   and the result shows `$6d18`'s character only if they have more wins
   (`$11a24`, `$9496`): a series abandoned level shows the second player (**ST
-  bug**). The result screen itself was not compared with Hatari here
-  (discr-1e1.5.1.15).
+  bug**). The winner shown was then compared with Hatari over six series,
+  abandoned level ones included (`screens_two_players`, discr-1e1.5.1.15).
 * Menu rules (`$8c10`-`$92b4`): ESC leaves the game type menu only; the player
   stands before the first opponent not rated above them (`$8d60`).
 
@@ -4581,7 +4603,8 @@ screen.
   with other input replays in full only since the back-edge fall (`$105a4`,
   "Sounds from the simulation") was added (`training_traces.provenance.md`;
   that session is not committed).
-* The mark is not drawn yet (discr-1e1.3.2.11).
+* The mark is drawn with the bonus icon (`effect_frames.ndjson`, the
+  `target_*` frames; discr-1e1.3.2.11).
 
 ## Struck and falling players; two-player colours (faithful-arena-rendering 5)
 
@@ -4616,9 +4639,21 @@ backdrop,discs}.rs`.
 * A whole challenge match set up by `new_match` keeps the original's `$6c5d` to
   `$11782` when the recorded joystick and timing are replayed
   (`match_whole.ndjson`, oracle only).
-* Set-up does not reset player 2's last side `$6d28` (oracle), nor `$6ca8`
-  (code-read): it carries over from the match before. The recreation does not
-  carry it (discr-1e1.5.1.16).
+* That first iteration lasts two video frames in every recorded set-up, so the
+  second frame starts none and the next iteration runs two passes
+  (`GameState::in_first_iteration`, set by `new_match`; `tick()` heeds it,
+  declared timing says for itself).
+* What set-up does not write stays from the match before, and the recreation
+  carries it (`disc_core::match_setup::Carried`, discr-1e1.5.1.16; oracle
+  only): each side's last side `$6ca8` / `$6d28`; the last mark's position
+  `$6e36`; each disc record but its Y, live byte and owner (`$aa50`); each
+  player's grid cell `$6cb0` / `$6d30`, which `$96d0` writes only after the
+  first passes, so the opponent's first decision reads the old one; and three
+  marks the renderer leaves that the opponent reads at disc x = 9 (`$7718`
+  set, the third slot of `$770e` used, the fourth of `$769e` used). The grid
+  cell before a program's first match is not measured.
+* The floor collapse steps before the passes, not after the players (retraction
+  under "The tile collapse runs in the render pass").
 
 ## Opening music (original-audio 5.1)
 
@@ -4627,7 +4662,12 @@ Hatari only; nothing was listened to (`tests/fixtures/music.provenance.md`).
 (Timer A sample output, Timer B `$1ac0` sequencer), from about 2 s before the
 title until fire or Space; `PROGRAM.HA` has no player. Addresses and data layout:
 `openspec/changes/archive/2026-12-27-original-audio/design.md`, findings of group 5 and of task
-5.2 (the player, ported: `disc-app`'s `audio/music.rs`).
+5.2. The player is ported (`disc-app`'s `audio/music.rs`): its volume register
+writes equal a Hatari recording of a whole pass, with only the moment of each
+write taken from the recording (commit `fcfb1b6`). The front end applies a
+sequencer tick at once, where the original spreads it over the mixer's
+interrupts. Nobody has compared the ported music with the original by ear
+(discr-1e1.6.1.11).
 
 ## The front screens, decoded (match-hud-and-screens 5)
 
@@ -4776,4 +4816,8 @@ redraw loop `$da0e`-`$da32` never leaves by itself. It costs 80 cycles a draw
 changes the stride; the nibble then counts up to 0 and the stick is 0. It
 happens in play (`training_stage3_st` row 489, 1,749 draws; `match_spin_st`
 row 473, 1,660). The draws before the VBL are CPU time, so the generator's high
-nibble is not a function of game state (KNOWN_ISSUES.md).
+nibble is not a function of game state: a replay declares the count
+(`<trace>.vbl.json`), and a game with no recording lets the VBL fall after 256
+draws, a chosen value (discr-1e1.1.1.17). The simulation computes the rest (the
+stick, the stride, the lost frame), and no generator value is taken from a
+recording.
